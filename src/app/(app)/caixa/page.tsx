@@ -1,0 +1,135 @@
+import { Button, Card, PageHeader, TableWrap, Td, Th } from "@/components/ui";
+import { CaixaPos, CaixaExtras } from "@/components/caixa-pos";
+import { prisma } from "@/lib/prisma";
+import { money, dateTime } from "@/lib/format";
+import { openCash } from "@/lib/actions/cash";
+import { Field, Input } from "@/components/ui";
+import Link from "next/link";
+
+export default async function CaixaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { tab } = await searchParams;
+  const [open, history, products, settings, customers] = await Promise.all([
+    prisma.cashRegister.findFirst({
+      where: { status: "ABERTO" },
+      include: {
+        sales: true,
+        movements: true,
+        openedBy: { select: { name: true } },
+      },
+    }),
+    prisma.cashRegister.findMany({
+      where: { status: "FECHADO" },
+      orderBy: { openedAt: "desc" },
+      take: 20,
+      include: { openedBy: { select: { name: true } }, sales: true },
+    }),
+    prisma.product.findMany({
+      where: { active: true },
+      select: { id: true, sku: true, barcode: true, name: true, salePrice: true, stock: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.settings.findUnique({ where: { id: "main" } }),
+    prisma.customer.findMany({
+      where: { active: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  const salesTotal = open?.sales.reduce((s, x) => s + x.total, 0) || 0;
+  const cashSales = open?.sales.filter((s) => s.paymentMethod === "DINHEIRO").reduce((s, x) => s + x.total, 0) || 0;
+  const sangria = open?.movements.filter((m) => m.type === "SANGRIA").reduce((s, x) => s + x.amount, 0) || 0;
+  const suprimento = open?.movements.filter((m) => m.type === "SUPRIMENTO").reduce((s, x) => s + x.amount, 0) || 0;
+  const cashExpected = (open?.openingAmount || 0) + cashSales + suprimento - sangria;
+
+  return (
+    <div>
+      <PageHeader
+        kicker="PDV"
+        title="Caixa"
+        subtitle="Venda no estilo mercado: produtos à direita, conta à esquerda, pagar em verde."
+        actions={
+          <div className="flex gap-2">
+            <Button href="/" variant="outline" size="sm">
+              Início
+            </Button>
+            <Button href="/caixa?tab=historico" variant={tab === "historico" ? "primary" : "outline"} size="sm">
+              Histórico
+            </Button>
+          </div>
+        }
+      />
+
+      {tab === "historico" ? (
+        <Card pad={false}>
+          <TableWrap>
+            <thead>
+              <tr>
+                <Th>Abertura</Th>
+                <Th>Operador</Th>
+                <Th>Vendas</Th>
+                <Th>Esperado</Th>
+                <Th>Contado</Th>
+                <Th>Diferença</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.length === 0 && (
+                <tr>
+                  <Td className="text-muted">Nenhum fechamento ainda.</Td>
+                  <Td>—</Td>
+                  <Td>—</Td>
+                  <Td>—</Td>
+                  <Td>—</Td>
+                  <Td>—</Td>
+                </tr>
+              )}
+              {history.map((h) => (
+                <tr key={h.id}>
+                  <Td>{dateTime(h.openedAt)}</Td>
+                  <Td>{h.openedBy.name}</Td>
+                  <Td>{money(h.sales.reduce((s, x) => s + x.total, 0))}</Td>
+                  <Td>{money(h.expectedAmount || 0)}</Td>
+                  <Td>{money(h.countedAmount || 0)}</Td>
+                  <Td className={(h.difference || 0) < 0 ? "text-danger" : ""}>{money(h.difference || 0)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </TableWrap>
+        </Card>
+      ) : !open ? (
+        <Card className="max-w-md">
+          <p className="mb-4 text-sm text-muted">Não há caixa aberto. Informe o fundo de troco para começar as vendas.</p>
+          <form action={openCash} className="space-y-3">
+            <Field label="Valor de abertura (dinheiro na gaveta)">
+              <Input name="openingAmount" type="number" step="0.01" defaultValue={0} required />
+            </Field>
+            <Field label="Observação">
+              <Input name="notes" placeholder="Turno da tarde…" />
+            </Field>
+            <Button type="submit">Abrir caixa</Button>
+          </form>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-xs text-muted">
+            Aberto {open.openedBy.name} · fundo {money(open.openingAmount)} ·{" "}
+            <Link href="/caixa?tab=historico" className="text-brass underline">
+              ver histórico
+            </Link>
+          </p>
+          <CaixaPos
+            products={products}
+            customers={customers}
+            pixKey={settings?.pixKey || ""}
+          />
+          <CaixaExtras cashExpected={cashExpected} />
+        </div>
+      )}
+    </div>
+  );
+}

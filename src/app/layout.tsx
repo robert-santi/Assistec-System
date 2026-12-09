@@ -1,0 +1,48 @@
+import type { Metadata, Viewport } from "next";
+import { Poppins } from "next/font/google";
+import { Toaster } from "sonner";
+import { PwaRegister } from "@/components/pwa";
+import "./globals.css";
+
+const poppins = Poppins({
+  variable: "--font-poppins",
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+});
+
+export const metadata: Metadata = {
+  title: {
+    default: "Assistec System — CRM de assistência técnica",
+    template: "%s · Assistec System",
+  },
+  description:
+    "Sistema de gestão da Assistec System — assistência técnica especializada em iPhone.",
+  icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Assistec System",
+    statusBarStyle: "black-translucent",
+  },
+  applicationName: "Assistec System",
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#06080f",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="pt-BR" className={`${poppins.variable} h-full antialiased`}>
+      <body className="grain min-h-full font-sans">
+        {children}
+        <PwaRegister />
+        <Toaster richColors position="top-right" />
+      </body>
+    </html>
+  );
+}

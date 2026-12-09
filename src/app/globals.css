@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #f2f5fb;
+  --ink-2: #0b101b;
+  --sidebar: #06080f;
+  --paper: #06080f;
+  --paper-2: #0b101b;
+  --card: #121826;
+  --line: #243049;
+  --brass: #2b8fff;
+  --brass-2: #0d63d8;
+  --teal: #3ddc97;
+  --ok: #3ddc97;
+  --warn: #f5c518;
+  --danger: #ff8b8b;
+  --muted: #9aa6bb;
+  --text: #f2f5fb;
+  --glow: rgba(43, 143, 255, 0.28);
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-sidebar: var(--sidebar);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-brass: var(--brass);
+  --color-brass-2: var(--brass-2);
+  --color-teal: var(--teal);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-muted: var(--muted);
+  --color-text: var(--text);
+  --font-sans: var(--font-poppins);
+  --font-display: var(--font-poppins);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: var(--paper);
+  color: var(--text);
+  min-height: 100%;
+  min-height: 100dvh;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (display-mode: standalone) {
+  body {
+    user-select: none;
+  }
+  input,
+  textarea {
+    user-select: text;
+  }
+}
+
+body {
+  font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.display {
+  font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.grain {
+  background-image:
+    radial-gradient(circle at 80% 10%, rgba(43, 143, 255, 0.12), transparent 28%),
+    radial-gradient(circle at 8% 90%, rgba(13, 99, 216, 0.1), transparent 26%);
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #243049;
+  border-radius: 99px;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  font-size: 16px;
+}
+
+@media (min-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: inherit;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

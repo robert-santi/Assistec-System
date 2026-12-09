@@ -1,0 +1,284 @@
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { Button, Card, PageHeader } from "@/components/ui";
+import { PayBadge, PriorityBadge, StatusBadge } from "@/components/status-badge";
+import {
+  AddItemForm,
+  IssueInvoiceButton,
+  OsMetaForm,
+  PaymentForm,
+  RemoveItemButton,
+  StatusPipeline,
+} from "@/components/forms/os-detail";
+import { CONDITION_FIELDS, DAMAGE_FIELDS, DEVICE_TYPES } from "@/lib/constants";
+import { dateTime, documentBr, money, phone, waLink } from "@/lib/format";
+import { ensurePublicToken } from "@/lib/actions/helpers";
+import { ShareOsLink } from "@/components/share-os";
+
+import { OsPhotos } from "@/components/os-photos";
+import { NotifyCustomer } from "@/components/notify-customer";
+
+export default async function OsDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ avisar?: string }>;
+}) {
+  const { id } = await params;
+  const { avisar } = await searchParams;
+  const os = await prisma.workOrder.findUnique({
+    where: { id },
+    include: {
+      customer: true,
+      device: true,
+      technician: true,
+      attendant: true,
+      items: true,
+      events: { include: { user: true }, orderBy: { createdAt: "desc" } },
+      payments: { orderBy: { paidAt: "desc" } },
+      invoices: true,
+      quotes: true,
+      photos: { select: { id: true, kind: true }, orderBy: { createdAt: "desc" } },
+    },
+  });
+  if (!os) notFound();
+  const publicToken = await ensurePublicToken(os.id, os.publicToken);
+
+  const [techs, products, services, settings] = await Promise.all([
+    prisma.user.findMany({ where: { role: "TECNICO", active: true } }),
+    prisma.product.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.service.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.settings.findUnique({ where: { id: "main" } }),
+  ]);
+
+  const paid = os.payments.filter((p) => p.status === "PAGO").reduce((s, p) => s + p.amount, 0);
+  const balance = Math.max(0, os.total - paid);
+  let checklist: Record<string, boolean> = {};
+  try {
+    checklist = os.conditionChecklist ? JSON.parse(os.conditionChecklist) : {};
+  } catch {
+    checklist = {};
+  }
+  const wa = waLink(
+    os.customer.whatsapp || os.customer.phone,
+    `Olá ${os.customer.name.split(" ")[0]}, aqui é da Assistec System. Sobre a ${os.number} (${os.device.brand} ${os.device.model}). Acompanhe: `
+  );
+
+  return (
+    <div>
+      <PageHeader
+        kicker="Ordem de serviço"
+        title={os.number}
+        subtitle={`${os.customer.name} · ${os.device.brand} ${os.device.model}`}
+        actions={
+          <>
+            <Button href="/os" variant="outline">
+              Voltar
+            </Button>
+            <Button href={`/api/pdf/os/${os.id}`} variant="secondary">
+              Imprimir OS
+            </Button>
+            {wa && (
+              <a
+                href={wa}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-10 items-center rounded-xl bg-ok px-4 text-sm font-medium text-white"
+              >
+                WhatsApp
+              </a>
+            )}
+          </>
+        }
+      />
+
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <StatusBadge status={os.status} />
+        <PriorityBadge priority={os.priority} />
+        <PayBadge status={os.paymentStatus} />
+        <span className="text-xs text-muted">Aberta {dateTime(os.createdAt)}</span>
+      </div>
+      <Card className="mb-5">
+        <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+          Pipeline
+        </p>
+        <StatusPipeline id={os.id} current={os.status} />
+        <div className="mt-4">
+          <NotifyCustomer
+            phone={os.customer.whatsapp || os.customer.phone}
+            firstName={os.customer.name.split(" ")[0]}
+            number={os.number}
+            device={`${os.device.brand} ${os.device.model}`}
+            status={os.status}
+            token={publicToken}
+            highlight={avisar === "1"}
+            reviewUrl={settings?.googleReviewUrl || ""}
+          />
+        </div>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className="space-y-4 xl:col-span-2">
+          <Card>
+            <OsPhotos workOrderId={os.id} photos={os.photos} />
+          </Card>
+          <Card>
+            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Dados técnicos
+            </p>
+            <OsMetaForm os={os} techs={techs} />
+          </Card>
+
+          <Card>
+            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Serviços e peças
+            </p>
+            <ul className="mb-4 divide-y divide-line">
+              {os.items.length === 0 && <li className="py-2 text-sm text-muted">Nenhum item ainda.</li>}
+              {os.items.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <div>
+                    <p className="font-medium">
+                      {item.type === "PECA" ? "Peça" : "Serviço"} · {item.description}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {item.qty} × {money(item.unitPrice)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-semibold">{money(item.qty * item.unitPrice)}</span>
+                    <RemoveItemButton id={item.id} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <AddItemForm workOrderId={os.id} products={products} services={services} />
+            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4 text-sm sm:grid-cols-4">
+              <div>
+                <p className="text-xs text-muted">Mão de obra</p>
+                <p className="font-semibold">{money(os.laborTotal)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">Peças</p>
+                <p className="font-semibold">{money(os.partsTotal)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">Desconto</p>
+                <p className="font-semibold">{money(os.discount)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted">Total</p>
+                <p className="display text-2xl">{money(os.total)}</p>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Linha do tempo
+            </p>
+            <ol className="space-y-3">
+              {os.events.map((e) => (
+                <li key={e.id} className="border-l-2 border-brass/40 pl-3 text-sm">
+                  <p className="font-medium">{e.message}</p>
+                  <p className="text-xs text-muted">
+                    {e.user?.name || "Sistema"} · {dateTime(e.createdAt)}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Cliente</p>
+            <Link href={`/clientes/${os.customer.id}`} className="mt-2 block font-semibold hover:underline">
+              {os.customer.name}
+            </Link>
+            <p className="text-sm text-muted">{documentBr(os.customer.document)}</p>
+            <p className="text-sm">{phone(os.customer.phone)}</p>
+            <p className="text-sm">{os.customer.email}</p>
+          </Card>
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Equipamento
+            </p>
+            <p className="mt-2 font-semibold">
+              {os.device.brand} {os.device.model}
+            </p>
+            <p className="text-sm text-muted">
+              {DEVICE_TYPES[os.device.type as keyof typeof DEVICE_TYPES] || os.device.type}
+              {os.device.color ? ` · ${os.device.color}` : ""}
+            </p>
+            <p className="mt-2 text-xs text-muted">IMEI {os.device.imei || "—"}</p>
+            <p className="text-xs text-muted">S/N {os.device.serialNumber || "—"}</p>
+            {os.device.unlockCode && (
+              <p className="mt-2 rounded-lg bg-paper-2 px-2 py-1 text-xs">
+                Senha/PIN: <strong>{os.device.unlockCode}</strong>
+              </p>
+            )}
+          </Card>
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Checklist de entrada
+            </p>
+            <ul className="mt-2 grid grid-cols-1 gap-1 text-xs">
+              {[...CONDITION_FIELDS, ...DAMAGE_FIELDS].map((f) => (
+                <li key={f.key} className="flex justify-between">
+                  <span>{f.label}</span>
+                  <span className={checklist[f.key] ? "font-semibold text-ok" : "text-muted"}>
+                    {checklist[f.key] ? "sim" : "não"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Financeiro</p>
+            <p className="display mt-2 text-3xl">{money(os.total)}</p>
+            <p className="text-sm text-muted">
+              Pago {money(paid)} · saldo {money(balance)}
+            </p>
+            <div className="mt-4">
+              <PaymentForm workOrderId={os.id} customerId={os.customerId} balance={balance} />
+            </div>
+            <ul className="mt-3 space-y-1 text-xs text-muted">
+              {os.payments.map((p) => (
+                <li key={p.id}>
+                  {dateTime(p.paidAt)} · {p.method} · {money(p.amount)}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 space-y-2">
+              <IssueInvoiceButton workOrderId={os.id} />
+              {os.invoices.map((inv) => (
+                <Link key={inv.id} href={`/notas/${inv.id}`} className="block text-xs text-brass hover:underline">
+                  Nota {inv.number}
+                </Link>
+              ))}
+            </div>
+          </Card>
+          <Card>
+            <ShareOsLink
+              token={publicToken}
+              number={os.number}
+              customerFirstName={os.customer.name.split(" ")[0]}
+              device={`${os.device.brand} ${os.device.model}`}
+              phone={os.customer.whatsapp || os.customer.phone}
+            />
+          </Card>
+          <Card>
+            <p className="text-xs text-muted">
+              Atendente {os.attendant?.name || "—"}
+              {os.estimatedReadyAt ? ` · previsão ${dateTime(os.estimatedReadyAt)}` : ""}
+              {os.warrantyDays ? ` · garantia ${os.warrantyDays} dias` : ""}
+            </p>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

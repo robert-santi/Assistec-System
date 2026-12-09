@@ -1,0 +1,130 @@
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+import { Button, Card, PageHeader, Badge } from "@/components/ui";
+import { CustomerForm, DeviceForm } from "@/components/forms/simple-forms";
+import { RecordActions } from "@/components/record-actions";
+import { deleteCustomer, setCustomerActive } from "@/lib/actions/customers";
+import { deleteDevice, setDeviceActive } from "@/lib/actions/devices";
+import { StatusBadge } from "@/components/status-badge";
+import { dateTime, documentBr, money, phone, waLink } from "@/lib/format";
+import { DEVICE_TYPES } from "@/lib/constants";
+
+export default async function ClientePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const c = await prisma.customer.findUnique({
+    where: { id },
+    include: {
+      devices: { orderBy: { createdAt: "desc" } },
+      workOrders: { orderBy: { createdAt: "desc" }, include: { device: true } },
+      payments: { orderBy: { paidAt: "desc" }, take: 8 },
+    },
+  });
+  if (!c) notFound();
+  const wa = waLink(c.whatsapp || c.phone);
+  const customers = [{ id: c.id, name: c.name }];
+  return (
+    <div>
+      <PageHeader
+        kicker="Cliente"
+        title={c.name}
+        subtitle={`${c.type === "PJ" ? "PJ" : "PF"} · ${documentBr(c.document)} · ${phone(c.phone)}`}
+        actions={
+          <>
+            <Button href="/clientes" variant="outline">
+              Voltar
+            </Button>
+            {wa && (
+              <a href={wa} className="inline-flex h-10 items-center rounded-xl bg-ok px-4 text-sm text-white" target="_blank">
+                WhatsApp
+              </a>
+            )}
+            <Button href={`/os/nova`}>Nova OS</Button>
+          </>
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        {!c.active && <Badge color="zinc">Inativo</Badge>}
+        <RecordActions
+          active={c.active}
+          inactivate={setCustomerActive.bind(null, c.id, false)}
+          activate={setCustomerActive.bind(null, c.id, true)}
+          destroy={deleteCustomer.bind(null, c.id)}
+        />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CustomerForm customer={c} />
+        </Card>
+        <div className="space-y-4">
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Resumo</p>
+            <p className="mt-2 text-sm">{c.email || "sem e-mail"}</p>
+            <p className="text-sm text-muted">
+              {[c.street, c.number, c.neighborhood, c.city, c.state].filter(Boolean).join(" · ") || "sem endereço"}
+            </p>
+            <p className="mt-2 text-sm">
+              {c.devices.length} equipamentos · {c.workOrders.length} OS
+            </p>
+          </Card>
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Últimos pagamentos</p>
+            <ul className="mt-2 space-y-1 text-sm">
+              {c.payments.length === 0 && <li className="text-muted">Nenhum</li>}
+              {c.payments.map((p) => (
+                <li key={p.id}>
+                  {dateTime(p.paidAt)} · {p.method} · {money(p.amount)}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Equipamentos</p>
+          <ul className="mb-4 divide-y divide-line text-sm">
+            {c.devices.map((d) => (
+              <li key={d.id} className="py-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium">
+                      {d.brand} {d.model} {!d.active && <span className="text-xs text-muted">(inativo)</span>}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {DEVICE_TYPES[d.type as keyof typeof DEVICE_TYPES]} · IMEI {d.imei || "—"} · S/N {d.serialNumber || "—"}
+                    </p>
+                    <a href={`/equipamentos?edit=${d.id}`} className="text-xs text-brass hover:underline">
+                      Editar
+                    </a>
+                  </div>
+                  <RecordActions
+                    active={d.active}
+                    inactivate={setDeviceActive.bind(null, d.id, false)}
+                    activate={setDeviceActive.bind(null, d.id, true)}
+                    destroy={deleteDevice.bind(null, d.id)}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+          <DeviceForm customers={customers} presetCustomerId={c.id} />
+        </Card>
+        <Card>
+          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Histórico de OS</p>
+          <ul className="divide-y divide-line">
+            {c.workOrders.map((os) => (
+              <li key={os.id} className="flex items-center justify-between py-2 text-sm">
+                <Link href={`/os/${os.id}`} className="font-medium hover:underline">
+                  {os.number}
+                </Link>
+                <StatusBadge status={os.status} />
+              </li>
+            ))}
+            {c.workOrders.length === 0 && <li className="text-sm text-muted">Nenhuma OS.</li>}
+          </ul>
+        </Card>
+      </div>
+    </div>
+  );
+}

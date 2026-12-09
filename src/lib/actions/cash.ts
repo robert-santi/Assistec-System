@@ -1,0 +1,183 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { currentUser, formNum, formOpt, formStr, nextNumber } from "./helpers";
+
+async function openRegister() {
+  return prisma.cashRegister.findFirst({
+    where: { status: "ABERTO" },
+    orderBy: { openedAt: "desc" },
+  });
+}
+
+export async function openCash(formData: FormData) {
+  const user = await currentUser();
+  const existing = await openRegister();
+  if (existing) throw new Error("Já existe um caixa aberto.");
+  await prisma.cashRegister.create({
+    data: {
+      openedById: user.id,
+      openingAmount: formNum(formData, "openingAmount"),
+      notes: formOpt(formData, "notes"),
+      status: "ABERTO",
+    },
+  });
+  revalidatePath("/caixa");
+}
+
+export async function cashMovement(formData: FormData) {
+  const user = await currentUser();
+  const reg = await openRegister();
+  if (!reg) throw new Error("Abra o caixa primeiro.");
+  const amount = formNum(formData, "amount");
+  const type = formStr(formData, "type") || "SANGRIA";
+  if (amount <= 0) throw new Error("Informe o valor.");
+  await prisma.cashMovement.create({
+    data: {
+      registerId: reg.id,
+      userId: user.id,
+      type,
+      method: "DINHEIRO",
+      amount,
+      notes: formOpt(formData, "notes"),
+    },
+  });
+  revalidatePath("/caixa");
+}
+
+function isRedirect(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    String((error as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT")
+  );
+}
+
+function saleError(error: unknown) {
+  const message = error instanceof Error ? error.message : "Não foi possível gravar a venda.";
+  if (/postgres|prisma|neon|DATABASE_URL|password|transaction/i.test(message)) {
+    return "Não foi possível gravar a venda. Tente de novo.";
+  }
+  return message.slice(0, 240);
+}
+
+export async function checkoutSale(formData: FormData): Promise<{ ok: true } | { ok: false; error: string }> {
+  const session = await currentUser();
+  try {
+    const dbUser =
+      (await prisma.user.findUnique({ where: { id: session.id } })) ||
+      (await prisma.user.findUnique({ where: { email: session.email } }));
+    if (!dbUser?.active) return { ok: false, error: "Sessão inválida. Saia e entre de novo." };
+
+    const reg = await openRegister();
+    if (!reg) return { ok: false, error: "Abra o caixa primeiro." };
+    const method = formStr(formData, "paymentMethod") || "PIX";
+    if (method === "GATEWAY") return { ok: false, error: "Gateway online ainda não está ativo." };
+    const customerId = formOpt(formData, "customerId");
+    const discount = formNum(formData, "discount");
+    const raw = formStr(formData, "itemsJson");
+    const parsed = raw ? (JSON.parse(raw) as { productId?: string; id?: string; qty: number }[]) : [];
+    const items = parsed
+      .map((item) => ({ productId: item.productId || item.id || "", qty: Number(item.qty) || 0 }))
+      .filter((item) => item.productId && item.qty > 0);
+    if (items.length === 0) return { ok: false, error: "Carrinho vazio." };
+
+    const products = await prisma.product.findMany({
+      where: { id: { in: items.map((i) => i.productId) } },
+    });
+    const lines = items.map((i) => {
+      const p = products.find((x) => x.id === i.productId);
+      if (!p) throw new Error("Produto não encontrado.");
+      if (p.stock < i.qty) throw new Error(`Estoque insuficiente: ${p.name}`);
+      return {
+        productId: p.id,
+        sku: p.sku,
+        description: p.name,
+        qty: i.qty,
+        unitPrice: p.salePrice,
+        cost: p.costPrice,
+      };
+    });
+    const subtotal = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+    const total = Math.max(0, subtotal - discount);
+    const number = await nextNumber("sale");
+
+    // O driver HTTP da Neon recusa transação. Cada gravação vai sozinha.
+    const sale = await prisma.sale.create({
+      data: {
+        number,
+        registerId: reg.id,
+        userId: dbUser.id,
+        customerId,
+        status: method === "EM_ABERTO" ? "EM_ABERTO" : "PAGA",
+        subtotal,
+        discount,
+        total,
+        paymentMethod: method,
+      },
+    });
+    for (const line of lines) {
+      await prisma.saleItem.create({
+        data: {
+          saleId: sale.id,
+          productId: line.productId,
+          sku: line.sku,
+          description: line.description,
+          qty: line.qty,
+          unitPrice: line.unitPrice,
+          cost: line.cost,
+        },
+      });
+      await prisma.product.update({
+        where: { id: line.productId },
+        data: { stock: { decrement: line.qty } },
+      });
+      await prisma.stockMovement.create({
+        data: {
+          productId: line.productId,
+          type: "SAIDA",
+          qty: line.qty,
+          reason: `Venda ${number}`,
+          userId: dbUser.id,
+        },
+      });
+    }
+    revalidatePath("/caixa");
+    revalidatePath("/estoque");
+    return { ok: true };
+  } catch (error) {
+    if (isRedirect(error)) throw error;
+    return { ok: false, error: saleError(error) };
+  }
+}
+
+export async function closeCash(formData: FormData) {
+  const user = await currentUser();
+  const reg = await openRegister();
+  if (!reg) throw new Error("Nenhum caixa aberto.");
+  const sales = await prisma.sale.findMany({ where: { registerId: reg.id, status: "PAGA" } });
+  const moves = await prisma.cashMovement.findMany({ where: { registerId: reg.id } });
+  const salesTotal = sales.reduce((s, x) => s + x.total, 0);
+  const cashSales = sales.filter((s) => s.paymentMethod === "DINHEIRO").reduce((s, x) => s + x.total, 0);
+  const sangria = moves.filter((m) => m.type === "SANGRIA").reduce((s, x) => s + x.amount, 0);
+  const suprimento = moves.filter((m) => m.type === "SUPRIMENTO").reduce((s, x) => s + x.amount, 0);
+  const expected = reg.openingAmount + cashSales + suprimento - sangria;
+  const counted = formNum(formData, "countedAmount");
+  await prisma.cashRegister.update({
+    where: { id: reg.id },
+    data: {
+      status: "FECHADO",
+      closedAt: new Date(),
+      closedById: user.id,
+      countedAmount: counted,
+      expectedAmount: expected,
+      difference: counted - expected,
+      notes: formOpt(formData, "notes") || `Vendas ${salesTotal.toFixed(2)}`,
+    },
+  });
+  revalidatePath("/caixa");
+  redirect("/caixa?tab=historico");
+}

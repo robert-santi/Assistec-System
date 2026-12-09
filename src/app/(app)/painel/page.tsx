@@ -1,0 +1,240 @@
+import Link from "next/link";
+import { subDays, startOfMonth, format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { Card, PageHeader, Stat } from "@/components/ui";
+import { StatusBadge, PayBadge } from "@/components/status-badge";
+import { RevenueChart, StatusChart } from "@/components/dashboard-charts";
+import { prisma } from "@/lib/prisma";
+import { money, dateTime } from "@/lib/format";
+import { OS_STATUS, type OsStatus } from "@/lib/constants";
+
+export default async function IndicadoresPage() {
+  const now = new Date();
+  const monthStart = startOfMonth(now);
+  const from14 = subDays(now, 13);
+
+  const [
+    openCount,
+    readyCount,
+    deliveredMonth,
+    monthAgg,
+    lowStock,
+    recent,
+    overdue,
+    byStatus,
+    payments14,
+    techs,
+    toReceive,
+    waitingQuotes,
+  ] = await Promise.all([
+    prisma.workOrder.count({
+      where: { status: { notIn: ["ENTREGUE", "CANCELADA"] } },
+    }),
+    prisma.workOrder.count({ where: { status: "PRONTA" } }),
+    prisma.workOrder.count({
+      where: { status: "ENTREGUE", deliveredAt: { gte: monthStart } },
+    }),
+    prisma.payment.aggregate({
+      _sum: { amount: true },
+      _count: true,
+      where: { status: "PAGO", paidAt: { gte: monthStart } },
+    }),
+    prisma.product.findMany({
+      where: { active: true },
+      orderBy: { stock: "asc" },
+      take: 40,
+      select: { id: true, name: true, stock: true, minStock: true },
+    }),
+    prisma.workOrder.findMany({
+      take: 8,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        paymentStatus: true,
+        customer: { select: { name: true } },
+        device: { select: { brand: true, model: true } },
+      },
+    }),
+    prisma.workOrder.findMany({
+      where: {
+        estimatedReadyAt: { lt: now },
+        status: { notIn: ["ENTREGUE", "CANCELADA", "PRONTA"] },
+      },
+      select: { id: true, number: true, customer: { select: { name: true } } },
+      take: 6,
+    }),
+    prisma.workOrder.groupBy({ by: ["status"], _count: true }),
+    prisma.payment.findMany({
+      where: { status: "PAGO", paidAt: { gte: from14 } },
+      select: { amount: true, paidAt: true },
+    }),
+    prisma.user.findMany({
+      where: { role: "TECNICO", active: true },
+      select: {
+        id: true,
+        name: true,
+        _count: { select: { workOrdersAsTech: { where: { status: { notIn: ["ENTREGUE", "CANCELADA"] } } } } },
+      },
+    }),
+    prisma.workOrder.aggregate({
+      _sum: { total: true },
+      where: { paymentStatus: { not: "PAGO" }, status: { not: "CANCELADA" } },
+    }),
+    prisma.workOrder.count({ where: { status: "AGUARDANDO_APROVACAO" } }),
+  ]);
+
+  const revenue = monthAgg._sum.amount || 0;
+  const ticket = monthAgg._count ? revenue / monthAgg._count : 0;
+  const low = lowStock.filter((p) => p.stock <= p.minStock);
+
+  const days: { day: string; total: number }[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = subDays(now, i);
+    const key = format(d, "yyyy-MM-dd");
+    const total = payments14
+      .filter((p) => format(p.paidAt, "yyyy-MM-dd") === key)
+      .reduce((s, p) => s + p.amount, 0);
+    days.push({ day: format(d, "dd/MM", { locale: ptBR }), total });
+  }
+
+  const statusData = byStatus.map((s) => ({
+    name: OS_STATUS[s.status as OsStatus]?.label || s.status,
+    qtd: s._count,
+  }));
+
+  return (
+    <div>
+      <PageHeader
+        kicker="Indicadores"
+        title="Oficina agora"
+        subtitle="Visão ao vivo das OS, caixa do mês, estoque crítico e fila dos técnicos."
+        actions={
+          <Link
+            href="/"
+            className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-sm font-medium"
+          >
+            Início
+          </Link>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="OS em andamento" value={String(openCount)} hint={`${readyCount} prontas para entrega`} />
+        <Stat label="Faturamento do mês" value={money(revenue)} hint={`${deliveredMonth} entregas`} tone="brass" />
+        <Stat label="Ticket médio" value={money(ticket)} hint="pagamentos no mês" />
+        <Stat
+          label="A receber"
+          value={money(toReceive._sum.total || 0)}
+          hint={`${low.length} itens abaixo do mínimo`}
+          tone={toReceive._sum.total ? "warn" : "ok"}
+        />
+      </div>
+
+      <div className="mt-6 grid gap-4 xl:grid-cols-5">
+        <Card className="xl:col-span-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+            Entradas — 14 dias
+          </p>
+          <div className="mt-4">
+            <RevenueChart data={days} />
+          </div>
+        </Card>
+        <Card className="xl:col-span-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+            OS por status
+          </p>
+          <div className="mt-4">
+            <StatusChart data={statusData} />
+          </div>
+        </Card>
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <Card pad={false} className="lg:col-span-2">
+          <div className="flex items-center justify-between px-5 py-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              OS recentes
+            </p>
+            <Link href="/os" className="text-xs font-medium text-brass hover:underline">
+              Ver todas
+            </Link>
+          </div>
+          <div className="divide-y divide-line">
+            {recent.map((os) => (
+              <Link
+                key={os.id}
+                href={`/os/${os.id}`}
+                className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-paper/60"
+              >
+                <div>
+                  <p className="font-medium text-ink">{os.number}</p>
+                  <p className="text-xs text-muted">
+                    {os.customer.name} · {os.device.brand} {os.device.model}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <PayBadge status={os.paymentStatus} />
+                  <StatusBadge status={os.status} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Card>
+
+        <div className="space-y-4">
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Follow-up</p>
+            <p className="display mt-2 text-3xl">{waitingQuotes}</p>
+            <Link href="/follow-up" className="mt-2 inline-block text-xs font-semibold text-brass hover:underline">
+              Cobrar agora
+            </Link>
+          </Card>
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Carga dos técnicos
+            </p>
+            <ul className="mt-3 space-y-2">
+              {techs.map((t) => (
+                <li key={t.id} className="flex items-center justify-between text-sm">
+                  <span>{t.name}</span>
+                  <span className="rounded-full bg-paper-2 px-2 py-0.5 text-xs font-semibold">
+                    {t._count.workOrdersAsTech} OS
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Atraso / prazo</p>
+            <ul className="mt-3 space-y-2 text-sm">
+              {overdue.length === 0 && <li className="text-muted">Nenhuma OS atrasada.</li>}
+              {overdue.map((os) => (
+                <li key={os.id}>
+                  <Link href={`/os/${os.id}`} className="font-medium text-danger hover:underline">
+                    {os.number}
+                  </Link>
+                  <span className="text-muted"> · {os.customer.name}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Estoque crítico</p>
+            <ul className="mt-3 space-y-2 text-sm">
+              {low.slice(0, 6).map((p) => (
+                <li key={p.id} className="flex justify-between">
+                  <span>{p.name}</span>
+                  <span className="font-semibold text-danger">{p.stock}</span>
+                </li>
+              ))}
+              {low.length === 0 && <li className="text-muted">Tudo no nível.</li>}
+            </ul>
+          </Card>
+        </div>
+      </div>
+      <p className="mt-6 text-[11px] text-muted">Atualizado {dateTime(now)}</p>
+    </div>
+  );
+}

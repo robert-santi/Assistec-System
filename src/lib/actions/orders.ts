@@ -1,0 +1,285 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { currentUser, formNum, formOpt, formStr, nextNumber, newPublicToken } from "./helpers";
+import { recalcOrder } from "@/lib/order-totals";
+
+type ItemInput = {
+  type: string;
+  description: string;
+  productId?: string | null;
+  qty: number;
+  unitPrice: number;
+  cost?: number;
+};
+
+export async function createWorkOrder(formData: FormData) {
+  const user = await currentUser();
+  let customerId = formStr(formData, "customerId");
+  let deviceId = formStr(formData, "deviceId");
+  const reportedIssue = formStr(formData, "reportedIssue");
+
+  if (customerId === "__new__" || !customerId) {
+    const name = formStr(formData, "newCustomerName");
+    const document = formStr(formData, "newCustomerDocument");
+    if (!name || !document) {
+      throw new Error("Para novo cliente, informe nome e CPF/CNPJ.");
+    }
+    const created = await prisma.customer.create({
+      data: {
+        type: formStr(formData, "newCustomerType") || "PF",
+        name,
+        document,
+        phone: formOpt(formData, "newCustomerPhone"),
+        whatsapp: formOpt(formData, "newCustomerWhatsapp") || formOpt(formData, "newCustomerPhone"),
+        email: formOpt(formData, "newCustomerEmail"),
+      },
+    });
+    customerId = created.id;
+    deviceId = "__new__";
+  }
+
+  if (deviceId === "__new__" || !deviceId) {
+    const brand = formStr(formData, "newDeviceBrand");
+    const model = formStr(formData, "newDeviceModel");
+    if (!brand || !model) {
+      throw new Error("Para novo equipamento, informe marca e modelo.");
+    }
+    const created = await prisma.device.create({
+      data: {
+        customerId,
+        type: formStr(formData, "newDeviceType") || "CELULAR",
+        brand,
+        model,
+        color: formOpt(formData, "newDeviceColor"),
+        imei: formOpt(formData, "newDeviceImei"),
+        serialNumber: formOpt(formData, "newDeviceSerial"),
+        unlockCode: formOpt(formData, "newDeviceUnlock"),
+      },
+    });
+    deviceId = created.id;
+  }
+
+  if (!customerId || !deviceId || !reportedIssue) {
+    throw new Error("Cliente, equipamento e defeito informado são obrigatórios.");
+  }
+  const number = await nextNumber("os");
+  const settings = await prisma.settings.findUnique({ where: { id: "main" } });
+  const os = await prisma.workOrder.create({
+    data: {
+      number,
+      publicToken: newPublicToken(),
+      customerId,
+      deviceId,
+      technicianId: formOpt(formData, "technicianId"),
+      attendantId: user.id,
+      status: "ABERTA",
+      priority: formStr(formData, "priority") || "NORMAL",
+      origin: formStr(formData, "origin") || "BALCAO",
+      reportedIssue,
+      internalNotes: formOpt(formData, "internalNotes"),
+      conditionChecklist: formOpt(formData, "conditionChecklist"),
+      accessoriesIn: formOpt(formData, "accessoriesIn"),
+      warrantyDays: formNum(formData, "warrantyDays") || settings?.warrantyDefaultDays || 90,
+      estimatedReadyAt: formStr(formData, "estimatedReadyAt")
+        ? new Date(formStr(formData, "estimatedReadyAt"))
+        : null,
+      events: {
+        create: {
+          userId: user.id,
+          type: "CRIADA",
+          message: `OS ${number} aberta no balcão.`,
+        },
+      },
+    },
+  });
+  revalidatePath("/os");
+  revalidatePath("/clientes");
+  revalidatePath("/equipamentos");
+  redirect(`/os/${os.id}`);
+}
+
+export async function updateWorkOrderMeta(formData: FormData) {
+  const user = await currentUser();
+  const id = formStr(formData, "id");
+  await prisma.workOrder.update({
+    where: { id },
+    data: {
+      technicianId: formOpt(formData, "technicianId"),
+      priority: formStr(formData, "priority") || "NORMAL",
+      origin: formStr(formData, "origin") || "BALCAO",
+      reportedIssue: formStr(formData, "reportedIssue"),
+      diagnosis: formOpt(formData, "diagnosis"),
+      solution: formOpt(formData, "solution"),
+      internalNotes: formOpt(formData, "internalNotes"),
+      publicNotes: formOpt(formData, "publicNotes"),
+      accessoriesIn: formOpt(formData, "accessoriesIn"),
+      warrantyDays: formNum(formData, "warrantyDays") || 90,
+      discount: formNum(formData, "discount"),
+      estimatedReadyAt: formStr(formData, "estimatedReadyAt")
+        ? new Date(formStr(formData, "estimatedReadyAt"))
+        : null,
+    },
+  });
+  await prisma.workOrderEvent.create({
+    data: {
+      workOrderId: id,
+      userId: user.id,
+      type: "ATUALIZADA",
+      message: "Dados da OS atualizados.",
+    },
+  });
+  await recalcOrder(id);
+  revalidatePath(`/os/${id}`);
+}
+
+export async function setWorkOrderStatus(
+  id: string,
+  status: OsStatus,
+  _form?: FormData
+) {
+  const user = await currentUser();
+  if (!(status in OS_STATUS)) throw new Error("Status inválido.");
+  const now = new Date();
+  const data: {
+    status: string;
+    startedAt?: Date;
+    finishedAt?: Date;
+    deliveredAt?: Date;
+    approvedAt?: Date;
+  } = { status };
+  if (status === "EM_REPARO") data.startedAt = now;
+  if (status === "PRONTA" || status === "ENTREGUE") data.finishedAt = now;
+  if (status === "ENTREGUE") data.deliveredAt = now;
+  if (status === "AGUARDANDO_PECA" || status === "EM_REPARO") data.approvedAt = now;
+
+  await prisma.workOrder.update({ where: { id }, data });
+  await prisma.workOrderEvent.create({
+    data: {
+      workOrderId: id,
+      userId: user.id,
+      type: "STATUS",
+      message: `Status alterado para ${OS_STATUS[status].label}.`,
+    },
+  });
+  revalidatePath("/os");
+  revalidatePath(`/os/${id}`);
+  redirect(`/os/${id}?avisar=1`);
+}
+
+export async function addWorkOrderItem(formData: FormData) {
+  const user = await currentUser();
+  const workOrderId = formStr(formData, "workOrderId");
+  const type = formStr(formData, "type") || "SERVICO";
+  const productId = formOpt(formData, "productId");
+  let description = formStr(formData, "description");
+  let unitPrice = formNum(formData, "unitPrice");
+  let cost = formNum(formData, "cost");
+  const qty = formNum(formData, "qty") || 1;
+
+  if (productId) {
+    const p = await prisma.product.findUnique({ where: { id: productId } });
+    if (!p) throw new Error("Peça não encontrada.");
+    if (p.stock < qty) throw new Error(`Estoque insuficiente de ${p.name}.`);
+    description = description || p.name;
+    unitPrice = unitPrice || p.salePrice;
+    cost = cost || p.costPrice;
+    await prisma.product.update({
+      where: { id: productId },
+      data: { stock: { decrement: qty } },
+    });
+    await prisma.stockMovement.create({
+      data: {
+        productId,
+        type: "SAIDA",
+        qty,
+        reason: "Baixa por OS",
+        workOrderId,
+        userId: user.id,
+      },
+    });
+  }
+
+  if (!description) throw new Error("Descrição obrigatória.");
+
+  await prisma.workOrderItem.create({
+    data: { workOrderId, type, description, productId, qty, unitPrice, cost },
+  });
+  await prisma.workOrderEvent.create({
+    data: {
+      workOrderId,
+      userId: user.id,
+      type: "ITEM",
+      message: `Item adicionado: ${description}`,
+    },
+  });
+  await recalcOrder(workOrderId);
+  revalidatePath(`/os/${workOrderId}`);
+  revalidatePath("/estoque");
+}
+
+export async function removeWorkOrderItem(itemId: string, _form?: FormData) {
+  const user = await currentUser();
+  const item = await prisma.workOrderItem.findUnique({ where: { id: itemId } });
+  if (!item) return;
+  if (item.productId) {
+    await prisma.product.update({
+      where: { id: item.productId },
+      data: { stock: { increment: item.qty } },
+    });
+    await prisma.stockMovement.create({
+      data: {
+        productId: item.productId,
+        type: "ENTRADA",
+        qty: item.qty,
+        reason: "Estorno de item da OS",
+        workOrderId: item.workOrderId,
+        userId: user.id,
+      },
+    });
+  }
+  await prisma.workOrderItem.delete({ where: { id: itemId } });
+  await recalcOrder(item.workOrderId);
+  revalidatePath(`/os/${item.workOrderId}`);
+}
+
+export async function addOsPhoto(formData: FormData) {
+  await currentUser();
+  const workOrderId = formStr(formData, "workOrderId");
+  const kind = formStr(formData, "kind") || "ENTRADA";
+  const file = formData.get("file");
+  if (!workOrderId || !(file instanceof File) || file.size === 0) {
+    throw new Error("Selecione uma foto.");
+  }
+  if (file.size > 3_500_000) throw new Error("Foto grande demais (máx. 3,5 MB).");
+  const count = await prisma.workOrderPhoto.count({ where: { workOrderId } });
+  if (count >= 16) throw new Error("Limite de 16 fotos nesta OS.");
+  const data = Buffer.from(await file.arrayBuffer());
+  await prisma.workOrderPhoto.create({
+    data: {
+      workOrderId,
+      kind,
+      mime: file.type || "image/jpeg",
+      data,
+    },
+  });
+  await prisma.workOrderEvent.create({
+    data: { workOrderId, type: "FOTO", message: "Foto adicionada à OS." },
+  });
+  revalidatePath(`/os/${workOrderId}`);
+}
+
+export async function deleteOsPhoto(id: string, _form?: FormData) {
+  await currentUser();
+  const photo = await prisma.workOrderPhoto.findUnique({ where: { id } });
+  if (!photo) return;
+  await prisma.workOrderPhoto.delete({ where: { id } });
+  revalidatePath(`/os/${photo.workOrderId}`);
+}
+
+export async function approveQuoteOnOrder(id: string) {
+  await setWorkOrderStatus(id, "EM_REPARO");
+}

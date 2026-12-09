@@ -1,0 +1,434 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  passwordHash       String
+  role               String   @default("ATENDENTE")
+  phone              String?
+  active             Boolean  @default(true)
+  commissionPercent  Float    @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  workOrdersAsTech      WorkOrder[]      @relation("TechnicianOrders")
+  workOrdersAsAttendant WorkOrder[]      @relation("AttendantOrders")
+  events                WorkOrderEvent[]
+  stockMoves            StockMovement[]
+  payments              Payment[]
+  quotes                Quote[]
+  invoices              Invoice[]
+  openedRegisters       CashRegister[]  @relation("OpenedRegisters")
+  closedRegisters       CashRegister[]  @relation("ClosedRegisters")
+  sales                 Sale[]
+  cashMoves             CashMovement[]
+}
+
+model Customer {
+  id           String   @id @default(cuid())
+  type         String   @default("PF")
+  name         String
+  tradeName    String?
+  document     String
+  ie           String?
+  email        String?
+  phone        String?
+  whatsapp     String?
+  zip          String?
+  street       String?
+  number       String?
+  complement   String?
+  neighborhood String?
+  city         String?
+  state        String?
+  notes        String?
+  tags         String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  devices    Device[]
+  workOrders WorkOrder[]
+  quotes     Quote[]
+  invoices   Invoice[]
+  payments   Payment[]
+}
+
+model Device {
+  id            String   @id @default(cuid())
+  customerId    String
+  type          String
+  brand         String
+  model         String
+  color         String?
+  imei          String?
+  imei2         String?
+  serialNumber  String?
+  storage       String?
+  ram           String?
+  osVersion     String?
+  unlockCode    String?
+  accessories   String?
+  notes         String?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  workOrders WorkOrder[]
+  quotes     Quote[]
+}
+
+model WorkOrder {
+  id                 String    @id @default(cuid())
+  number             String    @unique
+  publicToken        String?   @unique
+  publicNotes        String?
+  customerId         String
+  deviceId           String
+  technicianId       String?
+  attendantId        String?
+  status             String    @default("ABERTA")
+  priority           String    @default("NORMAL")
+  origin             String    @default("BALCAO")
+  reportedIssue      String
+  diagnosis          String?
+  solution           String?
+  internalNotes      String?
+  conditionChecklist String?
+  accessoriesIn      String?
+  estimatedReadyAt   DateTime?
+  approvedAt         DateTime?
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  deliveredAt        DateTime?
+  warrantyDays       Int       @default(90)
+  laborTotal         Float     @default(0)
+  partsTotal         Float     @default(0)
+  discount           Float     @default(0)
+  total              Float     @default(0)
+  paymentStatus      String    @default("PENDENTE")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  customer   Customer          @relation(fields: [customerId], references: [id])
+  device     Device            @relation(fields: [deviceId], references: [id])
+  technician User?             @relation("TechnicianOrders", fields: [technicianId], references: [id])
+  attendant  User?             @relation("AttendantOrders", fields: [attendantId], references: [id])
+  items      WorkOrderItem[]
+  events     WorkOrderEvent[]
+  quotes     Quote[]
+  invoices   Invoice[]
+  payments   Payment[]
+  stockMoves StockMovement[]
+  photos     WorkOrderPhoto[]
+}
+
+model WorkOrderPhoto {
+  id          String   @id @default(cuid())
+  workOrderId String
+  kind        String   @default("ENTRADA")
+  mime        String   @default("image/jpeg")
+  data        Bytes
+  createdAt   DateTime @default(now())
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+}
+
+model WorkOrderItem {
+  id          String  @id @default(cuid())
+  workOrderId String
+  type        String
+  description String
+  productId   String?
+  qty         Float   @default(1)
+  unitPrice   Float   @default(0)
+  cost        Float   @default(0)
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  product   Product?  @relation(fields: [productId], references: [id])
+}
+
+model WorkOrderEvent {
+  id          String   @id @default(cuid())
+  workOrderId String
+  userId      String?
+  type        String
+  message     String
+  createdAt   DateTime @default(now())
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id])
+}
+
+model Product {
+  id         String   @id @default(cuid())
+  sku        String   @unique
+  name       String
+  brand      String?
+  category   String
+  ncm        String?
+  barcode    String?
+  tags       String?
+  costPrice  Float    @default(0)
+  salePrice  Float    @default(0)
+  stock      Float    @default(0)
+  minStock   Float    @default(1)
+  location   String?
+  supplierId String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  supplier   Supplier?         @relation(fields: [supplierId], references: [id])
+  movements  StockMovement[]
+  items      WorkOrderItem[]
+  quoteItems QuoteItem[]
+  saleItems  SaleItem[]
+}
+
+model StockMovement {
+  id          String   @id @default(cuid())
+  productId   String
+  type        String
+  qty         Float
+  reason      String?
+  workOrderId String?
+  userId      String?
+  createdAt   DateTime @default(now())
+
+  product   Product    @relation(fields: [productId], references: [id])
+  workOrder WorkOrder? @relation(fields: [workOrderId], references: [id])
+  user      User?      @relation(fields: [userId], references: [id])
+}
+
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  document  String?
+  contact   String?
+  phone     String?
+  email     String?
+  notes     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+  payables Payable[]
+}
+
+model Service {
+  id               String  @id @default(cuid())
+  name             String
+  category         String
+  deviceType       String  @default("TODOS")
+  defaultPrice     Float   @default(0)
+  estimatedMinutes Int     @default(60)
+  active           Boolean @default(true)
+}
+
+model Quote {
+  id           String    @id @default(cuid())
+  number       String    @unique
+  customerId   String
+  deviceId     String?
+  workOrderId  String?
+  userId       String?
+  status       String    @default("RASCUNHO")
+  validUntil   DateTime?
+  notes        String?
+  discount     Float     @default(0)
+  total        Float     @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  customer  Customer    @relation(fields: [customerId], references: [id])
+  device    Device?     @relation(fields: [deviceId], references: [id])
+  workOrder WorkOrder?  @relation(fields: [workOrderId], references: [id])
+  user      User?       @relation(fields: [userId], references: [id])
+  items     QuoteItem[]
+}
+
+model QuoteItem {
+  id          String @id @default(cuid())
+  quoteId     String
+  type        String
+  description String
+  productId   String?
+  qty         Float  @default(1)
+  unitPrice   Float  @default(0)
+
+  quote   Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+}
+
+model Invoice {
+  id          String    @id @default(cuid())
+  number      String    @unique
+  type        String    @default("NFS")
+  customerId  String
+  workOrderId String?
+  userId      String?
+  status      String    @default("RASCUNHO")
+  subtotal    Float     @default(0)
+  discount    Float     @default(0)
+  tax         Float     @default(0)
+  total       Float     @default(0)
+  notes       String?
+  issuedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  customer  Customer      @relation(fields: [customerId], references: [id])
+  workOrder WorkOrder?    @relation(fields: [workOrderId], references: [id])
+  user      User?         @relation(fields: [userId], references: [id])
+  items     InvoiceItem[]
+  payments  Payment[]
+}
+
+model InvoiceItem {
+  id          String @id @default(cuid())
+  invoiceId   String
+  description String
+  qty         Float  @default(1)
+  unitPrice   Float  @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id          String    @id @default(cuid())
+  customerId  String?
+  workOrderId String?
+  invoiceId   String?
+  userId      String?
+  method      String
+  amount      Float
+  installments Int      @default(1)
+  status      String    @default("PAGO")
+  paidAt      DateTime  @default(now())
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  customer  Customer?  @relation(fields: [customerId], references: [id])
+  workOrder WorkOrder? @relation(fields: [workOrderId], references: [id])
+  invoice   Invoice?   @relation(fields: [invoiceId], references: [id])
+  user      User?      @relation(fields: [userId], references: [id])
+}
+
+model Payable {
+  id          String    @id @default(cuid())
+  supplierId  String?
+  description String
+  amount      Float
+  dueDate     DateTime
+  status      String    @default("ABERTO")
+  paidAt      DateTime?
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+}
+
+model Settings {
+  id                  String @id @default("main")
+  companyName         String @default("Assistec System")
+  tradeName           String @default("Assistec System")
+  document            String @default("")
+  ie                  String @default("")
+  im                  String @default("")
+  phone               String @default("")
+  email               String @default("contato@assistecsystem.com.br")
+  website             String @default("assistecsystem.netlify.app")
+  zip                 String @default("")
+  street              String @default("")
+  number              String @default("—")
+  complement          String @default("Delivery e atendimento no local")
+  neighborhood        String @default("")
+  city                String @default("")
+  state               String @default("RS")
+  pixKey              String @default("")
+  googleReviewUrl     String @default("")
+  warrantyDefaultDays Int    @default(90)
+  osTerms             String @default("A oficina não se responsabiliza por equipamentos não retirados em até 90 dias após a comunicação de conclusão. Dados e senhas informados são de responsabilidade do cliente. Peças substituídas poderão ser descartadas após 30 dias se não reclamadas. Garantia não cobre mau uso, umidade, oxidação ou novos danos.")
+  nextOsNumber        Int    @default(1)
+  nextQuoteNumber     Int    @default(1)
+  nextInvoiceNumber   Int    @default(1)
+  nextSaleNumber      Int    @default(1)
+}
+
+model CashRegister {
+  id             String    @id @default(cuid())
+  openedAt       DateTime  @default(now())
+  openedById     String
+  openingAmount  Float     @default(0)
+  closedAt       DateTime?
+  closedById     String?
+  countedAmount  Float?
+  expectedAmount Float?
+  difference     Float?
+  status         String    @default("ABERTO")
+  notes          String?
+
+  openedBy   User            @relation("OpenedRegisters", fields: [openedById], references: [id])
+  closedBy   User?           @relation("ClosedRegisters", fields: [closedById], references: [id])
+  sales      Sale[]
+  movements  CashMovement[]
+}
+
+model CashMovement {
+  id         String   @id @default(cuid())
+  registerId String
+  userId     String?
+  type       String
+  method     String   @default("DINHEIRO")
+  amount     Float
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  register CashRegister @relation(fields: [registerId], references: [id], onDelete: Cascade)
+  user     User?        @relation(fields: [userId], references: [id])
+}
+
+model Sale {
+  id            String   @id @default(cuid())
+  number        String   @unique
+  registerId    String
+  customerId    String?
+  userId        String
+  status        String   @default("PAGA")
+  subtotal      Float    @default(0)
+  discount      Float    @default(0)
+  total         Float    @default(0)
+  paymentMethod String
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  register CashRegister @relation(fields: [registerId], references: [id])
+  user     User         @relation(fields: [userId], references: [id])
+  items    SaleItem[]
+}
+
+model SaleItem {
+  id          String @id @default(cuid())
+  saleId      String
+  productId   String?
+  sku         String
+  description String
+  qty         Float  @default(1)
+  unitPrice   Float  @default(0)
+  cost        Float  @default(0)
+
+  sale    Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+}
