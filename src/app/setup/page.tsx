@@ -37,8 +37,6 @@ export default async function SetupPage() {
         </div>
         <ul className="relative grid grid-cols-2 gap-4 text-xs text-muted">
           <li>Orçamentos e notas fiscais</li>
-          <li>Delivery e atendimento no local</li>
-          <li>OS com código AST no site</li>
           <li>Peças premium ou originais</li>
         </ul>
       </div>

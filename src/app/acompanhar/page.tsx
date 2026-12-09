@@ -1,16 +1,16 @@
-import { lookupOs } from "@/lib/actions/track";
 import { prisma } from "@/lib/prisma";
 import { phone, waLink } from "@/lib/format";
-import { Button, Field, Input } from "@/components/ui";
+import { Badge } from "@/components/ui";
 import { Logo } from "@/components/logo";
 import Link from "next/link";
 
-export default async function AcompanharPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ erro?: string }>;
-}) {
-  const { erro } = await searchParams;
+// Acompanhamento do cliente trancado por enquanto: a função ainda não está
+// disponível. A página continua existindo para não quebrar os links, mas só
+// mostra o selo "Em breve".
+// Depende do banco (telefone da oficina), então nunca é pré-renderizada.
+export const dynamic = "force-dynamic";
+
+export default async function AcompanharPage() {
   const settings = await prisma.settings.findUnique({ where: { id: "main" } });
   const wa = waLink(settings?.phone);
   return (
@@ -20,21 +20,16 @@ export default async function AcompanharPage({
         Acompanhar reparo
       </p>
       <h1 className="display mt-2 text-3xl text-ink">Onde está o seu aparelho?</h1>
-      <p className="mt-2 text-sm text-muted">
-        Digite o código da OS que enviamos no WhatsApp (ex.: AST-2026-00001).
+      <div className="mt-4">
+        <Badge color="amber">Em breve</Badge>
+      </div>
+      <p className="mt-4 text-sm text-muted">
+        O acompanhamento do reparo pelo cliente ainda não está disponível. Assim que
+        estiver no ar, você vai poder consultar o andamento da sua OS por aqui.
       </p>
-      <form action={lookupOs} className="mt-6 space-y-4">
-        <Field label="Código da OS">
-          <Input name="code" placeholder="AST-2026-00001" required autoCapitalize="characters" />
-        </Field>
-        {erro && (
-          <p className="text-sm text-danger">Não encontramos essa OS. Confira o código e tente de novo.</p>
-        )}
-        <Button className="w-full">Consultar</Button>
-      </form>
       {wa && (
         <p className="mt-6 text-xs text-muted">
-          Sem o código? Chame no WhatsApp{" "}
+          Enquanto isso, chame no WhatsApp{" "}
           <a className="text-brass underline" href={wa}>
             {phone(settings?.phone)}
           </a>

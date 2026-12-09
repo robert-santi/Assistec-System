@@ -1,6 +1,7 @@
 import { LoginForm } from "@/components/forms/login-form";
 import { Logo } from "@/components/logo";
 import { InstallButton } from "@/components/pwa";
+import { Badge } from "@/components/ui";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 
@@ -34,8 +35,6 @@ export default async function LoginPage() {
         </div>
         <ul className="relative grid grid-cols-2 gap-4 text-xs text-muted">
           <li>Orçamentos e notas fiscais</li>
-          <li>Delivery e atendimento no local</li>
-          <li>OS com código AST no site</li>
           <li>Peças premium ou originais</li>
         </ul>
       </div>
@@ -51,11 +50,12 @@ export default async function LoginPage() {
           <div className="mt-6">
             <InstallButton />
           </div>
-          <p className="mt-6 text-center text-xs text-muted">
+          <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted">
             Cliente?{" "}
             <a href="/acompanhar" className="text-brass underline">
               Acompanhar sua OS
             </a>
+            <Badge color="amber">Em breve</Badge>
           </p>
         </div>
       </div>
