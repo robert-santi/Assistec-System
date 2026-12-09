@@ -262,7 +262,8 @@ async function start() {
 
   // 1) Banco: cria as tabelas na primeira execução (idempotente).
   await runNodeScript(path.join(standaloneDir, "init-db.cjs"), env);
-  // 2) Seed: cria o admin padrão se ainda não houver usuários (idempotente).
+  // 2) Seed: garante as configurações iniciais (não cria usuário — o
+  // primeiro acesso é configurado na tela inicial do programa).
   await runNodeScript(path.join(standaloneDir, "seed.cjs"), env);
 
   // 3) Servidor Next embutido.

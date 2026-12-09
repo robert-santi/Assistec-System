@@ -1,8 +1,16 @@
 import { LoginForm } from "@/components/forms/login-form";
 import { Logo } from "@/components/logo";
 import { InstallButton } from "@/components/pwa";
+import { prisma } from "@/lib/prisma";
+import { redirect } from "next/navigation";
 
-export default function LoginPage() {
+// Depende do banco (quantidade de usuários), então nunca é pré-renderizada.
+export const dynamic = "force-dynamic";
+
+export default async function LoginPage() {
+  // Sem nenhum usuário cadastrado, o primeiro acesso é a tela de configuração.
+  const count = await prisma.user.count();
+  if (count === 0) redirect("/setup");
   return (
     <div className="flex min-h-dvh">
       <div className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-sidebar p-10 text-ink lg:flex">

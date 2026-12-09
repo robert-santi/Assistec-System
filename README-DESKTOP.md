@@ -14,12 +14,13 @@ fornecedores, follow-up, PDFs e acompanhamento do cliente).
 1. Rode o instalador `Assistec System Setup <versão>.exe` (pasta `dist/`).
 2. Abra o programa pelo atalho da área de trabalho ou do menu Iniciar.
 3. Na primeira execução ele cria sozinho o banco de dados em
-   `%APPDATA%\Assistec System\assistec.db` e o acesso inicial:
-   - **E-mail:** `admin@assistec.local`
-   - **Senha:** `admin123`
-4. **Troque a senha no primeiro login:** Equipe → clique no usuário
-   Administrador → Nova senha → Salvar. (Quem instalou com
-   `ADMIN_EMAIL`/`ADMIN_PASSWORD` definidos no seed usa essas credenciais.)
+   `%APPDATA%\Assistec System\assistec.db` e abre a tela de **primeiro
+   acesso**: crie o usuário administrador com nome, e-mail e senha (mínimo
+   6 caracteres). Não existe login padrão — guarde bem a senha, porque sem
+   ela não há como entrar.
+4. Quem já instalou uma versão anterior e já tem usuário continua entrando
+   com o login de sempre; a tela de primeiro acesso só aparece quando o
+   banco ainda não tem nenhum usuário.
 
 Os dados ficam no PC de quem instalou. Para backup, copie o arquivo
 `%APPDATA%\Assistec System\assistec.db` (com o programa fechado).
@@ -89,7 +90,7 @@ de testes.
 
 ```bash
 npm install
-npm run db:setup            # cria dev.db (SQLite) e o admin padrão
+npm run db:setup            # cria dev.db (SQLite); o primeiro usuário é criado na tela de primeiro acesso
 npm run dev                 # site em http://localhost:3001
 npm run desktop:build       # build do Next + prepara o standalone
 npx electron .              # abre o app desktop (usa .next/standalone)
@@ -106,8 +107,8 @@ npm run dist:win-dir        # pasta portátil Windows (sem instalador)
 - Removidas as dependências `@neon/*` e `@prisma/adapter-neon`; removidos
   `neon.ts`, `netlify.toml` e `LEIA-NETLIFY.txt`.
 - `next.config.ts`: `output: "standalone"` (servidor embutido no app).
-- `prisma/seed.ts`: sem `ADMIN_EMAIL`/`ADMIN_PASSWORD`, cria o acesso
-  padrão `admin@assistec.local` / `admin123` (com aviso no console).
+- `prisma/seed.ts`: só garante as configurações iniciais; não cria usuário
+  (o primeiro acesso é configurado na tela inicial do programa).
 - `desktop/`: processo principal do Electron (`main.js`), `preload.js`,
   `init-db.cjs` (cria as tabelas na primeira execução) e `update.json`
   (config do feed de releases).
