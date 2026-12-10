@@ -151,3 +151,34 @@ Para gerar o instalador novamente após reinstalar as dependências, reaplique
 o patch antes de rodar `npm run dist:win`. Também é preciso espaço em /tmp
 (o prefixo de teste do Wine ocupava 508 MB e travou o build uma vez); o build
 usa `TMPDIR=$HOME/workspace/.tmp-build`.
+
+## Por que a v0.1.1 não abria no Windows (corrigido em 2026-12-10)
+
+O primeiro instalador v0.1.1 falhava ao abrir num PC Windows com
+"init-db.cjs saiu com código 1". Eram dois problemas:
+
+1. **Arquivos do servidor dentro do app.asar.** O `desktop/main.js`
+   executa `init-db.cjs`, `seed.cjs` e `server.js` a partir de
+   `app.asar.unpacked/.next/standalone/`, mas o electron-builder
+   empacotava `.next/standalone/**/*` DENTRO do `app.asar`. O arquivo
+   não existia no caminho esperado e o Electron saía com código 1.
+   Correção: `"asarUnpack": [".next/standalone/**/*"]` no `build` do
+   `package.json` — todo o standalone vai para `app.asar.unpacked`.
+2. **Motor do Prisma só para Linux.** O `binaryTargets` do
+   `prisma/schema.prisma` era `["native", "rhel-openssl-3.0.x"]`, então
+   o cliente gerado só tinha o motor Linux (`.so.node`). No Windows o
+   Prisma procura `query_engine-windows.dll.node` e não achava nada.
+   Correção: incluir `"windows"` no `binaryTargets` e gerar o cliente
+   de novo; o motor Windows (~21 MB) passa a ir junto no pacote.
+
+Nota: nesta VM o download do motor Windows pelo `prisma generate`
+falha (a conexão com o CDN do Prisma é resetada pelo proxy). Contorno
+usado: baixar o motor direto com
+`curl https://binaries.prisma.sh/all_commits/c2990dca591cba766e3b7ef5d9e8a84796e47ab7/windows/query_engine.dll.node.gz`
+(extrair para `/tmp/query_engine.dll.node`) e gerar com
+`PRISMA_QUERY_ENGINE_BINARY=/tmp/query_engine.dll.node PRISMA_QUERY_ENGINE_LIBRARY=/tmp/query_engine.dll.node npx prisma generate`.
+O cliente gerado guarda o motor como `query_engine.dll.node`; o nome
+que ele procura em runtime no Windows é outro — copie:
+`cp node_modules/.prisma/client/query_engine.dll.node node_modules/.prisma/client/query_engine-windows.dll.node`
+O `desktop:build` copia `node_modules/.prisma` para o standalone, então
+basta o arquivo existir em `node_modules/.prisma/client/` antes do build.
