@@ -115,19 +115,23 @@ export default async function CaixaPage({
           </form>
         </Card>
       ) : (
-        <div className="space-y-3">
-          <p className="text-xs text-muted">
+        <div className="flex flex-col gap-3 lg:h-[calc(100dvh-13rem)]">
+          <p className="shrink-0 text-xs text-muted">
             Aberto {open.openedBy.name} · fundo {money(open.openingAmount)} ·{" "}
             <Link href="/caixa?tab=historico" className="text-brass underline">
               ver histórico
             </Link>
           </p>
-          <CaixaPos
-            products={products}
-            customers={customers}
-            pixKey={settings?.pixKey || ""}
-          />
-          <CaixaExtras cashExpected={cashExpected} />
+          <div className="min-h-0 lg:flex-1">
+            <CaixaPos
+              products={products}
+              customers={customers}
+              pixKey={settings?.pixKey || ""}
+            />
+          </div>
+          <div className="shrink-0">
+            <CaixaExtras cashExpected={cashExpected} />
+          </div>
         </div>
       )}
     </div>

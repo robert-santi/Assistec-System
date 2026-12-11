@@ -104,7 +104,7 @@ export function CaixaPos({
 
   if (step === "pagamento") {
     return (
-      <div className="mx-auto max-w-lg space-y-4">
+      <div className="mx-auto h-full w-full max-w-lg space-y-4 overflow-y-auto">
         <button type="button" className="text-sm text-brass" onClick={() => setStep("venda")}>
           ← Voltar à venda
         </button>
@@ -207,8 +207,8 @@ export function CaixaPos({
   }
 
   return (
-    <div className="flex flex-col gap-3 lg:h-[calc(100dvh-8rem)] lg:flex-row">
-      <section className="flex min-h-[280px] flex-1 flex-col rounded-3xl border border-line bg-card p-3 sm:p-4">
+    <div className="flex h-full flex-col gap-3 lg:flex-row">
+      <section className="flex min-h-[280px] flex-1 flex-col rounded-3xl border border-line bg-card p-3 sm:p-4 lg:min-h-0">
         <form
           className="mb-3"
           onSubmit={(e) => {
@@ -268,7 +268,7 @@ export function CaixaPos({
         </div>
       </section>
 
-      <section className="flex min-h-[320px] flex-1 flex-col rounded-3xl border border-line bg-card p-3 sm:p-4 lg:max-w-[46%]">
+      <section className="flex min-h-[320px] flex-1 flex-col rounded-3xl border border-line bg-card p-3 sm:p-4 lg:min-h-0 lg:max-w-[46%]">
         <Input
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -330,7 +330,7 @@ export function CaixaPos({
 
 export function CaixaExtras({ cashExpected }: { cashExpected: number }) {
   return (
-    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2">
       <form action={cashMovement} className="flex flex-wrap gap-2 rounded-2xl border border-line p-3">
         <select name="type" className="h-10 rounded-xl border border-line bg-sidebar px-2 text-sm">
           <option value="SANGRIA">Sangria</option>

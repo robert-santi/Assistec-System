@@ -48,7 +48,7 @@ export function AppShell({
   }, [open]);
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex h-dvh overflow-hidden">
       {open && (
         <button
           type="button"
@@ -60,7 +60,7 @@ export function AppShell({
 
       <div
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-[min(280px,88vw)] transform transition-transform duration-200 lg:static lg:z-auto lg:w-[260px] lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 w-[min(280px,88vw)] transform transition-transform duration-200 lg:static lg:z-auto lg:w-[260px] lg:shrink-0 lg:translate-x-0",
           pos && "lg:hidden",
           open ? "translate-x-0" : "-translate-x-full"
         )}
@@ -68,7 +68,7 @@ export function AppShell({
         <Sidebar user={user} onClose={() => setOpen(false)} />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 min-h-0 flex-1 flex-col">
         <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-paper/95 px-3 py-2 backdrop-blur sm:gap-3 sm:px-6 sm:py-0 sm:h-16 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <button
             type="button"
@@ -102,7 +102,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:pb-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 lg:pb-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
           {children}
         </main>
 
