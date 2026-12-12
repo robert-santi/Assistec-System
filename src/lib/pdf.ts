@@ -35,8 +35,45 @@ async function loadSettings() {
   );
 }
 
+/** Valor limpo para impressão: placeholders herdados contam como vazio. */
+function clean(value: string | null | undefined) {
+  const v = (value || "").trim();
+  if (!v || v === "—" || v === "Delivery e atendimento no local") return "";
+  if (v === "contato@assistecsystem.com.br" || v === "assistecsystem.netlify.app") return "";
+  return v;
+}
+
+function tradeUpper(s: Settings) {
+  return (clean(s.tradeName) || "Assistec System").toUpperCase();
+}
+
+/** Linha CNPJ/IE/telefone/email só com as partes preenchidas ("" se nenhuma). */
+function companyLine(s: Settings) {
+  return [
+    clean(s.document) ? `CNPJ ${s.document}` : "",
+    clean(s.ie) ? `IE ${s.ie}` : "",
+    clean(s.phone) ? phone(s.phone) : "",
+    clean(s.email),
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+}
+
+/** Endereço só com as partes preenchidas ("" se nenhuma). */
 function addr(s: Settings) {
-  return `${s.street}, ${s.number}${s.complement ? " — " + s.complement : ""} · ${s.neighborhood} · ${s.city}/${s.state} · CEP ${s.zip}`;
+  const street = [clean(s.street), clean(s.number)].filter(Boolean).join(", ");
+  const cityState = clean(s.city)
+    ? [clean(s.city), clean(s.state)].filter(Boolean).join("/")
+    : "";
+  return [
+    street,
+    clean(s.complement),
+    clean(s.neighborhood),
+    cityState,
+    clean(s.zip) ? `CEP ${s.zip}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export async function buildOsPdf(id: string) {
@@ -61,19 +98,12 @@ export async function buildOsPdf(id: string) {
 
   page.drawRectangle({ x: 0, y: height - 92, width, height: 92, color: rgb(0.05, 0.07, 0.13) });
   page.drawRectangle({ x: 0, y: height - 96, width, height: 4, color: brass });
-  page.drawText("ASSISTEC SYSTEM", {
+  page.drawText(tradeUpper(s), {
     x: 36,
-    y: height - 48,
+    y: height - 52,
     size: 16,
     font: bold,
     color: rgb(0.169, 0.561, 1),
-  });
-  page.drawText("ASSISTENCIA ESPECIALIZADA EM IPHONE", {
-    x: 36,
-    y: height - 64,
-    size: 8,
-    font,
-    color: rgb(0.75, 0.73, 0.68),
   });
   page.drawText("ORDEM DE SERVICO", {
     x: width - 200,
@@ -102,11 +132,17 @@ export async function buildOsPdf(id: string) {
     page.drawText(text.slice(0, 110), { x, y, size, font: b ? bold : font, color: c });
   };
 
-  write(s.companyName, 36, 10, true);
-  y -= 13;
-  write(`CNPJ ${s.document}  ·  IE ${s.ie}  ·  ${phone(s.phone)}  ·  ${s.email}`, 36, 8, false, muted);
-  y -= 12;
-  write(addr(s), 36, 8, false, muted);
+  write(clean(s.companyName) || clean(s.tradeName) || "Assistec System", 36, 10, true);
+  const compLine = companyLine(s);
+  if (compLine) {
+    y -= 13;
+    write(compLine, 36, 8, false, muted);
+  }
+  const addrLine = addr(s);
+  if (addrLine) {
+    y -= 12;
+    write(addrLine, 36, 8, false, muted);
+  }
 
   y -= 18;
   page.drawLine({ start: { x: 36, y }, end: { x: width - 36, y }, thickness: 0.6, color: line });
@@ -114,14 +150,17 @@ export async function buildOsPdf(id: string) {
   write("CLIENTE", 36, 8, true, brass);
   y -= 14;
   write(os.customer.name, 36, 11, true);
-  y -= 13;
-  write(
-    `Doc. ${documentBr(os.customer.document)}  ·  ${phone(os.customer.phone)}  ·  ${os.customer.email || "—"}`,
-    36,
-    8,
-    false,
-    muted
-  );
+  const custLine = [
+    os.customer.document ? `Doc. ${documentBr(os.customer.document)}` : "",
+    os.customer.phone ? phone(os.customer.phone) : "",
+    os.customer.email || "",
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+  if (custLine) {
+    y -= 13;
+    write(custLine, 36, 8, false, muted);
+  }
   y -= 12;
   const caddr = [os.customer.street, os.customer.number, os.customer.neighborhood, os.customer.city, os.customer.state]
     .filter(Boolean)
@@ -212,8 +251,10 @@ export async function buildOsPdf(id: string) {
   page.drawText("Assinatura do cliente", { x: 80, y, size: 8, font, color: muted });
   page.drawText("Assinatura da oficina", { x: 385, y, size: 8, font, color: muted });
 
-  y -= 22;
-  page.drawText(`PIX: ${s.pixKey}   ·   Via da oficina / cliente`, { x: 36, y, size: 8, font, color: muted });
+  if (clean(s.pixKey)) {
+    y -= 22;
+    page.drawText(`PIX: ${s.pixKey}   ·   Via da oficina / cliente`, { x: 36, y, size: 8, font, color: muted });
+  }
 
   function wrap(text: string, x: number, size: number, c = ink) {
     const max = 90;
@@ -252,10 +293,21 @@ export async function buildInvoicePdf(id: string) {
 
   page.drawRectangle({ x: 0, y: height - 100, width, height: 100, color: rgb(0.05, 0.07, 0.13) });
   page.drawRectangle({ x: 0, y: height - 104, width, height: 4, color: brass });
-  page.drawText("ASSISTEC SYSTEM", { x: 36, y: height - 46, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
-  page.drawText(s.companyName, { x: 36, y: height - 62, size: 8, font, color: rgb(0.75, 0.73, 0.68) });
-  page.drawText(`CNPJ ${s.document}`, { x: 36, y: height - 74, size: 8, font, color: rgb(0.75, 0.73, 0.68) });
-  page.drawText(addr(s), { x: 36, y: height - 86, size: 7, font, color: rgb(0.75, 0.73, 0.68) });
+  page.drawText(tradeUpper(s), { x: 36, y: height - 42, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
+  const invLines = [
+    clean(s.companyName) && clean(s.companyName) !== clean(s.tradeName) ? clean(s.companyName) : "",
+    clean(s.document) ? `CNPJ ${s.document}` : "",
+    addr(s),
+  ].filter(Boolean);
+  invLines.forEach((lineText, i) => {
+    page.drawText(lineText.slice(0, 80), {
+      x: 36,
+      y: height - 58 - i * 12,
+      size: i === 2 ? 7 : 8,
+      font,
+      color: rgb(0.75, 0.73, 0.68),
+    });
+  });
 
   const title =
     inv.type === "RECIBO" ? "RECIBO" : inv.type === "VENDA" ? "NOTA DE VENDA" : "NOTA DE SERVICO";
@@ -323,8 +375,10 @@ export async function buildInvoicePdf(id: string) {
     font,
     color: muted,
   });
-  y -= 28;
-  page.drawText(`Chave PIX: ${s.pixKey}`, { x: 36, y, size: 9, font: bold, color: ink });
+  if (clean(s.pixKey)) {
+    y -= 28;
+    page.drawText(`Chave PIX: ${s.pixKey}`, { x: 36, y, size: 9, font: bold, color: ink });
+  }
   y -= 40;
   page.drawLine({ start: { x: 180, y }, end: { x: 415, y }, thickness: 0.7, color: ink });
   y -= 12;
@@ -348,7 +402,7 @@ export async function buildQuotePdf(id: string) {
 
   page.drawRectangle({ x: 0, y: height - 92, width, height: 92, color: rgb(0.05, 0.07, 0.13) });
   page.drawRectangle({ x: 0, y: height - 96, width, height: 4, color: brass });
-  page.drawText("ASSISTEC SYSTEM", { x: 36, y: height - 48, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
+  page.drawText(tradeUpper(s), { x: 36, y: height - 52, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
   page.drawText("ORCAMENTO", { x: width - 180, y: height - 44, size: 12, font: bold, color: rgb(1, 1, 1) });
   page.drawText(q.number, { x: width - 180, y: height - 62, size: 14, font: bold, color: rgb(0.169, 0.561, 1) });
   page.drawText(`Valido ate ${dateOnly(q.validUntil)}`, {
@@ -360,9 +414,17 @@ export async function buildQuotePdf(id: string) {
   });
 
   let y = height - 124;
-  page.drawText(s.companyName, { x: 36, y, size: 10, font: bold, color: ink });
-  y -= 13;
-  page.drawText(`CNPJ ${s.document}  ·  ${phone(s.phone)}`, { x: 36, y, size: 8, font, color: muted });
+  page.drawText(clean(s.companyName) || clean(s.tradeName) || "Assistec System", { x: 36, y, size: 10, font: bold, color: ink });
+  const qCompLine = [
+    clean(s.document) ? `CNPJ ${s.document}` : "",
+    clean(s.phone) ? phone(s.phone) : "",
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+  if (qCompLine) {
+    y -= 13;
+    page.drawText(qCompLine, { x: 36, y, size: 8, font, color: muted });
+  }
   y -= 22;
   page.drawText("CLIENTE", { x: 36, y, size: 8, font: bold, color: brass });
   y -= 14;
@@ -398,12 +460,16 @@ export async function buildQuotePdf(id: string) {
     page.drawText(q.notes.slice(0, 110), { x: 36, y, size: 8, font, color: muted });
     y -= 20;
   }
-  page.drawText(`PIX: ${s.pixKey}`, { x: 36, y, size: 9, font: bold, color: ink });
-  y -= 40;
+  if (clean(s.pixKey)) {
+    page.drawText(`PIX: ${s.pixKey}`, { x: 36, y, size: 9, font: bold, color: ink });
+    y -= 40;
+  } else {
+    y -= 16;
+  }
   page.drawLine({ start: { x: 50, y }, end: { x: 250, y }, thickness: 0.7, color: ink });
   page.drawLine({ start: { x: 345, y }, end: { x: 545, y }, thickness: 0.7, color: ink });
   y -= 12;
   page.drawText("De acordo do cliente", { x: 85, y, size: 8, font, color: muted });
-  page.drawText("Assistec System", { x: 400, y, size: 8, font, color: muted });
+  page.drawText(clean(s.tradeName) || "Assistec System", { x: 400, y, size: 8, font, color: muted });
   return doc.save();
 }

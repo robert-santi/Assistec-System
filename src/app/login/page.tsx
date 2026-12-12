@@ -3,6 +3,7 @@ import { Logo } from "@/components/logo";
 import { InstallButton } from "@/components/pwa";
 import { Badge } from "@/components/ui";
 import { prisma } from "@/lib/prisma";
+import { Check } from "lucide-react";
 import { redirect } from "next/navigation";
 
 // Depende do banco (quantidade de usuários), então nunca é pré-renderizada.
@@ -10,11 +11,15 @@ export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   // Sem nenhum usuário cadastrado, o primeiro acesso é a tela de configuração.
-  const count = await prisma.user.count();
+  const [count, settings] = await Promise.all([
+    prisma.user.count(),
+    prisma.settings.findUnique({ where: { id: "main" }, select: { tradeName: true } }),
+  ]);
   if (count === 0) redirect("/setup");
+  const companyName = settings?.tradeName?.trim() || "Assistec System";
   return (
     <div className="flex min-h-dvh">
-      <div className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-sidebar p-10 text-ink lg:flex">
+      <div className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-[linear-gradient(to_bottom,var(--side-1),var(--sidebar)_45%,var(--side-2))] p-10 text-ink lg:flex">
         <div className="pointer-events-none absolute inset-0">
           <div className="absolute -top-16 right-[8%] h-72 w-72 rounded-full bg-[rgba(43,143,255,.22)] blur-[40px]" />
           <div className="absolute bottom-10 -left-10 h-56 w-56 rounded-full bg-[rgba(13,99,216,.18)] blur-[40px]" />
@@ -24,18 +29,24 @@ export default async function LoginPage() {
         </div>
         <div className="relative">
           <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-brass">
-            Assistência especializada em iPhone
+            {companyName}
           </p>
           <h1 className="display mt-4 max-w-md text-5xl leading-[1.1]">
-            Reparo premium de iPhone, com empresa formal.
+            Sua assistência organizada, do balcão à entrega.
           </h1>
           <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted">
-            CRM da Assistec System — OS rastreada (AST), estoque, orçamentos, notas e caixa.
+            Ordens de serviço, estoque, orçamentos, notas e caixa num só lugar.
           </p>
         </div>
         <ul className="relative grid grid-cols-2 gap-4 text-xs text-muted">
-          <li>Orçamentos e notas fiscais</li>
-          <li>Peças premium ou originais</li>
+          <li className="flex items-center gap-2">
+            <Check size={14} className="shrink-0 text-brass" />
+            Orçamentos e notas fiscais
+          </li>
+          <li className="flex items-center gap-2">
+            <Check size={14} className="shrink-0 text-brass" />
+            Peças premium ou originais
+          </li>
         </ul>
       </div>
       <div className="flex flex-1 items-center justify-center bg-paper-2 px-5 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))]">

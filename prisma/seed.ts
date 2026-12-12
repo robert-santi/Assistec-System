@@ -15,12 +15,27 @@ async function main() {
       tradeName: "Assistec System",
       document: "",
       phone: "",
-      email: "contato@assistecsystem.com.br",
-      website: "assistecsystem.netlify.app",
+      email: "",
+      website: "",
       city: "",
       state: "RS",
     },
   });
+
+  // Limpa placeholders herdados de versões antigas em instalações já
+  // existentes (só os valores exatos; o que a loja preencheu fica intacto).
+  const placeholders: [string, string][] = [
+    ["complement", "Delivery e atendimento no local"],
+    ["number", "—"],
+    ["email", "contato@assistecsystem.com.br"],
+    ["website", "assistecsystem.netlify.app"],
+  ];
+  for (const [field, value] of placeholders) {
+    await prisma.settings.updateMany({
+      where: { id: "main", [field]: value },
+      data: { [field]: "" },
+    });
+  }
 
   console.log("Configurações iniciais garantidas.");
 }

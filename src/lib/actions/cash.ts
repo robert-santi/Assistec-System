@@ -154,6 +154,48 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
   }
 }
 
+/** Baixa de venda "em aberto" do PDV: marca como paga na forma recebida.
+ *  Se for dinheiro e houver caixa aberto, o valor entra no esperado do dia
+ *  como suprimento identificado. */
+export async function settleOpenSale(saleId: string, formData: FormData) {
+  const user = await currentUser();
+  const method = formStr(formData, "method") || "PIX";
+  if (!["DINHEIRO", "PIX", "DEBITO", "CREDITO"].includes(method)) {
+    throw new Error("Forma de pagamento inválida.");
+  }
+  const sale = await prisma.sale.findUnique({ where: { id: saleId } });
+  if (!sale) throw new Error("Venda não encontrada.");
+  if (sale.status !== "EM_ABERTO") throw new Error("Esta venda não está em aberto.");
+
+  await prisma.sale.update({
+    where: { id: saleId },
+    data: { status: "PAGA", paymentMethod: method },
+  });
+
+  if (method === "DINHEIRO") {
+    const reg = await openRegister();
+    // Se a venda é do próprio caixa aberto, ela já entra no esperado como
+    // venda em dinheiro; o suprimento só é necessário para venda de outro
+    // caixa (senão contaria duas vezes).
+    if (reg && reg.id !== sale.registerId) {
+      await prisma.cashMovement.create({
+        data: {
+          registerId: reg.id,
+          userId: user.id,
+          type: "SUPRIMENTO",
+          method: "DINHEIRO",
+          amount: sale.total,
+          notes: `Baixa venda ${sale.number}`,
+        },
+      });
+    }
+  }
+
+  revalidatePath("/caixa");
+  revalidatePath("/financeiro");
+  revalidatePath("/painel");
+}
+
 export async function closeCash(formData: FormData) {
   const user = await currentUser();
   const reg = await openRegister();

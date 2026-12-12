@@ -38,25 +38,37 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
         <form action={setQuoteStatus.bind(null, q.id, "RECUSADO")}>
           <Button variant="danger" size="sm">Recusado</Button>
         </form>
-        {q.deviceId && (
-          <form action={convertQuoteToOrder.bind(null, q.id)}>
-            <Button size="sm">Converter em OS</Button>
-          </form>
+        {q.workOrder ? (
+          <Button href={`/os/${q.workOrder.id}`} size="sm">
+            Ver OS {q.workOrder.number}
+          </Button>
+        ) : (
+          q.status === "APROVADO" && (
+            <form action={convertQuoteToOrder.bind(null, q.id)}>
+              <Button size="sm">Converter em OS</Button>
+            </form>
+          )
         )}
       </div>
       <Card>
-        <ul className="divide-y divide-line text-sm">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Itens</p>
+          <span className="rounded-full bg-brass/10 px-2.5 py-0.5 text-[11px] font-semibold text-brass ring-1 ring-inset ring-brass/25">
+            {q.status}
+          </span>
+        </div>
+        <ul className="divide-y divide-line/60 text-sm">
           {q.items.map((i) => (
-            <li key={i.id} className="flex justify-between py-2">
+            <li key={i.id} className="flex justify-between gap-3 py-2.5">
               <span>
                 {i.type === "PECA" ? "Peça" : "Serviço"} · {i.description} · {i.qty}×
               </span>
-              <span>{money(i.qty * i.unitPrice)}</span>
+              <span className="tnum font-medium">{money(i.qty * i.unitPrice)}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-muted">Desconto {money(q.discount)}</p>
-        <p className="display text-3xl">{money(q.total)}</p>
+        <p className="tnum mt-4 text-sm text-muted">Desconto {money(q.discount)}</p>
+        <p className="display tnum mt-1 text-3xl">{money(q.total)}</p>
         {q.notes && <p className="mt-3 text-sm text-muted">{q.notes}</p>}
         {q.workOrder && (
           <p className="mt-3 text-sm">

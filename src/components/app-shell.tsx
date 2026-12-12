@@ -25,9 +25,11 @@ const TABS = [
 
 export function AppShell({
   user,
+  companyName,
   children,
 }: {
   user: { name: string; role: string };
+  companyName: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -53,27 +55,37 @@ export function AppShell({
         <button
           type="button"
           aria-label="Fechar menu"
-          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+          className={cn(
+            "fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px]",
+            !pos && "lg:hidden"
+          )}
           onClick={() => setOpen(false)}
         />
       )}
 
       <div
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-[min(280px,88vw)] transform transition-transform duration-200 lg:static lg:z-auto lg:w-[260px] lg:shrink-0 lg:translate-x-0",
-          pos && "lg:hidden",
+          "fixed inset-y-0 left-0 z-50 w-[min(280px,88vw)] transform transition-transform duration-200",
+          pos
+            ? "shadow-[24px_0_60px_rgba(0,0,0,0.55)] lg:w-[280px]"
+            : "lg:static lg:z-auto lg:w-[260px] lg:shrink-0 lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <Sidebar user={user} onClose={() => setOpen(false)} />
+        <Sidebar
+          user={user}
+          companyName={companyName}
+          showClose={pos}
+          onClose={() => setOpen(false)}
+        />
       </div>
 
       <div className="flex min-w-0 min-h-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-paper/95 px-3 py-2 backdrop-blur sm:gap-3 sm:px-6 sm:py-0 sm:h-16 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-line/80 bg-paper/80 px-3 py-2 backdrop-blur-xl sm:gap-3 sm:px-6 sm:py-0 sm:h-16 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <button
             type="button"
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card text-ink",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card/70 text-ink transition hover:border-brass/40 hover:bg-paper-2 active:scale-95",
               !pos && "lg:hidden"
             )}
             onClick={() => setOpen(true)}
@@ -94,11 +106,14 @@ export function AppShell({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="OS, cliente, IMEI…"
-              className="h-10 w-full rounded-xl border border-line bg-card pl-9 pr-3 text-sm outline-none ring-brass/30 focus:ring-2"
+              className="h-10 w-full rounded-xl border border-line bg-card/70 pl-9 pr-3 text-sm shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)] outline-none transition placeholder:text-muted/60 hover:border-brass/35 focus:border-brass/60 focus:ring-4 focus:ring-brass/15"
             />
           </form>
           <div className="hidden shrink-0 items-center gap-2 text-xs text-muted lg:flex">
-            <span className="rounded-full bg-ok/10 px-2.5 py-1 font-semibold text-ok">Oficina aberta</span>
+            <span className="flex items-center gap-1.5 rounded-full bg-ok/10 px-2.5 py-1 font-semibold text-ok ring-1 ring-inset ring-ok/25">
+              <span className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_8px_rgba(61,220,151,0.7)]" />
+              Oficina aberta
+            </span>
           </div>
         </header>
 
@@ -106,7 +121,7 @@ export function AppShell({
           {children}
         </main>
 
-        <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-sidebar/95 px-1 pt-1 backdrop-blur pb-[max(0.4rem,env(safe-area-inset-bottom))] lg:hidden">
+        <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line/80 bg-sidebar/92 px-1 pt-1 backdrop-blur-xl pb-[max(0.4rem,env(safe-area-inset-bottom))] lg:hidden">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = tab.href === "/" ? path === "/" : path.startsWith(tab.href);
@@ -115,8 +130,8 @@ export function AppShell({
                 key={tab.href}
                 href={tab.href}
                 className={cn(
-                  "flex flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold",
-                  active ? "text-brass" : "text-muted"
+                  "flex flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold transition",
+                  active ? "bg-brass/12 text-brass" : "text-muted active:bg-[var(--hover)]"
                 )}
               >
                 <Icon size={18} />
@@ -127,7 +142,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold text-muted"
+            className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold text-muted active:bg-[var(--hover)]"
           >
             <Menu size={18} />
             Menu

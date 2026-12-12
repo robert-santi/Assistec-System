@@ -116,12 +116,29 @@ export default async function CaixaPage({
         </Card>
       ) : (
         <div className="flex flex-col gap-3 lg:h-[calc(100dvh-13rem)]">
-          <p className="shrink-0 text-xs text-muted">
-            Aberto {open.openedBy.name} · fundo {money(open.openingAmount)} ·{" "}
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+            <span>
+              Aberto {open.openedBy.name} · fundo {money(open.openingAmount)}
+            </span>
+            <span>
+              Vendas <strong className="text-ink">{money(salesTotal)}</strong>
+            </span>
+            <span>
+              Dinheiro <strong className="text-ink">{money(cashSales)}</strong>
+            </span>
+            <span>
+              Suprimento <strong className="text-ink">{money(suprimento)}</strong>
+            </span>
+            <span>
+              Sangria <strong className="text-ink">{money(sangria)}</strong>
+            </span>
+            <span>
+              Esperado na gaveta <strong className="text-brass">{money(cashExpected)}</strong>
+            </span>
             <Link href="/caixa?tab=historico" className="text-brass underline">
               ver histórico
             </Link>
-          </p>
+          </div>
           <div className="min-h-0 lg:flex-1">
             <CaixaPos
               products={products}

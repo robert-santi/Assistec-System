@@ -1,5 +1,6 @@
 import { Card, PageHeader } from "@/components/ui";
 import { SettingsForm } from "@/components/forms/simple-forms";
+import { ThemePicker } from "@/components/theme-picker";
 import { UpdateCheck } from "@/components/update-check";
 import { prisma } from "@/lib/prisma";
 
@@ -16,6 +17,9 @@ export default async function ConfigPage() {
       />
       <Card>
         <SettingsForm s={s as unknown as Record<string, string | number>} />
+      </Card>
+      <Card className="mt-4">
+        <ThemePicker />
       </Card>
       <Card className="mt-4">
         <UpdateCheck />

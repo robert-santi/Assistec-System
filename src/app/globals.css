@@ -1,15 +1,22 @@
 @import "tailwindcss";
 
+/* Tema padrão: Azul. Os demais temas trocam só as variáveis —
+   todos os componentes usam estes tokens. */
 :root {
   --ink: #f2f5fb;
   --ink-2: #0b101b;
-  --sidebar: #06080f;
-  --paper: #06080f;
-  --paper-2: #0b101b;
-  --card: #121826;
-  --line: #243049;
+  --sidebar: #060a13;
+  --side-1: #0a101d;
+  --side-2: #05080f;
+  --paper: #0a0f1c;
+  --paper-2: #0e1524;
+  --card: #121a2c;
+  --card-1: #151e33;
+  --card-2: #101828;
+  --line: #22304d;
   --brass: #2b8fff;
   --brass-2: #0d63d8;
+  --brass-soft: #3d9bff;
   --teal: #3ddc97;
   --ok: #3ddc97;
   --warn: #f5c518;
@@ -17,6 +24,94 @@
   --muted: #9aa6bb;
   --text: #f2f5fb;
   --glow: rgba(43, 143, 255, 0.28);
+  --hover: rgba(255, 255, 255, 0.045);
+  --card-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --scroll-thumb: rgba(125, 155, 205, 0.32);
+  --scroll-thumb-hover: rgba(125, 155, 205, 0.55);
+  color-scheme: dark;
+}
+
+[data-theme="verde"] {
+  --sidebar: #060d0a;
+  --side-1: #0a130e;
+  --side-2: #050a07;
+  --paper: #0a120e;
+  --paper-2: #0e1a13;
+  --card: #122019;
+  --card-1: #15261d;
+  --card-2: #101c15;
+  --line: #22402f;
+  --brass: #2fbf71;
+  --brass-2: #128a4c;
+  --brass-soft: #3ecf7f;
+  --glow: rgba(47, 191, 113, 0.28);
+  --scroll-thumb: rgba(110, 190, 145, 0.32);
+  --scroll-thumb-hover: rgba(110, 190, 145, 0.55);
+}
+
+[data-theme="roxo"] {
+  --sidebar: #0a0714;
+  --side-1: #120c20;
+  --side-2: #080512;
+  --paper: #100b1e;
+  --paper-2: #150f27;
+  --card: #1a1330;
+  --card-1: #1f1738;
+  --card-2: #171126;
+  --line: #322457;
+  --brass: #8b5cf6;
+  --brass-2: #6d28d9;
+  --brass-soft: #a78bfa;
+  --glow: rgba(139, 92, 246, 0.32);
+  --scroll-thumb: rgba(167, 139, 250, 0.34);
+  --scroll-thumb-hover: rgba(167, 139, 250, 0.58);
+}
+
+[data-theme="ambar"] {
+  --sidebar: #0f0b06;
+  --side-1: #171208;
+  --side-2: #0b0805;
+  --paper: #14100a;
+  --paper-2: #1a150d;
+  --card: #201910;
+  --card-1: #261d12;
+  --card-2: #1c150d;
+  --line: #45351c;
+  --brass: #f59e0b;
+  --brass-2: #b45309;
+  --brass-soft: #fbbf24;
+  --glow: rgba(245, 158, 11, 0.3);
+  --scroll-thumb: rgba(230, 180, 100, 0.34);
+  --scroll-thumb-hover: rgba(230, 180, 100, 0.58);
+}
+
+[data-theme="claro"] {
+  --ink: #16213a;
+  --ink-2: #ffffff;
+  --sidebar: #eef2f9;
+  --side-1: #f2f5fb;
+  --side-2: #e6ecf6;
+  --paper: #f4f6fb;
+  --paper-2: #e9eef7;
+  --card: #ffffff;
+  --card-1: #ffffff;
+  --card-2: #f7f9fd;
+  --line: #d7e0ef;
+  --brass: #1f7ae0;
+  --brass-2: #0d63d8;
+  --brass-soft: #3d9bff;
+  --teal: #0e9f6e;
+  --ok: #128a4c;
+  --warn: #b45309;
+  --danger: #d64545;
+  --muted: #5b6b84;
+  --text: #16213a;
+  --glow: rgba(31, 122, 224, 0.25);
+  --hover: rgba(22, 33, 58, 0.05);
+  --card-shadow: 0 10px 28px rgba(22, 33, 58, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --scroll-thumb: rgba(90, 115, 160, 0.4);
+  --scroll-thumb-hover: rgba(90, 115, 160, 0.62);
+  color-scheme: light;
 }
 
 @theme inline {
@@ -51,6 +146,17 @@ body {
   min-height: 100dvh;
 }
 
+body {
+  /* Brilho do accent bem sutil no topo do fundo, atrás do conteúdo. */
+  background-image:
+    radial-gradient(1100px 480px at 72% -12%, color-mix(in srgb, var(--brass) 9%, transparent), transparent 62%),
+    radial-gradient(700px 420px at -10% 110%, color-mix(in srgb, var(--brass-2) 7%, transparent), transparent 60%);
+  background-attachment: fixed;
+  font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -65,30 +171,58 @@ html {
   }
 }
 
-body {
-  font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
 .display {
   font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
   font-weight: 700;
   letter-spacing: -0.03em;
 }
 
-.grain {
-  background-image:
-    radial-gradient(circle at 80% 10%, rgba(43, 143, 255, 0.12), transparent 28%),
-    radial-gradient(circle at 8% 90%, rgba(13, 99, 216, 0.1), transparent 26%);
+/* Valores alinhados em colunas (dinheiro, quantidades). */
+.tnum,
+table {
+  font-variant-numeric: tabular-nums;
 }
 
+.grain {
+  background-image:
+    radial-gradient(circle at 80% 10%, color-mix(in srgb, var(--brass) 12%, transparent), transparent 28%),
+    radial-gradient(circle at 8% 90%, color-mix(in srgb, var(--brass-2) 10%, transparent), transparent 26%);
+}
+
+/* Barra de rolagem fina, pílula flutuante, na cor do tema. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 .scrollbar-thin::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: #243049;
-  border-radius: 99px;
+  border-width: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--brass) 35%, transparent);
 }
 
 input,

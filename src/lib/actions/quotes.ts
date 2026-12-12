@@ -73,19 +73,51 @@ export async function convertQuoteToOrder(id: string, _form?: FormData) {
     where: { id },
     include: { items: true },
   });
-  if (!q || !q.deviceId) throw new Error("Orçamento precisa de equipamento.");
+  if (!q) throw new Error("Orçamento não encontrado.");
+  // Proteção contra conversão dupla: já convertido, só leva para a OS.
+  if (q.workOrderId) redirect(`/os/${q.workOrderId}`);
+  if (q.status !== "APROVADO") {
+    throw new Error("Só orçamento aprovado pode virar OS.");
+  }
+
+  // WorkOrder exige equipamento. Sem equipamento no orçamento, cria um
+  // mínimo do cliente para ser completado depois na OS.
+  let deviceId = q.deviceId;
+  if (!deviceId) {
+    const device = await prisma.device.create({
+      data: {
+        customerId: q.customerId,
+        type: "Celular",
+        brand: "A definir",
+        model: "A definir",
+        notes: `Equipamento criado na conversão do orçamento ${q.number} — completar os dados.`,
+      },
+    });
+    deviceId = device.id;
+  }
+
+  const laborTotal = q.items
+    .filter((i) => i.type !== "PECA")
+    .reduce((s, i) => s + i.qty * i.unitPrice, 0);
+  const partsTotal = q.items
+    .filter((i) => i.type === "PECA")
+    .reduce((s, i) => s + i.qty * i.unitPrice, 0);
+
   const number = await nextNumber("os");
   const os = await prisma.workOrder.create({
     data: {
       number,
       publicToken: newPublicToken(),
       customerId: q.customerId,
-      deviceId: q.deviceId,
+      deviceId,
       attendantId: user.id,
-      status: "AGUARDANDO_APROVACAO",
-      reportedIssue: q.notes || "Convertido de orçamento",
+      status: "ABERTA",
+      reportedIssue: q.notes || `Orçamento ${q.number} aprovado`,
+      laborTotal,
+      partsTotal,
       discount: q.discount,
       total: q.total,
+      paymentStatus: "PENDENTE",
       items: {
         create: q.items.map((i) => ({
           type: i.type,
@@ -109,5 +141,7 @@ export async function convertQuoteToOrder(id: string, _form?: FormData) {
     data: { workOrderId: os.id, status: "APROVADO" },
   });
   revalidatePath("/os");
+  revalidatePath("/orcamentos");
+  revalidatePath(`/orcamentos/${id}`);
   redirect(`/os/${os.id}`);
 }

@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { Inbox } from "lucide-react";
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 export function PageHeader({
@@ -17,12 +18,13 @@ export function PageHeader({
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         {kicker && (
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-brass">
+          <p className="mb-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-brass">
+            <span className="h-1.5 w-1.5 rounded-full bg-brass shadow-[0_0_10px_var(--glow)]" />
             {kicker}
           </p>
         )}
-        <h1 className="display text-2xl tracking-tight text-ink sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-2xl text-sm text-muted">{subtitle}</p>}
+        <h1 className="display text-2xl tracking-tight text-ink sm:text-[28px] sm:leading-9">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -41,7 +43,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-line bg-card shadow-[0_1px_0_rgba(28,25,20,0.04)]",
+        "rounded-2xl border border-line/80 bg-[linear-gradient(to_bottom,var(--card-1),var(--card-2))] shadow-[var(--card-shadow)]",
         pad && "p-5",
         className
       )}
@@ -65,14 +67,17 @@ export function Button({
   ...props
 }: BtnProps) {
   const styles = cn(
-    "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition disabled:opacity-50",
+    "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition duration-150 outline-none focus-visible:ring-4 focus-visible:ring-brass/25 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
     size === "sm" ? "h-9 px-3 text-sm" : "h-10 px-4 text-sm",
     variant === "primary" &&
-      "bg-gradient-to-br from-brass to-brass-2 text-white shadow-[0_8px_24px_var(--glow)] hover:opacity-90",
-    variant === "secondary" && "bg-brass text-white hover:bg-brass-2",
-    variant === "ghost" && "text-ink hover:bg-paper-2",
-    variant === "danger" && "bg-danger text-sidebar hover:opacity-90",
-    variant === "outline" && "border border-line bg-card text-ink hover:bg-paper-2",
+      "bg-gradient-to-br from-[var(--brass-soft)] to-brass-2 text-white shadow-[0_8px_24px_var(--glow),inset_0_1px_0_rgba(255,255,255,0.25)] hover:brightness-110",
+    variant === "secondary" &&
+      "bg-gradient-to-br from-brass to-brass-2 text-white shadow-[0_6px_18px_var(--glow),inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-110",
+    variant === "ghost" && "text-ink hover:bg-[var(--hover)]",
+    variant === "danger" &&
+      "bg-gradient-to-br from-[#ff9d9d] to-[#e85d5d] text-[#2a0d0d] shadow-[0_6px_18px_rgba(232,93,93,0.3)] hover:brightness-105",
+    variant === "outline" &&
+      "border border-line bg-card/70 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] hover:border-brass/40 hover:bg-paper-2",
     className
   );
   if (href) {
@@ -85,48 +90,26 @@ export function Button({
   return <button className={styles} {...props} />;
 }
 
+const fieldStyles =
+  "w-full rounded-xl border border-line bg-paper-2/80 px-3 text-sm text-ink shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] outline-none transition placeholder:text-muted/60 hover:border-brass/35 focus:border-brass/60 focus:ring-4 focus:ring-brass/15";
+
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, ...props }, ref) {
-    return (
-      <input
-        ref={ref}
-        className={cn(
-          "h-10 w-full rounded-xl border border-line bg-sidebar px-3 text-sm text-ink outline-none ring-brass/30 placeholder:text-muted/70 focus:ring-2",
-          className
-        )}
-        {...props}
-      />
-    );
+    return <input ref={ref} className={cn("h-10", fieldStyles, className)} {...props} />;
   }
 );
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return (
-    <textarea
-      className={cn(
-        "min-h-24 w-full rounded-xl border border-line bg-sidebar px-3 py-2 text-sm text-ink outline-none ring-brass/30 placeholder:text-muted/70 focus:ring-2",
-        className
-      )}
-      {...props}
-    />
-  );
+  return <textarea className={cn("min-h-24 py-2", fieldStyles, className)} {...props} />;
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select
-      className={cn(
-        "h-10 w-full rounded-xl border border-line bg-sidebar px-3 text-sm text-ink outline-none ring-brass/30 focus:ring-2",
-        className
-      )}
-      {...props}
-    />
-  );
+  return <select className={cn("h-10", fieldStyles, className)} {...props} />;
 }
 
 export function Label({ children, htmlFor }: { children: React.ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">
+    <label htmlFor={htmlFor} className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
       {children}
     </label>
   );
@@ -157,22 +140,22 @@ export function Badge({
   color?: string;
 }) {
   const map: Record<string, string> = {
-    slate: "bg-zinc-100 text-zinc-700",
-    sky: "bg-sky-50 text-sky-800",
-    indigo: "bg-indigo-50 text-indigo-800",
-    amber: "bg-amber-50 text-amber-900",
-    orange: "bg-orange-50 text-orange-800",
-    blue: "bg-blue-50 text-blue-800",
-    violet: "bg-violet-50 text-violet-800",
-    emerald: "bg-emerald-50 text-emerald-800",
-    teal: "bg-teal-50 text-teal-800",
-    rose: "bg-rose-50 text-rose-800",
-    zinc: "bg-zinc-100 text-zinc-600",
+    slate: "bg-slate-400/10 text-slate-300 ring-slate-400/25",
+    sky: "bg-sky-400/10 text-sky-300 ring-sky-400/25",
+    indigo: "bg-indigo-400/10 text-indigo-300 ring-indigo-400/25",
+    amber: "bg-amber-400/10 text-amber-300 ring-amber-400/25",
+    orange: "bg-orange-400/10 text-orange-300 ring-orange-400/25",
+    blue: "bg-blue-400/10 text-blue-300 ring-blue-400/25",
+    violet: "bg-violet-400/10 text-violet-300 ring-violet-400/25",
+    emerald: "bg-emerald-400/10 text-emerald-300 ring-emerald-400/25",
+    teal: "bg-teal-400/10 text-teal-300 ring-teal-400/25",
+    rose: "bg-rose-400/10 text-rose-300 ring-rose-400/25",
+    zinc: "bg-zinc-400/10 text-zinc-300 ring-zinc-400/25",
   };
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset",
         map[color] || map.slate
       )}
     >
@@ -199,11 +182,22 @@ export function Stat({
     danger: "text-danger",
     brass: "text-brass",
   };
+  const dots = {
+    default: "bg-muted",
+    ok: "bg-ok shadow-[0_0_10px_rgba(61,220,151,0.55)]",
+    warn: "bg-warn shadow-[0_0_10px_rgba(245,197,24,0.5)]",
+    danger: "bg-danger shadow-[0_0_10px_rgba(255,139,139,0.5)]",
+    brass: "bg-brass shadow-[0_0_10px_var(--glow)]",
+  };
   return (
-    <Card>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</p>
-      <p className={cn("display mt-2 text-3xl", tones[tone])}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+    <Card className="relative overflow-hidden">
+      <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brass/40 to-transparent" />
+      <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+        <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dots[tone])} />
+        {label}
+      </p>
+      <p className={cn("display tnum mt-2.5 text-3xl leading-none", tones[tone])}>{value}</p>
+      {hint && <p className="mt-2 text-xs leading-relaxed text-muted">{hint}</p>}
     </Card>
   );
 }
@@ -219,9 +213,12 @@ export function Empty({
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+      <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-paper-2 text-muted shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <Inbox size={24} strokeWidth={1.6} />
+      </span>
       <p className="display text-xl text-ink">{title}</p>
-      <p className="mt-1 max-w-md text-sm text-muted">{text}</p>
-      {action && <div className="mt-4">{action}</div>}
+      <p className="mt-1 max-w-md text-sm leading-relaxed text-muted">{text}</p>
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
@@ -229,7 +226,9 @@ export function Empty({
 export function TableWrap({ children }: { children: React.ReactNode }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-left text-sm">{children}</table>
+      <table className="w-full min-w-[720px] text-left text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-[var(--hover)]">
+        {children}
+      </table>
     </div>
   );
 }
@@ -238,7 +237,7 @@ export function Th({ children, className }: { children: React.ReactNode; classNa
   return (
     <th
       className={cn(
-        "border-b border-line px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted",
+        "border-b border-line bg-[var(--hover)] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-muted first:rounded-tl-2xl last:rounded-tr-2xl",
         className
       )}
     >
@@ -248,5 +247,5 @@ export function Th({ children, className }: { children: React.ReactNode; classNa
 }
 
 export function Td({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <td className={cn("border-b border-line/80 px-4 py-3 align-middle", className)}>{children}</td>;
+  return <td className={cn("border-b border-line/50 px-4 py-3 align-middle", className)}>{children}</td>;
 }

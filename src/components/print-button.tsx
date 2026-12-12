@@ -5,7 +5,7 @@ export function PrintButton() {
     <button
       type="button"
       onClick={() => window.print()}
-      className="inline-flex h-10 items-center rounded-xl bg-ink px-4 text-sm font-medium text-white"
+      className="inline-flex h-10 items-center rounded-xl bg-ink px-4 text-sm font-medium text-ink-2"
     >
       Imprimir etiquetas
     </button>

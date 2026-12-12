@@ -37,8 +37,20 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pt-BR" className={`${poppins.variable} h-full antialiased`}>
+    <html
+      lang="pt-BR"
+      data-theme="azul"
+      suppressHydrationWarning
+      className={`${poppins.variable} h-full antialiased`}
+    >
       <body className="grain min-h-full font-sans">
+        {/* Aplica o tema salvo antes da primeira pintura (sem piscar). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('assistec-theme');if(['azul','verde','roxo','ambar','claro'].indexOf(t)>=0)document.documentElement.dataset.theme=t;}catch(e){}",
+          }}
+        />
         {children}
         <PwaRegister />
         <Toaster richColors position="top-right" />

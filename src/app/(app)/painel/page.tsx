@@ -25,6 +25,7 @@ export default async function IndicadoresPage() {
     payments14,
     techs,
     toReceive,
+    openSalesReceive,
     waitingQuotes,
   ] = await Promise.all([
     prisma.workOrder.count({
@@ -82,6 +83,10 @@ export default async function IndicadoresPage() {
       _sum: { total: true },
       where: { paymentStatus: { not: "PAGO" }, status: { not: "CANCELADA" } },
     }),
+    prisma.sale.aggregate({
+      _sum: { total: true },
+      where: { status: "EM_ABERTO" },
+    }),
     prisma.workOrder.count({ where: { status: "AGUARDANDO_APROVACAO" } }),
   ]);
 
@@ -126,15 +131,15 @@ export default async function IndicadoresPage() {
         <Stat label="Ticket médio" value={money(ticket)} hint="pagamentos no mês" />
         <Stat
           label="A receber"
-          value={money(toReceive._sum.total || 0)}
-          hint={`${low.length} itens abaixo do mínimo`}
-          tone={toReceive._sum.total ? "warn" : "ok"}
+          value={money((toReceive._sum.total || 0) + (openSalesReceive._sum.total || 0))}
+          hint={`OS ${money(toReceive._sum.total || 0)} · Caixa ${money(openSalesReceive._sum.total || 0)}`}
+          tone={(toReceive._sum.total || 0) + (openSalesReceive._sum.total || 0) ? "warn" : "ok"}
         />
       </div>
 
       <div className="mt-6 grid gap-4 xl:grid-cols-5">
         <Card className="xl:col-span-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
             Entradas — 14 dias
           </p>
           <div className="mt-4">
@@ -142,7 +147,7 @@ export default async function IndicadoresPage() {
           </div>
         </Card>
         <Card className="xl:col-span-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
             OS por status
           </p>
           <div className="mt-4">
@@ -154,7 +159,7 @@ export default async function IndicadoresPage() {
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card pad={false} className="lg:col-span-2">
           <div className="flex items-center justify-between px-5 py-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
               OS recentes
             </p>
             <Link href="/os" className="text-xs font-medium text-brass hover:underline">
@@ -185,14 +190,14 @@ export default async function IndicadoresPage() {
 
         <div className="space-y-4">
           <Card>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Follow-up</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Follow-up</p>
             <p className="display mt-2 text-3xl">{waitingQuotes}</p>
             <Link href="/follow-up" className="mt-2 inline-block text-xs font-semibold text-brass hover:underline">
               Cobrar agora
             </Link>
           </Card>
           <Card>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
               Carga dos técnicos
             </p>
             <ul className="mt-3 space-y-2">
@@ -207,7 +212,7 @@ export default async function IndicadoresPage() {
             </ul>
           </Card>
           <Card>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Atraso / prazo</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Atraso / prazo</p>
             <ul className="mt-3 space-y-2 text-sm">
               {overdue.length === 0 && <li className="text-muted">Nenhuma OS atrasada.</li>}
               {overdue.map((os) => (
@@ -221,7 +226,7 @@ export default async function IndicadoresPage() {
             </ul>
           </Card>
           <Card>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Estoque crítico</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Estoque crítico</p>
             <ul className="mt-3 space-y-2 text-sm">
               {low.slice(0, 6).map((p) => (
                 <li key={p.id} className="flex justify-between">
