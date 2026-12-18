@@ -41,7 +41,15 @@ export function documentBr(value?: string | null) {
 export function waLink(raw?: string | null, text?: string) {
   if (!raw) return null;
   const d = raw.replace(/\D/g, "");
-  const num = d.length <= 11 ? `55${d}` : d;
+  // Só gera link com telefone brasileiro válido: 10/11 dígitos (com DDD)
+  // ou 12/13 já com o 55 na frente. Número curto/quebrado vira null.
+  const num =
+    d.length === 10 || d.length === 11
+      ? `55${d}`
+      : (d.length === 12 || d.length === 13) && d.startsWith("55")
+        ? d
+        : null;
+  if (!num) return null;
   const q = text ? `?text=${encodeURIComponent(text)}` : "";
   return `https://wa.me/${num}${q}`;
 }

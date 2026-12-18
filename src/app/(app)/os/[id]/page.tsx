@@ -99,6 +99,15 @@ export default async function OsDetailPage({
         <PriorityBadge priority={os.priority} />
         <PayBadge status={os.paymentStatus} />
         <span className="text-xs text-muted">Aberta {dateTime(os.createdAt)}</span>
+        {os.notifiedAt ? (
+          <span className="text-xs font-medium text-ok">
+            Cliente avisado em {dateTime(os.notifiedAt)}
+          </span>
+        ) : os.status === "PRONTA" ? (
+          <span className="text-xs font-medium text-warn">
+            Pronta — cliente ainda não avisado
+          </span>
+        ) : null}
       </div>
       <Card className="mb-5">
         <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">

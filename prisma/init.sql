@@ -90,6 +90,7 @@ CREATE TABLE "WorkOrder" (
     "discount" REAL NOT NULL DEFAULT 0,
     "total" REAL NOT NULL DEFAULT 0,
     "paymentStatus" TEXT NOT NULL DEFAULT 'PENDENTE',
+    "notifiedAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "WorkOrder_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,

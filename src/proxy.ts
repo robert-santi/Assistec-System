@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
-const PUBLIC = ["/login", "/setup", "/acompanhar"];
+const PUBLIC = ["/login", "/setup", "/acompanhar", "/ativacao"];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

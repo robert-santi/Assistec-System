@@ -5,7 +5,8 @@ import { Card, PageHeader, Stat } from "@/components/ui";
 import { StatusBadge, PayBadge } from "@/components/status-badge";
 import { RevenueChart, StatusChart } from "@/components/dashboard-charts";
 import { prisma } from "@/lib/prisma";
-import { money, dateTime } from "@/lib/format";
+import { money, dateTime, waLink } from "@/lib/format";
+import { markNotifiedAction } from "@/lib/actions/system";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
 
 export default async function IndicadoresPage() {
@@ -27,6 +28,8 @@ export default async function IndicadoresPage() {
     toReceive,
     openSalesReceive,
     waitingQuotes,
+    pendingNotices,
+    settings,
   ] = await Promise.all([
     prisma.workOrder.count({
       where: { status: { notIn: ["ENTREGUE", "CANCELADA"] } },
@@ -88,6 +91,16 @@ export default async function IndicadoresPage() {
       where: { status: "EM_ABERTO" },
     }),
     prisma.workOrder.count({ where: { status: "AGUARDANDO_APROVACAO" } }),
+    prisma.workOrder.findMany({
+      where: { status: "PRONTA", notifiedAt: null },
+      orderBy: { finishedAt: "asc" },
+      include: {
+        customer: { select: { name: true, phone: true, whatsapp: true } },
+        device: { select: { brand: true, model: true } },
+        payments: { where: { status: "PAGO" }, select: { amount: true } },
+      },
+    }),
+    prisma.settings.findUnique({ where: { id: "main" }, select: { tradeName: true } }),
   ]);
 
   const revenue = monthAgg._sum.amount || 0;
@@ -136,6 +149,75 @@ export default async function IndicadoresPage() {
           tone={(toReceive._sum.total || 0) + (openSalesReceive._sum.total || 0) ? "warn" : "ok"}
         />
       </div>
+
+      {pendingNotices.length > 0 && (
+        <Card pad={false} className="mt-6">
+          <div className="flex items-center justify-between px-5 py-4">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+              Avisos pendentes — OS prontas
+            </p>
+            <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-xs font-bold text-warn">
+              {pendingNotices.length}
+            </span>
+          </div>
+          <div className="divide-y divide-line">
+            {pendingNotices.map((os) => {
+              const paid = os.payments.reduce((s, p) => s + p.amount, 0);
+              const balance = Math.max(0, os.total - paid);
+              const company = settings?.tradeName?.trim() || "Assistec System";
+              const firstName = os.customer.name.split(" ")[0];
+              const text =
+                `Olá, ${firstName}! Aqui é da ${company}. Sua OS ${os.number} ` +
+                `(${os.device.brand} ${os.device.model}) está pronta para retirada.` +
+                (balance > 0
+                  ? ` Valor a pagar: ${money(balance)}.`
+                  : " Não há saldo pendente.");
+              const href = waLink(os.customer.whatsapp || os.customer.phone, text);
+              return (
+                <div
+                  key={os.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
+                >
+                  <div>
+                    <Link href={`/os/${os.id}`} className="font-medium text-ink hover:underline">
+                      {os.number}
+                    </Link>
+                    <p className="text-xs text-muted">
+                      {os.customer.name} · {os.device.brand} {os.device.model} ·{" "}
+                      {balance > 0 ? `a pagar ${money(balance)}` : "sem saldo"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-9 items-center rounded-xl bg-ok px-3 text-sm font-semibold text-white"
+                      >
+                        Avisar no WhatsApp
+                      </a>
+                    ) : (
+                      <span className="text-xs font-medium text-danger">
+                        Sem telefone válido
+                      </span>
+                    )}
+                    <form action={markNotifiedAction}>
+                      <input type="hidden" name="id" value={os.id} />
+                      <button
+                        type="submit"
+                        className="inline-flex h-9 items-center rounded-xl border border-line px-3 text-sm font-medium text-ink hover:bg-paper/60"
+                      >
+                        Marcar como avisado
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       <div className="mt-6 grid gap-4 xl:grid-cols-5">
         <Card className="xl:col-span-3">

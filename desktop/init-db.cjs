@@ -4,6 +4,19 @@
 const fs = require("fs");
 const path = require("path");
 
+// Migrações incrementais para bancos criados por versões anteriores.
+// Cada passo confere antes de aplicar (idempotente) e nunca apaga dados.
+async function migrate(prisma) {
+  const cols = await prisma.$queryRawUnsafe("PRAGMA table_info(WorkOrder)");
+  const names = new Set((cols || []).map((c) => c.name));
+  if (!names.has("notifiedAt")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE WorkOrder ADD COLUMN notifiedAt DATETIME"
+    );
+    console.log("Migração: WorkOrder.notifiedAt adicionada.");
+  }
+}
+
 async function main() {
   const { PrismaClient } = require("@prisma/client");
   const prisma = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
@@ -12,7 +25,8 @@ async function main() {
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'User'"
   );
   if (Array.isArray(tables) && tables.length > 0) {
-    console.log("Banco já inicializado — nada a fazer.");
+    await migrate(prisma);
+    console.log("Banco já inicializado — migrações conferidas.");
     await prisma.$disconnect();
     return;
   }

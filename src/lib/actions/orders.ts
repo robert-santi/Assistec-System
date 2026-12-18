@@ -150,11 +150,15 @@ export async function setWorkOrderStatus(
     finishedAt?: Date;
     deliveredAt?: Date;
     approvedAt?: Date;
+    notifiedAt?: Date | null;
   } = { status };
   if (status === "EM_REPARO") data.startedAt = now;
   if (status === "PRONTA" || status === "ENTREGUE") data.finishedAt = now;
   if (status === "ENTREGUE") data.deliveredAt = now;
   if (status === "AGUARDANDO_PECA" || status === "EM_REPARO") data.approvedAt = now;
+  // Voltou para a bancada: quando ficar pronta de novo, entra na fila de
+  // avisos outra vez. Entregue mantém o registro de quando foi avisada.
+  if (status !== "PRONTA" && status !== "ENTREGUE") data.notifiedAt = null;
 
   await prisma.workOrder.update({ where: { id }, data });
   await prisma.workOrderEvent.create({

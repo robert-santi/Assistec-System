@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld("assistec", {
   isDesktop: true,
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
   getVersion: () => ipcRenderer.invoke("get-version"),
+  restartForRestore: () => ipcRenderer.invoke("restart-for-restore"),
 });
