@@ -31,7 +31,7 @@ export async function nextNumber(kind: "os" | "quote" | "invoice" | "sale") {
       where: { id: "main" },
       data: { nextOsNumber: n + 1 },
     });
-    return `AST-${year}-${String(n).padStart(5, "0")}`;
+    return `OS-${String(n).padStart(3, "0")}`;
   }
   if (kind === "quote") {
     const n = s.nextQuoteNumber;

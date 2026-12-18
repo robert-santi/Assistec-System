@@ -5,10 +5,9 @@ export function customerStatusMessage(opts: {
   number: string;
   device: string;
   status: string;
-  trackUrl: string;
   reviewUrl?: string;
 }) {
-  const { firstName, number, device, status, trackUrl, reviewUrl } = opts;
+  const { firstName, number, device, status, reviewUrl } = opts;
   const label = OS_STATUS[status as OsStatus]?.label || status;
   const body: Record<string, string> = {
     ABERTA: `Recebemos seu ${device} (${number}).`,
@@ -25,7 +24,6 @@ export function customerStatusMessage(opts: {
   };
   const line = body[status] || `Atualização da ${number}: ${label}.`;
   let msg = `Olá ${firstName}, aqui é da Assistec System. ${line}`;
-  if (status !== "ENTREGUE") msg += `\n\nAcompanhe: ${trackUrl}`;
   if (status === "ENTREGUE" && reviewUrl) {
     msg += `\n\nSe puder, avalia a gente no Google: ${reviewUrl}`;
   }
@@ -37,11 +35,10 @@ export function followUpMessage(opts: {
   number: string;
   device: string;
   totalLabel: string;
-  trackUrl: string;
   days: number;
 }) {
   const dias = opts.days <= 0 ? "hoje" : opts.days === 1 ? "há 1 dia" : `há ${opts.days} dias`;
-  return `Olá ${opts.firstName}, aqui é da Assistec System. O orçamento do ${opts.device} (${opts.number}) está pronto ${dias} — ${opts.totalLabel}. Pode autorizar o reparo por aqui.\n\nAcompanhe: ${opts.trackUrl}`;
+  return `Olá ${opts.firstName}, aqui é da Assistec System. O orçamento do ${opts.device} (${opts.number}) está pronto ${dias} — ${opts.totalLabel}. Pode autorizar o reparo por aqui.`;
 }
 
 export function reviewMessage(opts: {

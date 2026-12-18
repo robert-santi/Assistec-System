@@ -1,5 +1,9 @@
 "use client";
 
+// ESTACIONADO (2026-12-18): o link de acompanhamento aponta para o PC local
+// (127.0.0.1) e não abre fora da loja, então este bloco saiu da interface.
+// Volta quando existir a versão em nuvem com link público. Não usar até lá.
+
 import { useEffect, useState } from "react";
 import { Button } from "./ui";
 

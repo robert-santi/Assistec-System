@@ -13,8 +13,6 @@ import {
 } from "@/components/forms/os-detail";
 import { CONDITION_FIELDS, DAMAGE_FIELDS, DEVICE_TYPES } from "@/lib/constants";
 import { dateTime, documentBr, money, phone, waLink } from "@/lib/format";
-import { ensurePublicToken } from "@/lib/actions/helpers";
-import { ShareOsLink } from "@/components/share-os";
 
 import { OsPhotos } from "@/components/os-photos";
 import { NotifyCustomer } from "@/components/notify-customer";
@@ -44,7 +42,6 @@ export default async function OsDetailPage({
     },
   });
   if (!os) notFound();
-  const publicToken = await ensurePublicToken(os.id, os.publicToken);
 
   const [techs, products, services, settings] = await Promise.all([
     prisma.user.findMany({ where: { role: "TECNICO", active: true } }),
@@ -63,7 +60,7 @@ export default async function OsDetailPage({
   }
   const wa = waLink(
     os.customer.whatsapp || os.customer.phone,
-    `Olá ${os.customer.name.split(" ")[0]}, aqui é da Assistec System. Sobre a ${os.number} (${os.device.brand} ${os.device.model}). Acompanhe: `
+    `Olá ${os.customer.name.split(" ")[0]}, aqui é da Assistec System. Sobre a ${os.number} (${os.device.brand} ${os.device.model}).`
   );
 
   return (
@@ -121,7 +118,6 @@ export default async function OsDetailPage({
             number={os.number}
             device={`${os.device.brand} ${os.device.model}`}
             status={os.status}
-            token={publicToken}
             highlight={avisar === "1"}
             reviewUrl={settings?.googleReviewUrl || ""}
           />
@@ -269,15 +265,6 @@ export default async function OsDetailPage({
                 </Link>
               ))}
             </div>
-          </Card>
-          <Card>
-            <ShareOsLink
-              token={publicToken}
-              number={os.number}
-              customerFirstName={os.customer.name.split(" ")[0]}
-              device={`${os.device.brand} ${os.device.model}`}
-              phone={os.customer.whatsapp || os.customer.phone}
-            />
           </Card>
           <Card>
             <p className="text-xs text-muted">

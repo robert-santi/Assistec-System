@@ -1,7 +1,6 @@
 import { Card, PageHeader, TableWrap, Td, Th, Empty, Button } from "@/components/ui";
 import { prisma } from "@/lib/prisma";
 import { money } from "@/lib/format";
-import { ensurePublicToken } from "@/lib/actions/helpers";
 import { FollowUpWa } from "@/components/follow-up-wa";
 import Link from "next/link";
 
@@ -21,8 +20,7 @@ export default async function FollowUpPage() {
 
   const rows = [];
   for (const os of waiting) {
-    const token = await ensurePublicToken(os.id, os.publicToken);
-    rows.push({ os, token, days: daysAgo(os.updatedAt) });
+    rows.push({ os, days: daysAgo(os.updatedAt) });
   }
 
   return (
@@ -52,7 +50,7 @@ export default async function FollowUpPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ os, token, days }) => (
+              {rows.map(({ os, days }) => (
                 <tr key={os.id} className={days >= 3 ? "bg-rose-50/40" : ""}>
                   <Td>
                     <Link href={`/os/${os.id}`} className="font-semibold hover:underline">
@@ -74,7 +72,6 @@ export default async function FollowUpPage() {
                       number={os.number}
                       device={`${os.device.brand} ${os.device.model}`}
                       totalLabel={money(os.total)}
-                      token={token}
                       days={days}
                     />
                   </Td>

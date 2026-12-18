@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { customerStatusMessage, reviewMessage } from "@/lib/notify";
 import { waLink } from "@/lib/format";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
@@ -11,7 +10,6 @@ export function NotifyCustomer({
   number,
   device,
   status,
-  token,
   highlight = false,
   reviewUrl,
 }: {
@@ -20,21 +18,14 @@ export function NotifyCustomer({
   number: string;
   device: string;
   status: string;
-  token: string;
   highlight?: boolean;
   reviewUrl?: string | null;
 }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    setUrl(`${window.location.origin}/acompanhar/${token}`);
-  }, [token]);
-
   const text = customerStatusMessage({
     firstName,
     number,
     device,
     status,
-    trackUrl: url || "…",
     reviewUrl: reviewUrl || undefined,
   });
   const href = waLink(phone, text);

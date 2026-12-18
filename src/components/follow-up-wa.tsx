@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { followUpMessage } from "@/lib/notify";
 import { waLink } from "@/lib/format";
 
@@ -10,7 +9,6 @@ export function FollowUpWa({
   number,
   device,
   totalLabel,
-  token,
   days,
 }: {
   phone?: string | null;
@@ -18,16 +16,11 @@ export function FollowUpWa({
   number: string;
   device: string;
   totalLabel: string;
-  token: string;
   days: number;
 }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    setUrl(`${window.location.origin}/acompanhar/${token}`);
-  }, [token]);
   const href = waLink(
     phone,
-    followUpMessage({ firstName, number, device, totalLabel, trackUrl: url || "…", days })
+    followUpMessage({ firstName, number, device, totalLabel, days })
   );
   if (!href) return <span className="text-xs text-muted">Sem WhatsApp</span>;
   return (
