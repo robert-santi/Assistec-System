@@ -118,6 +118,9 @@ model WorkOrder {
   total              Float     @default(0)
   paymentStatus      String    @default("PENDENTE")
   notifiedAt         DateTime?
+  emailNotifiedAt    DateTime?
+  emailNotifyStatus  String?
+  emailNotifyError   String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

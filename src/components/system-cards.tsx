@@ -2,12 +2,14 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Input } from "./ui";
+import { Button, Input, Select } from "./ui";
 import {
   activateLicenseAction,
   backupNowAction,
   requestRestoreAction,
   saveBackupDirAction,
+  saveEmailConfigAction,
+  sendTestEmailAction,
   type ActionState,
 } from "@/lib/actions/system";
 
@@ -161,6 +163,174 @@ export function BackupCard({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+export type EmailCardConfig = {
+  enabled: boolean;
+  preset: "gmail" | "outlook" | "personalizado";
+  host: string;
+  port: number;
+  secure: boolean;
+  from: string;
+  user: string;
+  hasPassword: boolean;
+};
+
+export function EmailCard({ config }: { config: EmailCardConfig }) {
+  const [saveState, saveAction, savePending] = useActionState<ActionState, FormData>(
+    saveEmailConfigAction,
+    {}
+  );
+  const [testState, testAction, testPending] = useActionState<ActionState, FormData>(
+    sendTestEmailAction,
+    {}
+  );
+  const [preset, setPreset] = useState(config.preset);
+  const [enabled, setEnabled] = useState(config.enabled);
+  // Campos controlados: sem isso, o reset do formulário após salvar/testar
+  // apagaria o que a pessoa digitou (inclusive ao mostrar um erro).
+  const [from, setFrom] = useState(config.from);
+  const [user, setUser] = useState(config.user);
+  const [pass, setPass] = useState("");
+  const [host, setHost] = useState(config.host);
+  const [port, setPort] = useState(String(config.port));
+  const [secure, setSecure] = useState(config.secure);
+  // Depois de salvar/testar, o React reseta o formulário e os campos
+  // controlados divergem do estado (toggle desmarca, preset volta).
+  // Remontar o form a cada resultado força a tela a refletir o estado.
+  const [formKey, setFormKey] = useState(0);
+  useEffect(() => {
+    if (saveState.ok || saveState.error || testState.ok || testState.error) {
+      setFormKey((k) => k + 1);
+    }
+  }, [saveState, testState]);
+
+  return (
+    <div>
+      <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+        Avisos por email
+      </p>
+      <p className="mb-4 text-sm text-muted">
+        Quando uma OS é marcada como pronta, o cliente recebe um email
+        automático avisando que o aparelho está pronto para retirada. O aviso
+        no WhatsApp continua na fila do Painel, com 1 clique. A senha fica
+        guardada só neste computador.
+      </p>
+      <form key={formKey} action={saveAction} className="space-y-3">
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            name="enabled"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+            className="h-4 w-4 accent-[var(--brass)]"
+          />
+          Enviar email automático quando a OS ficar pronta
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1 block text-xs text-muted">Servidor de email</span>
+            <Select
+              name="preset"
+              value={preset}
+              onChange={(e) => setPreset(e.target.value as EmailCardConfig["preset"])}
+            >
+              <option value="gmail">Gmail</option>
+              <option value="outlook">Outlook / Hotmail</option>
+              <option value="personalizado">Personalizado (outro provedor)</option>
+            </Select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-muted">Email remetente</span>
+            <Input
+              name="from"
+              type="email"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              placeholder="loja@gmail.com"
+              autoComplete="off"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-muted">Usuário</span>
+            <Input
+              name="user"
+              value={user}
+              onChange={(e) => setUser(e.target.value)}
+              placeholder="geralmente o próprio email"
+              autoComplete="off"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-muted">
+              Senha{config.hasPassword ? " (já salva — deixe em branco para manter)" : ""}
+            </span>
+            <Input
+              name="pass"
+              type="password"
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+              placeholder={config.hasPassword ? "••••••••" : "senha de app do email"}
+              autoComplete="new-password"
+            />
+          </label>
+        </div>
+        {preset === "personalizado" && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block">
+              <span className="mb-1 block text-xs text-muted">Servidor SMTP (host)</span>
+              <Input
+                name="host"
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+                placeholder="smtp.provedor.com.br"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs text-muted">Porta</span>
+              <Input
+                name="port"
+                type="number"
+                value={port}
+                onChange={(e) => setPort(e.target.value)}
+                placeholder="587"
+              />
+            </label>
+            <label className="flex items-end gap-2 pb-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                name="secure"
+                checked={secure}
+                onChange={(e) => setSecure(e.target.checked)}
+                className="h-4 w-4 accent-[var(--brass)]"
+              />
+              Conexão segura (SSL, porta 465)
+            </label>
+          </div>
+        )}
+        <p className="text-xs text-muted">
+          No Gmail e no Outlook, a senha normal da conta não funciona para
+          envio: crie uma <span className="text-ink">senha de app</span> nas
+          configurações de segurança da conta e use ela aqui.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={savePending}>
+            {savePending ? "Salvando..." : "Salvar"}
+          </Button>
+          <Button
+            type="submit"
+            variant="outline"
+            formAction={testAction}
+            disabled={testPending}
+          >
+            {testPending ? "Enviando teste..." : "Enviar email de teste"}
+          </Button>
+        </div>
+        <Feedback state={saveState} />
+        <Feedback state={testState} />
+      </form>
     </div>
   );
 }

@@ -10,6 +10,16 @@ import {
   writeBackupConfig,
 } from "@/lib/backup";
 import { prisma } from "@/lib/prisma";
+import {
+  EMAIL_PRESETS,
+  friendlyEmailError,
+  isValidEmail,
+  readEmailConfig,
+  sendTestEmail,
+  writeEmailConfig,
+  type EmailConfig,
+  type EmailPreset,
+} from "@/lib/email";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -95,4 +105,90 @@ export async function markNotifiedAction(formData: FormData) {
   });
   revalidatePath("/painel");
   revalidatePath(`/os/${id}`);
+}
+
+// Monta a configuração de email a partir do formulário. Senha em branco
+// mantém a senha já salva (ela nunca volta para a tela).
+function emailConfigFromForm(formData: FormData): EmailConfig {
+  const saved = readEmailConfig();
+  const presetRaw = formStr(formData, "preset");
+  const preset: EmailPreset =
+    presetRaw === "outlook" || presetRaw === "personalizado"
+      ? presetRaw
+      : "gmail";
+  const base =
+    preset === "personalizado"
+      ? {
+          host: formStr(formData, "host"),
+          port: Number(formStr(formData, "port")) || 587,
+          secure: formData.get("secure") === "on",
+        }
+      : EMAIL_PRESETS[preset];
+  const pass = formStr(formData, "pass");
+  return {
+    enabled: formData.get("enabled") === "on",
+    preset,
+    host: base.host.trim(),
+    port: base.port,
+    secure: base.secure,
+    from: formStr(formData, "from").trim(),
+    user: formStr(formData, "user").trim(),
+    pass: pass || saved.pass,
+  };
+}
+
+function validateEmailConfig(cfg: EmailConfig): string | null {
+  if (!cfg.enabled) return null;
+  if (!isValidEmail(cfg.from))
+    return "Informe um email remetente válido para ativar os avisos.";
+  if (!cfg.host) return "Informe o servidor SMTP (host).";
+  if (!cfg.port || cfg.port < 1 || cfg.port > 65535)
+    return "Informe uma porta SMTP válida.";
+  if (!cfg.user) return "Informe o usuário do email (geralmente o próprio endereço).";
+  if (!cfg.pass)
+    return "Informe a senha do email. No Gmail e no Outlook, use uma senha de app.";
+  return null;
+}
+
+export async function saveEmailConfigAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await currentUser();
+  const cfg = emailConfigFromForm(formData);
+  const error = validateEmailConfig(cfg);
+  if (error) return { error };
+  writeEmailConfig(cfg);
+  revalidatePath("/configuracoes");
+  revalidatePath("/painel");
+  return {
+    ok: true,
+    message: cfg.enabled
+      ? "Avisos por email ativados. Quando uma OS ficar pronta, o cliente recebe o email automaticamente."
+      : "Configuração de email salva (avisos desativados).",
+  };
+}
+
+export async function sendTestEmailAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await currentUser();
+  const cfg = emailConfigFromForm(formData);
+  if (!isValidEmail(cfg.from))
+    return { error: "Informe um email remetente válido para enviar o teste." };
+  if (!cfg.host || !cfg.user || !cfg.pass)
+    return {
+      error:
+        "Preencha servidor, usuário e senha antes de enviar o teste. No Gmail e no Outlook, use uma senha de app.",
+    };
+  try {
+    await sendTestEmail(cfg, cfg.from);
+    return {
+      ok: true,
+      message: `Email de teste enviado para ${cfg.from}. Confira a caixa de entrada (e o spam).`,
+    };
+  } catch (e) {
+    return { error: friendlyEmailError(e) };
+  }
 }

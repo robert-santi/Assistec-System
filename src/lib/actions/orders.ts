@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
 import { currentUser, formNum, formOpt, formStr, nextNumber, newPublicToken } from "./helpers";
 import { recalcOrder } from "@/lib/order-totals";
+import { notifyReadyByEmail } from "@/lib/email";
 
 type ItemInput = {
   type: string;
@@ -143,6 +144,10 @@ export async function setWorkOrderStatus(
 ) {
   const user = await currentUser();
   if (!(status in OS_STATUS)) throw new Error("Status inválido.");
+  const previous = await prisma.workOrder.findUnique({
+    where: { id },
+    select: { status: true },
+  });
   const now = new Date();
   const data: {
     status: string;
@@ -151,16 +156,31 @@ export async function setWorkOrderStatus(
     deliveredAt?: Date;
     approvedAt?: Date;
     notifiedAt?: Date | null;
+    emailNotifiedAt?: Date | null;
+    emailNotifyStatus?: string | null;
+    emailNotifyError?: string | null;
   } = { status };
   if (status === "EM_REPARO") data.startedAt = now;
   if (status === "PRONTA" || status === "ENTREGUE") data.finishedAt = now;
   if (status === "ENTREGUE") data.deliveredAt = now;
   if (status === "AGUARDANDO_PECA" || status === "EM_REPARO") data.approvedAt = now;
   // Voltou para a bancada: quando ficar pronta de novo, entra na fila de
-  // avisos outra vez. Entregue mantém o registro de quando foi avisada.
-  if (status !== "PRONTA" && status !== "ENTREGUE") data.notifiedAt = null;
+  // avisos outra vez (WhatsApp e email). Entregue mantém os registros.
+  if (status !== "PRONTA" && status !== "ENTREGUE") {
+    data.notifiedAt = null;
+    data.emailNotifiedAt = null;
+    data.emailNotifyStatus = null;
+    data.emailNotifyError = null;
+  }
 
   await prisma.workOrder.update({ where: { id }, data });
+
+  // Ficou pronta agora: avisa o cliente por email automaticamente.
+  // notifyReadyByEmail nunca lança erro — email fora do ar não trava
+  // nem desfaz a mudança de status; o resultado fica gravado na OS.
+  if (status === "PRONTA" && previous?.status !== "PRONTA") {
+    await notifyReadyByEmail(id);
+  }
   await prisma.workOrderEvent.create({
     data: {
       workOrderId: id,
@@ -171,6 +191,7 @@ export async function setWorkOrderStatus(
   });
   revalidatePath("/os");
   revalidatePath(`/os/${id}`);
+  revalidatePath("/painel");
   redirect(`/os/${id}?avisar=1`);
 }
 

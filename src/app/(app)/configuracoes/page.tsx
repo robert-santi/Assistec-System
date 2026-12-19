@@ -3,7 +3,8 @@ import { Card, PageHeader } from "@/components/ui";
 import { SettingsForm } from "@/components/forms/simple-forms";
 import { ThemePicker } from "@/components/theme-picker";
 import { UpdateCheck } from "@/components/update-check";
-import { BackupCard, LicenseCard } from "@/components/system-cards";
+import { BackupCard, EmailCard, LicenseCard } from "@/components/system-cards";
+import { emailConfigForUi } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { listBackups, readBackupConfig } from "@/lib/backup";
 import {
@@ -56,6 +57,9 @@ export default async function ConfigPage() {
       />
       <Card>
         <SettingsForm s={s as unknown as Record<string, string | number>} />
+      </Card>
+      <Card className="mt-4">
+        <EmailCard config={emailConfigForUi()} />
       </Card>
       <Card className="mt-4">
         <BackupCard

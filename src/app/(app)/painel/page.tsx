@@ -7,6 +7,7 @@ import { RevenueChart, StatusChart } from "@/components/dashboard-charts";
 import { prisma } from "@/lib/prisma";
 import { money, dateTime, waLink } from "@/lib/format";
 import { markNotifiedAction } from "@/lib/actions/system";
+import { emailConfigForUi, isValidEmail } from "@/lib/email";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
 
 export default async function IndicadoresPage() {
@@ -95,7 +96,7 @@ export default async function IndicadoresPage() {
       where: { status: "PRONTA", notifiedAt: null },
       orderBy: { finishedAt: "asc" },
       include: {
-        customer: { select: { name: true, phone: true, whatsapp: true } },
+        customer: { select: { name: true, phone: true, whatsapp: true, email: true } },
         device: { select: { brand: true, model: true } },
         payments: { where: { status: "PAGO" }, select: { amount: true } },
       },
@@ -173,6 +174,31 @@ export default async function IndicadoresPage() {
                   ? ` Valor a pagar: ${money(balance)}.`
                   : " Não há saldo pendente.");
               const href = waLink(os.customer.whatsapp || os.customer.phone, text);
+              const emailEnabled = emailConfigForUi().enabled;
+              const emailChip =
+                os.emailNotifyStatus === "ENVIADO" ? (
+                  <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-semibold text-ok">
+                    Email ✓ enviado
+                    {os.emailNotifiedAt ? ` ${dateTime(os.emailNotifiedAt)}` : ""}
+                  </span>
+                ) : os.emailNotifyStatus === "FALHOU" ? (
+                  <span
+                    className="rounded-full bg-danger/15 px-2 py-0.5 text-[11px] font-semibold text-danger"
+                    title={os.emailNotifyError || undefined}
+                  >
+                    Email ✗ falhou
+                  </span>
+                ) : os.emailNotifyStatus === "SEM_EMAIL" || !isValidEmail(os.customer.email) ? (
+                  emailEnabled ? (
+                    <span className="rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold text-muted">
+                      Sem email do cliente
+                    </span>
+                  ) : null
+                ) : emailEnabled ? (
+                  <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                    Email pendente
+                  </span>
+                ) : null;
               return (
                 <div
                   key={os.id}
@@ -185,6 +211,15 @@ export default async function IndicadoresPage() {
                     <p className="text-xs text-muted">
                       {os.customer.name} · {os.device.brand} {os.device.model} ·{" "}
                       {balance > 0 ? `a pagar ${money(balance)}` : "sem saldo"}
+                    </p>
+                    <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                        WhatsApp pendente
+                      </span>
+                      {emailChip}
+                      {os.emailNotifyStatus === "FALHOU" && os.emailNotifyError && (
+                        <span className="text-[11px] text-danger">{os.emailNotifyError}</span>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

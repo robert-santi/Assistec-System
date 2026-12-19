@@ -15,6 +15,19 @@ async function migrate(prisma) {
     );
     console.log("Migração: WorkOrder.notifiedAt adicionada.");
   }
+  // Avisos por email: resultado do envio automático por OS.
+  for (const [col, type] of [
+    ["emailNotifiedAt", "DATETIME"],
+    ["emailNotifyStatus", "TEXT"],
+    ["emailNotifyError", "TEXT"],
+  ]) {
+    if (!names.has(col)) {
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE WorkOrder ADD COLUMN ${col} ${type}`
+      );
+      console.log(`Migração: WorkOrder.${col} adicionada.`);
+    }
+  }
 }
 
 async function main() {

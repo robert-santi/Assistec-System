@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   compress: true,
   output: "standalone",
-  serverExternalPackages: ["@prisma/client", "bcryptjs", "pdf-lib"],
+  serverExternalPackages: ["@prisma/client", "bcryptjs", "pdf-lib", "nodemailer"],
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
     serverActions: { bodySizeLimit: "4mb" },
