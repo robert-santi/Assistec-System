@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { money, dateTime } from "@/lib/format";
 import { PRODUCT_CATEGORIES } from "@/lib/constants";
 import { deleteProduct, setProductActive } from "@/lib/actions/inventory";
-import { ImportNfe } from "@/components/import-nfe";
+import { StockImport } from "@/components/stock-import";
 import Link from "next/link";
 
 export default async function EstoquePage({
@@ -33,9 +33,17 @@ export default async function EstoquePage({
         title="Estoque"
         subtitle={`Custo em prateleira ${money(value)} · potencial de venda ${money(saleValue)}`}
         actions={
-          <Button href="/estoque/etiquetas" variant="outline" size="sm">
-            Etiquetas
-          </Button>
+          <>
+            <Button href="/api/estoque/exportar?formato=xlsx" variant="outline" size="sm">
+              Exportar Excel
+            </Button>
+            <Button href="/api/estoque/exportar?formato=pdf" variant="outline" size="sm">
+              Exportar PDF
+            </Button>
+            <Button href="/estoque/etiquetas" variant="outline" size="sm">
+              Etiquetas
+            </Button>
+          </>
         }
       />
       <Card pad={false} className="mb-4">
@@ -102,7 +110,7 @@ export default async function EstoquePage({
         </Card>
         <div className="space-y-4">
           <Card>
-            <ImportNfe />
+            <StockImport />
           </Card>
           <Card>
             <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Movimentar</p>

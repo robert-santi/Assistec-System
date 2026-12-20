@@ -148,6 +148,7 @@ CREATE TABLE "Product" (
     "category" TEXT NOT NULL,
     "ncm" TEXT,
     "barcode" TEXT,
+    "supplierCode" TEXT,
     "tags" TEXT,
     "costPrice" REAL NOT NULL DEFAULT 0,
     "salePrice" REAL NOT NULL DEFAULT 0,
@@ -392,6 +393,20 @@ CREATE TABLE "SaleItem" (
     CONSTRAINT "SaleItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
+-- CreateTable
+CREATE TABLE "StockImport" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "kind" TEXT NOT NULL,
+    "nfeKey" TEXT,
+    "supplierName" TEXT,
+    "supplierDoc" TEXT,
+    "invoiceNumber" TEXT,
+    "itemCount" INTEGER NOT NULL DEFAULT 0,
+    "totalValue" REAL NOT NULL DEFAULT 0,
+    "userId" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
@@ -412,4 +427,7 @@ CREATE UNIQUE INDEX "Invoice_number_key" ON "Invoice"("number");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Sale_number_key" ON "Sale"("number");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "StockImport_nfeKey_key" ON "StockImport"("nfeKey");
 

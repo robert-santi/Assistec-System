@@ -28,6 +28,33 @@ async function migrate(prisma) {
       console.log(`Migração: WorkOrder.${col} adicionada.`);
     }
   }
+  // Pacote Estoque: código do fornecedor no produto + registro de importações
+  // (a chave da NF-e única impede importar a mesma nota duas vezes).
+  const pcols = await prisma.$queryRawUnsafe("PRAGMA table_info(Product)");
+  const pnames = new Set((pcols || []).map((c) => c.name));
+  if (!pnames.has("supplierCode")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE Product ADD COLUMN supplierCode TEXT"
+    );
+    console.log("Migração: Product.supplierCode adicionada.");
+  }
+  await prisma.$executeRawUnsafe(
+    `CREATE TABLE IF NOT EXISTS "StockImport" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "kind" TEXT NOT NULL,
+      "nfeKey" TEXT,
+      "supplierName" TEXT,
+      "supplierDoc" TEXT,
+      "invoiceNumber" TEXT,
+      "itemCount" INTEGER NOT NULL DEFAULT 0,
+      "totalValue" REAL NOT NULL DEFAULT 0,
+      "userId" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`
+  );
+  await prisma.$executeRawUnsafe(
+    'CREATE UNIQUE INDEX IF NOT EXISTS "StockImport_nfeKey_key" ON "StockImport"("nfeKey")'
+  );
 }
 
 async function main() {

@@ -473,3 +473,113 @@ export async function buildQuotePdf(id: string) {
   page.drawText(clean(s.tradeName) || "Assistec System", { x: 400, y, size: 8, font, color: muted });
   return doc.save();
 }
+
+/** Remove caracteres fora do Latin-1 (fonte padrão do pdf-lib). */
+function latin1(text: string) {
+  return (text || "").replace(/[^\u0020-\u00FF]/g, "-");
+}
+
+/** PDF de inventário do estoque (paisagem, paginado, com totais). */
+export async function buildInventoryPdf() {
+  const [products, s] = await Promise.all([
+    prisma.product.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }] }),
+    loadSettings(),
+  ]);
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 841.89;
+  const H = 595.28;
+  const margin = 36;
+  // x de cada coluna: SKU, Produto, Categoria, Código de barras, Estoque, Custo, Venda, Total em custo
+  const cols = [margin, 125, 390, 480, 595, 655, 725, 800];
+  const headers = ["SKU", "Produto", "Categoria", "Cód. barras", "Estoque", "Custo", "Venda", "Total custo"];
+  const categories: Record<string, string> = {
+    PECA: "Peça",
+    ACESSORIO: "Acessório",
+    INSUMO: "Insumo",
+  };
+
+  let page = doc.addPage([W, H]);
+  let pageNo = 1;
+  const header = () => {
+    page.drawRectangle({ x: 0, y: H - 64, width: W, height: 64, color: rgb(0.05, 0.07, 0.13) });
+    page.drawRectangle({ x: 0, y: H - 68, width: W, height: 4, color: brass });
+    page.drawText(latin1(tradeUpper(s)), { x: margin, y: H - 40, size: 15, font: bold, color: brass });
+    page.drawText("INVENTÁRIO DE ESTOQUE", { x: W - 300, y: H - 34, size: 12, font: bold, color: rgb(1, 1, 1) });
+    page.drawText(`Gerado em ${dateTime(new Date())}  ·  página ${pageNo}`, {
+      x: W - 300,
+      y: H - 50,
+      size: 8,
+      font,
+      color: rgb(0.75, 0.73, 0.68),
+    });
+    let y = H - 92;
+    page.drawRectangle({ x: margin - 6, y: y - 4, width: W - margin * 2 + 12, height: 18, color: ink });
+    headers.forEach((h, i) => {
+      const right = i >= 4;
+      const w = bold.widthOfTextAtSize(latin1(h), 8);
+      page.drawText(latin1(h), {
+        x: right ? cols[i] - w : cols[i],
+        y,
+        size: 8,
+        font: bold,
+        color: rgb(1, 1, 1),
+      });
+    });
+    return y - 20;
+  };
+
+  let y = header();
+  let totalCost = 0;
+  let totalSale = 0;
+  let totalQty = 0;
+  const right = (text: string, x: number, size = 8, b = false, c = ink) => {
+    const f = b ? bold : font;
+    page.drawText(latin1(text), { x: x - f.widthOfTextAtSize(latin1(text), size), y, size, font: f, color: c });
+  };
+
+  for (const p of products) {
+    if (y < margin + 30) {
+      pageNo += 1;
+      page = doc.addPage([W, H]);
+      y = header();
+    }
+    const low = p.stock <= p.minStock;
+    const rowColor = low ? rgb(0.75, 0.15, 0.15) : ink;
+    page.drawText(latin1(p.sku).slice(0, 16), { x: cols[0], y, size: 8, font, color: muted });
+    page.drawText(latin1(p.name).slice(0, 52), { x: cols[1], y, size: 8.5, font, color: ink });
+    page.drawText(latin1(categories[p.category] || p.category), { x: cols[2], y, size: 8, font, color: muted });
+    page.drawText(latin1(p.barcode || "—"), { x: cols[3], y, size: 8, font, color: muted });
+    right(String(p.stock), cols[4], 8.5, low, rowColor);
+    right(money(p.costPrice), cols[5]);
+    right(money(p.salePrice), cols[6]);
+    right(money(p.stock * p.costPrice), cols[7]);
+    page.drawLine({
+      start: { x: margin - 6, y: y - 5 },
+      end: { x: W - margin + 6, y: y - 5 },
+      thickness: 0.4,
+      color: line,
+    });
+    totalCost += p.stock * p.costPrice;
+    totalSale += p.stock * p.salePrice;
+    totalQty += p.stock;
+    y -= 16;
+  }
+
+  if (y < margin + 46) {
+    pageNo += 1;
+    page = doc.addPage([W, H]);
+    y = header();
+  }
+  y -= 8;
+  page.drawLine({ start: { x: margin - 6, y: y + 12 }, end: { x: W - margin + 6, y: y + 12 }, thickness: 0.8, color: ink });
+  page.drawText(
+    latin1(`${products.length} produtos  ·  ${totalQty} unidades em estoque`),
+    { x: margin, y, size: 9, font: bold, color: ink }
+  );
+  right(`Potencial de venda ${money(totalSale)}`, cols[6], 9, true);
+  right(money(totalCost), cols[7], 10, true);
+
+  return doc.save();
+}
