@@ -7,7 +7,7 @@ export function Logo({ compact = false }: { compact?: boolean; light?: boolean }
         alt="Assistec System"
         width={48}
         height={48}
-        className="h-12 w-12 shrink-0 rounded-full object-cover ring-1 ring-brass/50"
+        className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-1 ring-white/15"
       />
       {!compact && (
         <div className="leading-tight">
@@ -15,7 +15,7 @@ export function Logo({ compact = false }: { compact?: boolean; light?: boolean }
             ASSISTEC SYSTEM
           </p>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
-            Gestão para assistências
+            Gestão para assistência técnica
           </p>
         </div>
       )}

@@ -1,12 +1,12 @@
 import { getSession } from "@/lib/auth";
-import { buildQuotePdf } from "@/lib/pdf";
+import { buildQuotePdf, parsePrintFormat } from "@/lib/pdf";
 import { NextResponse } from "next/server";
 
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "auth" }, { status: 401 });
   const { id } = await ctx.params;
-  const bytes = await buildQuotePdf(id);
+  const bytes = await buildQuotePdf(id, parsePrintFormat(new URL(req.url).searchParams.get("format")));
   return new NextResponse(Buffer.from(bytes), {
     headers: {
       "Content-Type": "application/pdf",

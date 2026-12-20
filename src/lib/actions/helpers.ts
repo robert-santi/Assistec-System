@@ -2,6 +2,8 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { canAccessArea, FINANCE_ROLES } from "@/lib/permissions";
+import type { Role } from "@/lib/constants";
 
 export function newPublicToken() {
   return randomBytes(18).toString("base64url");
@@ -18,6 +20,40 @@ export async function currentUser() {
   const session = await getSession();
   if (!session) redirect("/login");
   return session;
+}
+
+// Papel conferido no banco, não só na sessão: rebaixamento depois do
+// login vale na hora.
+export async function requireRole(roles: Role[], message?: string) {
+  const session = await currentUser();
+  const me = await prisma.user.findUnique({ where: { id: session.id } });
+  if (!me || !me.active || !roles.includes(me.role as Role)) {
+    throw new Error(
+      message || "Seu usuário não tem acesso a esta área. Fale com o administrador."
+    );
+  }
+  return me;
+}
+
+export async function requireAdmin() {
+  return requireRole(["ADMIN"], "Só o administrador pode fazer isso.");
+}
+
+export async function requireFinance() {
+  return requireRole(FINANCE_ROLES);
+}
+
+// Guarda de rota: URL direta de área proibida volta ao Início com aviso.
+export async function guardArea(href: string) {
+  const session = await currentUser();
+  const me = await prisma.user.findUnique({
+    where: { id: session.id },
+    select: { role: true, active: true },
+  });
+  if (!me || !me.active || !canAccessArea(me.role, href)) {
+    redirect("/?acesso=negado");
+  }
+  return me;
 }
 
 export async function nextNumber(kind: "os" | "quote" | "invoice" | "sale") {

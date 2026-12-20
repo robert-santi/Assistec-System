@@ -135,9 +135,18 @@ export async function previewNfeImport(formData: FormData) {
   }
 
   const products = await loadProducts();
+  // Emitente da nota: já é fornecedor cadastrado (mesmo CNPJ/CPF)?
+  const suppliers = await prisma.supplier.findMany({ select: { id: true, name: true, document: true } });
+  const existingSupplier =
+    suppliers.find(
+      (sup) => nfe.supplierDoc && (sup.document || "").replace(/\D/g, "") === nfe.supplierDoc
+    ) ?? null;
   return {
     ok: true as const,
     nfe: {
+      existingSupplier: existingSupplier
+        ? { id: existingSupplier.id, name: existingSupplier.name }
+        : null,
       key: nfe.key,
       number: nfe.number,
       series: nfe.series,
@@ -168,6 +177,8 @@ export async function confirmNfeImport(input: {
   supplierDoc: string;
   totalValue: number;
   items: ConfirmNfeItem[];
+  /** Cadastrar o emitente como fornecedor (se ainda não for). Padrão: sim. */
+  registerSupplier?: boolean;
 }) {
   const user = await currentUser();
   const items = (input.items || []).filter((i) => i.name?.trim());
@@ -189,20 +200,25 @@ export async function confirmNfeImport(input: {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // Fornecedor: reaproveita pelo CNPJ/CPF ou cadastra.
+      // Fornecedor (emitente da nota): reaproveita pelo CNPJ/CPF; só
+      // cadastra novo se a pessoa deixou a opção marcada na conferência.
       let supplierId: string | null = null;
+      let supplierCreated = false;
       if (input.supplierName) {
         const suppliers = await tx.supplier.findMany();
         const found = suppliers.find(
           (s) => input.supplierDoc && (s.document || "").replace(/\D/g, "") === input.supplierDoc
         );
-        supplierId =
-          found?.id ??
-          (
+        if (found) {
+          supplierId = found.id;
+        } else if (input.registerSupplier !== false) {
+          supplierId = (
             await tx.supplier.create({
               data: { name: input.supplierName.slice(0, 180), document: input.supplierDoc || null },
             })
           ).id;
+          supplierCreated = true;
+        }
       }
 
       const usedSkus = new Set((await tx.product.findMany({ select: { sku: true } })).map((p) => p.sku));
@@ -291,7 +307,7 @@ export async function confirmNfeImport(input: {
           userId: user.id,
         },
       });
-      return { created, updated };
+      return { created, updated, supplierCreated };
     });
     revalidatePath("/estoque");
     return { ok: true as const, ...result };

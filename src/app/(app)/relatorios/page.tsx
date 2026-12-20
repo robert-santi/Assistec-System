@@ -3,8 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { money } from "@/lib/format";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
 import { startOfMonth, subMonths } from "date-fns";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function RelatoriosPage() {
+  await guardArea("/relatorios");
   const now = new Date();
   const m0 = startOfMonth(now);
   const m1 = startOfMonth(subMonths(now, 1));

@@ -12,11 +12,11 @@ const poppins = Poppins({
 
 export const metadata: Metadata = {
   title: {
-    default: "Assistec System — CRM de assistência técnica",
+    default: "Assistec System — Gestão para assistência técnica",
     template: "%s · Assistec System",
   },
   description:
-    "Sistema de gestão da Assistec System — assistência técnica especializada em iPhone.",
+    "Assistec System — gestão para assistência técnica: ordens de serviço, estoque, caixa e financeiro num só lugar.",
   icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
   manifest: "/manifest.webmanifest",
   appleWebApp: {

@@ -12,6 +12,9 @@ import {
   Users,
 } from "lucide-react";
 import { Sidebar } from "./sidebar";
+import { OpenBadge } from "./business-hours";
+import { UserSwitcher } from "./user-switcher";
+import type { UserOption } from "./user-picker";
 import { InstallButton } from "./pwa";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -25,11 +28,15 @@ const TABS = [
 
 export function AppShell({
   user,
+  users = [],
   companyName,
+  businessHours = "",
   children,
 }: {
-  user: { name: string; role: string };
+  user: { id: string; name: string; role: string; roleKey: string };
+  users?: UserOption[];
   companyName: string;
+  businessHours?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -81,11 +88,11 @@ export function AppShell({
       </div>
 
       <div className="flex min-w-0 min-h-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-line/80 bg-paper/80 px-3 py-2 backdrop-blur-xl sm:gap-3 sm:px-6 sm:py-0 sm:h-16 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <header className="app-header window-drag no-print sticky top-0 z-20 flex items-center gap-2 border-b border-line/80 bg-paper/80 px-3 py-2 backdrop-blur-xl sm:gap-3 sm:pl-6 sm:py-0 sm:h-16 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <button
             type="button"
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card/70 text-ink transition hover:border-brass/40 hover:bg-paper-2 active:scale-95",
+              "window-no-drag flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card/70 text-ink transition hover:border-brass/40 hover:bg-paper-2 active:scale-95",
               !pos && "lg:hidden"
             )}
             onClick={() => setOpen(true)}
@@ -93,8 +100,11 @@ export function AppShell({
           >
             <Menu size={18} />
           </button>
+          <span className="hidden shrink-0 select-none whitespace-nowrap text-[13px] font-bold tracking-[0.04em] text-ink/85 xl:block">
+            Assistec System
+          </span>
           <form
-            className="relative min-w-0 flex-1"
+            className="window-no-drag relative min-w-0 flex-1"
             onSubmit={(e) => {
               e.preventDefault();
               if (!q.trim()) return;
@@ -109,11 +119,14 @@ export function AppShell({
               className="h-10 w-full rounded-xl border border-line bg-card/70 pl-9 pr-3 text-sm shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)] outline-none transition placeholder:text-muted/60 hover:border-brass/35 focus:border-brass/60 focus:ring-4 focus:ring-brass/15"
             />
           </form>
-          <div className="hidden shrink-0 items-center gap-2 text-xs text-muted lg:flex">
-            <span className="flex items-center gap-1.5 rounded-full bg-ok/10 px-2.5 py-1 font-semibold text-ok ring-1 ring-inset ring-ok/25">
-              <span className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_8px_rgba(61,220,151,0.7)]" />
-              Oficina aberta
-            </span>
+          <div className="window-no-drag hidden shrink-0 items-center gap-2 text-xs text-muted lg:flex">
+            <OpenBadge businessHours={businessHours} />
+          </div>
+          <div className="window-no-drag">
+            <UserSwitcher
+              current={{ id: user.id, name: user.name, role: user.roleKey }}
+              users={users}
+            />
           </div>
         </header>
 

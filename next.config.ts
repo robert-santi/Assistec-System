@@ -3,10 +3,23 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   compress: true,
   output: "standalone",
+  // Build enxuto: o ambiente de build tem limite de memória da célula e o
+  // next build morria por OOM. Sem sourcemaps de produção e com compilação
+  // serializada, o pico de memória cai sem mudar o comportamento do app.
+  productionBrowserSourceMaps: false,
+  // Sem isso o tracing do standalone arrasta dist/ (instaladores antigos)
+  // para dentro do pacote.
+  outputFileTracingExcludes: { "*": ["./dist/**", "./.git/**"] },
   serverExternalPackages: ["@prisma/client", "bcryptjs", "pdf-lib", "nodemailer", "exceljs"],
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
     serverActions: { bodySizeLimit: "4mb" },
+    cpus: 1,
+    workerThreads: false,
+    webpackMemoryOptimizations: true,
+    parallelServerCompiles: false,
+    parallelServerBuildTraces: false,
+    serverSourceMaps: false,
   },
   async headers() {
     return [

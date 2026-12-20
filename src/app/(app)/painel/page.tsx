@@ -9,8 +9,10 @@ import { money, dateTime, waLink } from "@/lib/format";
 import { markNotifiedAction } from "@/lib/actions/system";
 import { emailConfigForUi, isValidEmail } from "@/lib/email";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function IndicadoresPage() {
+  await guardArea("/painel");
   const now = new Date();
   const monthStart = startOfMonth(now);
   const from14 = subDays(now, 13);

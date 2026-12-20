@@ -29,7 +29,16 @@ type NfeMeta = {
   supplierName: string;
   supplierDoc: string;
   totalValue: number;
+  existingSupplier: { id: string; name: string } | null;
 };
+
+function formatDoc(doc: string) {
+  const d = doc.replace(/\D/g, "");
+  if (d.length === 14)
+    return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  return doc;
+}
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const toText = (n: number) => n.toFixed(2).replace(".", ",");
@@ -102,6 +111,8 @@ export function StockImport() {
   const [error, setError] = useState("");
 
   const [nfe, setNfe] = useState<NfeMeta | null>(null);
+  const [supplierNameEdit, setSupplierNameEdit] = useState("");
+  const [registerSupplier, setRegisterSupplier] = useState(true);
   const [rows, setRows] = useState<Row[]>([]);
   const [markup, setMarkup] = useState("50");
 
@@ -120,6 +131,8 @@ export function StockImport() {
         return;
       }
       setNfe(res.nfe);
+      setSupplierNameEdit(res.nfe.supplierName);
+      setRegisterSupplier(true);
       setMarkup("50");
       setRows(
         res.nfe.items.map((item) => ({
@@ -166,7 +179,12 @@ export function StockImport() {
     setBusy("confirm");
     setError("");
     try {
-      const res = await confirmNfeImport({ ...nfe, items });
+      const res = await confirmNfeImport({
+        ...nfe,
+        supplierName: supplierNameEdit.trim() || nfe.supplierName,
+        registerSupplier,
+        items,
+      });
       if (!res.ok) {
         setError(res.error);
         return;
@@ -174,7 +192,9 @@ export function StockImport() {
       setNfe(null);
       setRows([]);
       setMsg(
-        `NF-e ${nfe.number} importada: ${res.created} produto(s) novo(s), ${res.updated} atualizado(s) no estoque.`
+        `NF-e ${nfe.number} importada: ${res.created} produto(s) novo(s), ${res.updated} atualizado(s) no estoque.${
+          res.supplierCreated ? " Fornecedor cadastrado a partir da nota." : ""
+        }`
       );
       router.refresh();
     } catch {
@@ -332,6 +352,52 @@ export function StockImport() {
             </>
           }
         >
+          <div className="mb-4 rounded-xl border border-line/70 bg-paper-2/60 px-4 py-3">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
+              Emitente da nota (fornecedor)
+            </p>
+            {nfe.existingSupplier ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                <Badge color="sky">Já cadastrado</Badge>
+                <span className="font-medium">{nfe.existingSupplier.name}</span>
+                {nfe.supplierDoc && (
+                  <span className="text-muted">· {formatDoc(nfe.supplierDoc)}</span>
+                )}
+                <span className="text-xs text-muted">
+                  Os produtos entram vinculados a este fornecedor.
+                </span>
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="min-w-64 flex-1">
+                  <span className="mb-1 block text-xs text-muted">
+                    Nome do fornecedor{nfe.supplierDoc ? ` · ${formatDoc(nfe.supplierDoc)}` : ""}
+                  </span>
+                  <Input
+                    value={supplierNameEdit}
+                    onChange={(e) => setSupplierNameEdit(e.target.value)}
+                    className="h-9"
+                    aria-label="Nome do fornecedor (emitente da nota)"
+                  />
+                </label>
+                <label className="flex items-center gap-2 pb-1.5 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={registerSupplier}
+                    onChange={(e) => setRegisterSupplier(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--brass)]"
+                  />
+                  Cadastrar fornecedor
+                </label>
+                <p className="w-full text-xs text-muted">
+                  {registerSupplier
+                    ? "Ao confirmar, o emitente entra no cadastro de fornecedores e os produtos ficam vinculados a ele."
+                    : "Sem cadastrar: os produtos entram no estoque sem fornecedor vinculado."}
+                </p>
+              </div>
+            )}
+          </div>
+
           <div className="mb-4 flex flex-wrap items-end gap-3">
             <div>
               <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">

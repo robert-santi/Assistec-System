@@ -3,10 +3,10 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { currentUser, formNum, formOpt, formStr, nextNumber } from "./helpers";
+import { requireFinance, formNum, formOpt, formStr, nextNumber } from "./helpers";
 
 export async function createInvoice(formData: FormData) {
-  const user = await currentUser();
+  const user = await requireFinance();
   const workOrderId = formOpt(formData, "workOrderId");
   const customerId = formStr(formData, "customerId");
   const type = formStr(formData, "type") || "NFS";
@@ -75,7 +75,7 @@ export async function createInvoice(formData: FormData) {
 }
 
 export async function cancelInvoice(id: string, _form?: FormData) {
-  await currentUser();
+  await requireFinance();
   await prisma.invoice.update({
     where: { id },
     data: { status: "CANCELADA" },

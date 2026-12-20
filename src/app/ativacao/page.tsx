@@ -25,6 +25,7 @@ export default async function AtivacaoPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-paper-2 px-5 py-8">
+      <div aria-hidden className="window-drag fixed inset-x-0 top-0 z-30 h-[env(titlebar-area-height,0px)]" />
       <div className="w-full max-w-md">
         <div className="mb-8">
           <Logo light />

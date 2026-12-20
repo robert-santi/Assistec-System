@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
+import { PrintFormatButton } from "@/components/print-format-button";
 import { prisma } from "@/lib/prisma";
 import { Button, Card, PageHeader, Badge } from "@/components/ui";
 import { money, dateTime, documentBr } from "@/lib/format";
 import { cancelInvoice } from "@/lib/actions/invoices";
 import { INVOICE_STATUS, INVOICE_TYPES } from "@/lib/constants";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function NotaPage({ params }: { params: Promise<{ id: string }> }) {
+  await guardArea("/notas");
   const { id } = await params;
   const n = await prisma.invoice.findUnique({
     where: { id },
@@ -21,7 +24,7 @@ export default async function NotaPage({ params }: { params: Promise<{ id: strin
         actions={
           <>
             <Button href="/notas" variant="outline">Voltar</Button>
-            <Button href={`/api/pdf/nota/${n.id}`} variant="secondary">PDF / imprimir</Button>
+            <PrintFormatButton href={`/api/pdf/nota/${n.id}`} label="Imprimir" />
             {n.status !== "CANCELADA" && (
               <form action={cancelInvoice.bind(null, n.id)}>
                 <Button variant="danger">Cancelar</Button>

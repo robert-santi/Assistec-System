@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { phone, waLink } from "@/lib/format";
 import { Badge } from "@/components/ui";
 import { Logo } from "@/components/logo";
+import { parseBusinessHours, shopOpenStatus } from "@/lib/business-hours";
 import Link from "next/link";
 
 // Acompanhamento do cliente trancado por enquanto: mesmo quem abre o link
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function AcompanharOsPage() {
   const settings = await prisma.settings.findUnique({ where: { id: "main" } });
   const wa = waLink(settings?.phone);
+  const openStatus = shopOpenStatus(parseBusinessHours(settings?.businessHours));
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">
       <Logo light />
@@ -25,6 +27,19 @@ export default async function AcompanharOsPage() {
       <p className="mt-4 text-sm text-muted">
         O acompanhamento do reparo pelo cliente ainda não está disponível.
       </p>
+      {openStatus.configured && (
+        <p
+          className={`mt-5 rounded-xl border px-4 py-3 text-sm ${
+            openStatus.open
+              ? "border-ok/40 bg-ok/10 text-ok"
+              : "border-danger/40 bg-danger/10 text-danger"
+          }`}
+        >
+          {openStatus.open
+            ? `A loja está aberta agora. ${openStatus.detail}.`
+            : `A loja está fechada agora. ${openStatus.detail}.`}
+        </p>
+      )}
       {wa && (
         <p className="mt-6 text-xs text-muted">
           Enquanto isso, chame no WhatsApp{" "}

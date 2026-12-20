@@ -137,11 +137,11 @@ export async function updateWorkOrderMeta(formData: FormData) {
   revalidatePath(`/os/${id}`);
 }
 
-export async function setWorkOrderStatus(
-  id: string,
-  status: OsStatus,
-  _form?: FormData
-) {
+// Núcleo da mudança de status — TODOS os efeitos colaterais moram aqui
+// (email automático ao ficar PRONTA, limpeza dos avisos ao voltar para a
+// bancada, histórico). A tela da OS e o Kanban (arrastar e soltar) chamam
+// este mesmo caminho, então o comportamento é idêntico.
+async function applyWorkOrderStatus(id: string, status: OsStatus) {
   const user = await currentUser();
   if (!(status in OS_STATUS)) throw new Error("Status inválido.");
   const previous = await prisma.workOrder.findUnique({
@@ -192,7 +192,34 @@ export async function setWorkOrderStatus(
   revalidatePath("/os");
   revalidatePath(`/os/${id}`);
   revalidatePath("/painel");
+}
+
+export async function setWorkOrderStatus(
+  id: string,
+  status: OsStatus,
+  _form?: FormData
+) {
+  await applyWorkOrderStatus(id, status);
   redirect(`/os/${id}?avisar=1`);
+}
+
+// Kanban: arrastar o cartão para outra coluna muda o status sem sair da
+// tela. Erro volta em pt-BR para o cartão retornar à coluna original.
+export async function moveWorkOrderStatusAction(
+  id: string,
+  status: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (!(status in OS_STATUS)) return { ok: false, error: "Status inválido." };
+    await applyWorkOrderStatus(id, status as OsStatus);
+    return { ok: true };
+  } catch (e) {
+    console.error("moveWorkOrderStatusAction", e);
+    return {
+      ok: false,
+      error: "Não foi possível mudar o status da OS. O cartão voltou para a coluna anterior.",
+    };
+  }
 }
 
 export async function addWorkOrderItem(formData: FormData) {

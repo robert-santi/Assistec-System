@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { currentUser, formNum, formOpt, formStr } from "./helpers";
+import { currentUser, formNum, formOpt, formStr, requireFinance } from "./helpers";
 import { recalcOrder } from "@/lib/order-totals";
 
 export async function registerPayment(formData: FormData) {
@@ -47,7 +47,7 @@ export async function registerPayment(formData: FormData) {
 }
 
 export async function upsertPayable(formData: FormData) {
-  await currentUser();
+  await requireFinance();
   const id = formStr(formData, "id");
   const data = {
     supplierId: formOpt(formData, "supplierId"),
@@ -63,7 +63,7 @@ export async function upsertPayable(formData: FormData) {
 }
 
 export async function payPayable(id: string, _form?: FormData) {
-  await currentUser();
+  await requireFinance();
   await prisma.payable.update({
     where: { id },
     data: { status: "PAGO", paidAt: new Date() },

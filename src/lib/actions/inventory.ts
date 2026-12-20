@@ -53,23 +53,50 @@ export async function deleteProduct(id: string, _form?: FormData) {
   revalidatePath("/estoque");
 }
 
-export async function moveStock(formData: FormData) {
+const MOVE_TYPES = ["ENTRADA", "SAIDA", "AJUSTE", "AJUSTE_MENOS"] as const;
+
+async function applyStockMove(formData: FormData) {
   const user = await currentUser();
   const productId = formStr(formData, "productId");
-  const type = formStr(formData, "type") || "ENTRADA";
+  const typeRaw = formStr(formData, "type") || "ENTRADA";
+  const type = (MOVE_TYPES as readonly string[]).includes(typeRaw) ? typeRaw : "ENTRADA";
   const qty = formNum(formData, "qty");
   const reason = formOpt(formData, "reason");
-  if (!productId || qty <= 0) throw new Error("Produto e quantidade válidos.");
-  const delta = type === "SAIDA" ? -qty : qty;
+  if (!productId || qty <= 0) throw new Error("Escolha o produto e uma quantidade maior que zero.");
+  const delta = type === "SAIDA" || type === "AJUSTE_MENOS" ? -qty : qty;
   const p = await prisma.product.findUnique({ where: { id: productId } });
   if (!p) throw new Error("Produto não encontrado.");
-  if (p.stock + delta < 0) throw new Error("Estoque não pode ficar negativo.");
-  await prisma.product.update({
-    where: { id: productId },
-    data: { stock: { increment: delta } },
-  });
-  await prisma.stockMovement.create({
-    data: { productId, type, qty, reason, userId: user.id },
-  });
+  if (p.stock + delta < 0)
+    throw new Error(
+      `Estoque não pode ficar negativo: ${p.name} tem ${p.stock} e a saída é de ${qty}.`
+    );
+  await prisma.$transaction([
+    prisma.product.update({
+      where: { id: productId },
+      data: { stock: { increment: delta } },
+    }),
+    prisma.stockMovement.create({
+      data: { productId, type, qty, reason, userId: user.id },
+    }),
+  ]);
   revalidatePath("/estoque");
+  return { productName: p.name, newStock: p.stock + delta };
+}
+
+export async function moveStock(formData: FormData) {
+  await applyStockMove(formData);
+}
+
+// Versão para o modal "Lançar manualmente": devolve erro/sucesso para a
+// tela em vez de quebrar a página com exceção.
+export async function moveStockAction(
+  _prev: { ok?: boolean; error?: string; message?: string },
+  formData: FormData
+): Promise<{ ok?: boolean; error?: string; message?: string }> {
+  try {
+    const { productName, newStock } = await applyStockMove(formData);
+    return { ok: true, message: `Movimento lançado. ${productName} agora tem ${newStock} em estoque.` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Não foi possível lançar o movimento." };
+  }
 }

@@ -6,7 +6,11 @@ import { Button, Input, Select } from "./ui";
 import {
   activateLicenseAction,
   backupNowAction,
+  cloudBackupNowAction,
+  listCloudBackupsAction,
   requestRestoreAction,
+  restoreCloudBackupAction,
+  saveCloudBackupToggleAction,
   saveBackupDirAction,
   saveEmailConfigAction,
   sendTestEmailAction,
@@ -331,6 +335,165 @@ export function EmailCard({ config }: { config: EmailCardConfig }) {
         <Feedback state={saveState} />
         <Feedback state={testState} />
       </form>
+    </div>
+  );
+}
+
+
+export type CloudBackupCardStatus = {
+  configured: boolean;
+  enabled: boolean;
+  hasLicense: boolean;
+  lastUpload: string | null;
+  lastError: string | null;
+  keep: number;
+};
+
+type CloudItem = { name: string; size: number; createdAt: string };
+
+export function CloudBackupCard({ status }: { status: CloudBackupCardStatus }) {
+  const [toggleState, toggleAction, togglePending] = useActionState<ActionState, FormData>(
+    saveCloudBackupToggleAction,
+    {}
+  );
+  const [nowState, setNowState] = useState<ActionState>({});
+  const [restoreState, setRestoreState] = useState<ActionState>({});
+  const [items, setItems] = useState<CloudItem[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function backupNow() {
+    startTransition(async () => {
+      setNowState(await cloudBackupNowAction());
+    });
+  }
+
+  function loadList() {
+    startTransition(async () => {
+      const result = await listCloudBackupsAction();
+      if (result.ok) {
+        setItems(result.backups);
+        setListError(null);
+      } else {
+        setListError(result.error);
+      }
+    });
+  }
+
+  function restore(item: CloudItem) {
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("name", item.name);
+      const result = await restoreCloudBackupAction({}, fd);
+      setRestoreState(result);
+      setConfirming(null);
+      if (result.ok && window.assistec?.restartForRestore) {
+        await window.assistec.restartForRestore();
+      }
+    });
+  }
+
+  return (
+    <div>
+      <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+        Backup na nuvem
+      </p>
+      <p className="mb-4 text-sm leading-relaxed text-muted">
+        Uma cópia <span className="text-ink">criptografada</span> do banco sobe todo dia
+        para a nuvem (últimos {status.keep} guardados). Se este computador queimar ou for
+        roubado, você instala o programa em outro, ativa a mesma chave de licença e
+        restaura tudo. As <span className="text-ink">fotos das OS não sobem</span> — elas
+        ficam só neste computador, para a nuvem continuar barata. Último envio:{" "}
+        <span className="text-ink">{status.lastUpload ?? "nenhum ainda"}</span>
+      </p>
+      {!status.configured && (
+        <p className="mb-3 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
+          A nuvem do Assistec ainda não foi configurada neste programa. O backup local
+          continua funcionando normalmente.
+        </p>
+      )}
+      {status.configured && !status.hasLicense && (
+        <p className="mb-3 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
+          O backup na nuvem precisa de uma licença ativa. Ative sua chave no cartão
+          Licença, aqui embaixo.
+        </p>
+      )}
+      {status.lastError && (
+        <p className="mb-3 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+          O último envio para a nuvem falhou: {status.lastError}
+        </p>
+      )}
+      <form action={toggleAction} className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            name="enabled"
+            defaultChecked={status.enabled}
+            className="h-4 w-4 accent-[var(--brass)]"
+          />
+          Enviar backup para a nuvem todo dia ao abrir
+        </label>
+        <Button type="submit" variant="outline" disabled={togglePending}>
+          Salvar
+        </Button>
+        <Button
+          type="button"
+          onClick={backupNow}
+          disabled={pending || !status.configured || !status.hasLicense}
+        >
+          {pending ? "Enviando..." : "Enviar backup agora"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={loadList}
+          disabled={pending || !status.configured || !status.hasLicense}
+        >
+          Ver backups na nuvem
+        </Button>
+      </form>
+      <Feedback state={toggleState} />
+      <Feedback state={nowState} />
+      <Feedback state={restoreState} />
+      {listError && <p className="mt-2 text-sm text-danger">{listError}</p>}
+      {items !== null && items.length === 0 && (
+        <p className="mt-3 text-sm text-muted">Nenhum backup na nuvem ainda.</p>
+      )}
+      {items !== null && items.length > 0 && (
+        <ul className="mt-4 divide-y divide-line text-sm">
+          {items.map((b) => (
+            <li key={b.name} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div>
+                <p className="font-mono text-xs text-ink">{b.name}</p>
+                <p className="text-xs text-muted">
+                  {b.createdAt
+                    ? new Date(b.createdAt).toLocaleString("pt-BR")
+                    : ""}{" "}
+                  · {Math.max(1, Math.round(b.size / 1024)).toLocaleString("pt-BR")} KB
+                </p>
+              </div>
+              {confirming === b.name ? (
+                <span className="flex items-center gap-2">
+                  <span className="text-xs text-danger">
+                    Substituir os dados atuais e reiniciar?
+                  </span>
+                  <Button size="sm" variant="danger" disabled={pending} onClick={() => restore(b)}>
+                    Sim, restaurar
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
+                    Cancelar
+                  </Button>
+                </span>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => setConfirming(b.name)}>
+                  Restaurar
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

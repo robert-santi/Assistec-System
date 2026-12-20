@@ -20,8 +20,14 @@ export type SessionUser = {
   role: Role;
 };
 
+// Mesma normalização do login: senha criada/trocada precisa casar com a
+// digitada depois (espaço acidental, caracteres compostos).
+export function normalizePassword(password: string) {
+  return password.normalize("NFKC").trim();
+}
+
 export async function hashPassword(password: string) {
-  return bcrypt.hash(password, 10);
+  return bcrypt.hash(normalizePassword(password), 10);
 }
 
 export async function verifyPassword(password: string, hash: string) {
@@ -73,31 +79,108 @@ export async function requireSession() {
   return session;
 }
 
-export async function login(email: string, password: string) {
-  const wait = new Promise((r) => setTimeout(r, 400));
-  const normalizedEmail = email.trim().toLowerCase();
-  const normalizedPassword = password.normalize("NFKC").trim();
-  if (!normalizedEmail || !normalizedPassword) {
-    await wait;
-    return { error: "Digite o e-mail e a senha. Se o celular preencheu sozinho, apague e digite de novo." };
+// Limite de tentativas do login e da troca de usuário (mesma regra nos
+// dois): 5 erros livres por usuário; depois espera dobrando (30s, 60s,
+// 120s... até 10 min). Em memória — reiniciar o programa zera, mas a
+// espera já quebra a força bruta no balcão.
+const loginAttempts = new Map<
+  string,
+  { failures: number; blockedUntil: number }
+>();
+
+function loginWaitError(key: string): string | null {
+  const entry = loginAttempts.get(key);
+  if (!entry) return null;
+  const waitMs = entry.blockedUntil - Date.now();
+  if (waitMs <= 0) return null;
+  const seconds = Math.ceil(waitMs / 1000);
+  return `Muitas tentativas. Aguarde ${seconds} ${seconds === 1 ? "segundo" : "segundos"} e tente novamente.`;
+}
+
+function registerLoginFailure(key: string) {
+  const entry = loginAttempts.get(key) ?? { failures: 0, blockedUntil: 0 };
+  entry.failures += 1;
+  if (entry.failures > 5) {
+    entry.blockedUntil =
+      Date.now() +
+      Math.min(30_000 * 2 ** (entry.failures - 6), 10 * 60_000);
   }
-  const user = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
-  });
+  loginAttempts.set(key, entry);
+}
+
+// Confere a senha de um usuário específico (buscado no banco pelo id ou
+// e-mail — nunca confia em nome/papel vindos do cliente). Não cria sessão:
+// quem chama decide (login ou troca de usuário no cabeçalho).
+export async function verifyUserCredentials(
+  where: { id: string } | { email: string },
+  password: string
+) {
+  const wait = new Promise((r) => setTimeout(r, 400));
+  const normalizedPassword = normalizePassword(password);
+  const attemptKey = "id" in where ? `id:${where.id}` : `email:${where.email}`;
+  const waitError = loginWaitError(attemptKey);
+  if (waitError) {
+    await wait;
+    return { error: waitError };
+  }
+  if (!normalizedPassword) {
+    await wait;
+    return { error: "Digite a senha." };
+  }
+  const user = await prisma.user.findUnique({ where });
   if (!user || !user.active) {
+    registerLoginFailure(attemptKey);
     await wait;
     return { error: "Credenciais inválidas." };
   }
   const ok = await verifyPassword(normalizedPassword, user.passwordHash);
   if (!ok) {
+    registerLoginFailure(attemptKey);
+    // A falha também conta na outra chave do mesmo usuário, para não
+    // dobrar as tentativas alternando nome/e-mail.
+    registerLoginFailure(
+      "id" in where ? `email:${user.email}` : `id:${user.id}`
+    );
     await wait;
     return { error: "Credenciais inválidas." };
   }
+  loginAttempts.delete(attemptKey);
+  loginAttempts.delete(`id:${user.id}`);
+  loginAttempts.delete(`email:${user.email}`);
+  return { user };
+}
+
+async function startSessionFor(
+  where: { id: string } | { email: string },
+  password: string
+) {
+  const res = await verifyUserCredentials(where, password);
+  if ("error" in res) return res;
+  const { user } = res;
   await createSession({
     id: user.id,
     name: user.name,
     email: user.email,
     role: user.role as Role,
   });
-  return { ok: true };
+  return { ok: true, mustChangePassword: user.mustChangePassword };
+}
+
+export async function login(email: string, password: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) {
+    await new Promise((r) => setTimeout(r, 400));
+    return { error: "Digite o e-mail e a senha. Se o celular preencheu sozinho, apague e digite de novo." };
+  }
+  return startSessionFor({ email: normalizedEmail }, password);
+}
+
+// Login/troca pelo usuário selecionado na lista (nome na tela). O id vem
+// do cliente, mas usuário, papel e senha são conferidos no banco.
+export async function loginByUserId(userId: string, password: string) {
+  if (!userId) {
+    await new Promise((r) => setTimeout(r, 400));
+    return { error: "Selecione o usuário e digite a senha." };
+  }
+  return startSessionFor({ id: userId }, password);
 }

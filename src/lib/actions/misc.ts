@@ -4,12 +4,28 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hashPassword } from "@/lib/auth";
-import { currentUser, formNum, formOpt, formStr } from "./helpers";
+import { currentUser, formNum, formOpt, formStr, requireAdmin, requireFinance } from "./helpers";
 
 export async function upsertUser(formData: FormData) {
-  await currentUser();
+  const session = await currentUser();
+  // Papel conferido no banco, não só na sessão: se o usuário foi rebaixado
+  // depois do login, a sessão antiga não pode continuar valendo como ADMIN.
+  const me = await prisma.user.findUnique({ where: { id: session.id } });
+  if (!me || !me.active) throw new Error("Usuário sem acesso.");
+  const isAdmin = me.role === "ADMIN";
   const id = formStr(formData, "id");
-  const password = formStr(formData, "password");
+  const passwordInput = formStr(formData, "password");
+  // Criar colaborador e editar outro usuário (inclusive trocar a senha dele)
+  // é só para ADMIN. Usuário comum só edita o próprio cadastro, sem mudar
+  // papel, comissão, ativo nem senha — a própria senha troca no cartão
+  // "Minha senha", com a senha atual.
+  if (!isAdmin && id !== me.id) {
+    throw new Error("Só o administrador pode criar ou editar outros colaboradores.");
+  }
+  if (!isAdmin && passwordInput) {
+    throw new Error("Para trocar sua senha, use o cartão \"Minha senha\" nas Configurações.");
+  }
+  const password = passwordInput;
   const data: {
     name: string;
     email: string;
@@ -27,6 +43,23 @@ export async function upsertUser(formData: FormData) {
     active: formStr(formData, "active") !== "false",
   };
   if (!data.name || !data.email) throw new Error("Nome e e-mail obrigatórios.");
+  if (!isAdmin) {
+    // Edição do próprio cadastro: papel, comissão e ativo ficam como estão,
+    // mesmo que o formulário adulterado mande outros valores.
+    data.role = me.role;
+    data.commissionPercent = me.commissionPercent;
+    data.active = me.active;
+  }
+  if (id && isAdmin) {
+    // Não deixar a loja sem administrador ativo por edição de papel/ativo.
+    const target = await prisma.user.findUnique({ where: { id } });
+    if (target?.role === "ADMIN" && (data.role !== "ADMIN" || !data.active)) {
+      const admins = await prisma.user.count({
+        where: { role: "ADMIN", active: true, NOT: { id } },
+      });
+      if (admins < 1) throw new Error("Não dá para rebaixar ou inativar o último administrador.");
+    }
+  }
   if (password) data.passwordHash = await hashPassword(password);
   if (id) {
     if (!password) delete data.passwordHash;
@@ -39,8 +72,9 @@ export async function upsertUser(formData: FormData) {
   if (!id) redirect("/equipe");
 }
 
+
 export async function setUserActive(id: string, active: boolean, _form?: FormData) {
-  const me = await currentUser();
+  const me = await requireAdmin();
   if (id === me.id && !active) throw new Error("Você não pode inativar a si mesmo.");
   if (!active) {
     const admins = await prisma.user.count({ where: { role: "ADMIN", active: true, NOT: { id } } });
@@ -52,7 +86,7 @@ export async function setUserActive(id: string, active: boolean, _form?: FormDat
 }
 
 export async function deleteUser(id: string, _form?: FormData) {
-  const me = await currentUser();
+  const me = await requireAdmin();
   if (id === me.id) throw new Error("Você não pode excluir a si mesmo.");
   const target = await prisma.user.findUnique({ where: { id } });
   if (target?.role === "ADMIN") {
@@ -64,7 +98,7 @@ export async function deleteUser(id: string, _form?: FormData) {
 }
 
 export async function upsertSupplier(formData: FormData) {
-  await currentUser();
+  await requireFinance();
   const id = formStr(formData, "id");
   const data = {
     name: formStr(formData, "name"),
@@ -82,13 +116,13 @@ export async function upsertSupplier(formData: FormData) {
 }
 
 export async function setSupplierActive(id: string, active: boolean, _form?: FormData) {
-  await currentUser();
+  await requireFinance();
   await prisma.supplier.update({ where: { id }, data: { active } });
   revalidatePath("/fornecedores");
 }
 
 export async function deleteSupplier(id: string, _form?: FormData) {
-  await currentUser();
+  await requireFinance();
   const n = await prisma.product.count({ where: { supplierId: id } });
   if (n > 0) {
     await prisma.supplier.update({ where: { id }, data: { active: false } });
@@ -128,7 +162,7 @@ export async function deleteService(id: string, _form?: FormData) {
 }
 
 export async function saveSettings(formData: FormData) {
-  await currentUser();
+  await requireFinance();
   await prisma.settings.upsert({
     where: { id: "main" },
     create: { id: "main" },

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PrintFormatButton } from "@/components/print-format-button";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Button, Card, PageHeader } from "@/components/ui";
@@ -16,6 +17,8 @@ import { dateTime, documentBr, money, phone, waLink } from "@/lib/format";
 
 import { OsPhotos } from "@/components/os-photos";
 import { NotifyCustomer } from "@/components/notify-customer";
+import { getSession } from "@/lib/auth";
+import { canSeeFinance } from "@/lib/permissions";
 
 export default async function OsDetailPage({
   params,
@@ -26,6 +29,14 @@ export default async function OsDetailPage({
 }) {
   const { id } = await params;
   const { avisar } = await searchParams;
+  const session = await getSession();
+  const me = session
+    ? await prisma.user.findUnique({
+        where: { id: session.id },
+        select: { role: true },
+      })
+    : null;
+  const showInvoice = canSeeFinance(me?.role || "");
   const os = await prisma.workOrder.findUnique({
     where: { id },
     include: {
@@ -74,9 +85,7 @@ export default async function OsDetailPage({
             <Button href="/os" variant="outline">
               Voltar
             </Button>
-            <Button href={`/api/pdf/os/${os.id}`} variant="secondary">
-              Imprimir OS
-            </Button>
+            <PrintFormatButton href={`/api/pdf/os/${os.id}`} label="Imprimir OS" />
             {wa && (
               <a
                 href={wa}
@@ -257,6 +266,7 @@ export default async function OsDetailPage({
                 </li>
               ))}
             </ul>
+            {showInvoice && (
             <div className="mt-4 space-y-2">
               <IssueInvoiceButton workOrderId={os.id} />
               {os.invoices.map((inv) => (
@@ -265,6 +275,7 @@ export default async function OsDetailPage({
                 </Link>
               ))}
             </div>
+            )}
           </Card>
           <Card>
             <p className="text-xs text-muted">

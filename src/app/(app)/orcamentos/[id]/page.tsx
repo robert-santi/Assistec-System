@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PrintFormatButton } from "@/components/print-format-button";
 import { prisma } from "@/lib/prisma";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { money, dateOnly } from "@/lib/format";
@@ -22,9 +23,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
             <Button href="/orcamentos" variant="outline">
               Voltar
             </Button>
-            <Button href={`/api/pdf/orcamento/${q.id}`} variant="secondary">
-              PDF
-            </Button>
+            <PrintFormatButton href={`/api/pdf/orcamento/${q.id}`} label="Imprimir" />
           </>
         }
       />

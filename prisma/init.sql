@@ -7,6 +7,7 @@ CREATE TABLE "User" (
     "role" TEXT NOT NULL DEFAULT 'ATENDENTE',
     "phone" TEXT,
     "active" BOOLEAN NOT NULL DEFAULT true,
+    "mustChangePassword" BOOLEAN NOT NULL DEFAULT false,
     "commissionPercent" REAL NOT NULL DEFAULT 0,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
@@ -323,6 +324,7 @@ CREATE TABLE "Settings" (
     "pixKey" TEXT NOT NULL DEFAULT '',
     "googleReviewUrl" TEXT NOT NULL DEFAULT '',
     "warrantyDefaultDays" INTEGER NOT NULL DEFAULT 90,
+    "businessHours" TEXT NOT NULL DEFAULT '',
     "osTerms" TEXT NOT NULL DEFAULT 'A oficina não se responsabiliza por equipamentos não retirados em até 90 dias após a comunicação de conclusão. Dados e senhas informados são de responsabilidade do cliente. Peças substituídas poderão ser descartadas após 30 dias se não reclamadas. Garantia não cobre mau uso, umidade, oxidação ou novos danos.',
     "nextOsNumber" INTEGER NOT NULL DEFAULT 1,
     "nextQuoteNumber" INTEGER NOT NULL DEFAULT 1,

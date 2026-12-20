@@ -249,7 +249,7 @@ function blockApplies(
 // persistido na pasta de dados, mesmo arquivo device-id.json do main.js)
 // cobre rodar o servidor sem o Electron e garante que a ativação nunca
 // fique sem identidade de dispositivo.
-function deviceHash(): string {
+export function deviceHash(): string {
   const fromEnv = (process.env.ASSISTEC_DEVICE_HASH || "").trim().toLowerCase();
   if (/^[0-9a-f]{64}$/.test(fromEnv)) return fromEnv;
   const file = path.join(dataDir(), "device-id.json");
@@ -279,7 +279,7 @@ function deviceHash(): string {
     .digest("hex");
 }
 
-function deviceLabel(): string {
+export function deviceLabel(): string {
   const fromEnv = (process.env.ASSISTEC_DEVICE_LABEL || "").trim();
   const label = fromEnv || `${os.hostname()} (${process.platform})`;
   return label.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 80);
@@ -756,4 +756,72 @@ export async function activateLicense(
   }
   writeState(state);
   return { ok: true, payload: parsed.payload };
+}
+
+// Licença ativada neste PC (chave + payload), para recursos que precisam
+// provar a identidade da loja no servidor (ex.: backup na nuvem). A chave
+// nunca é mostrada na tela nem registrada em log.
+export function getActivatedLicense(): { key: string; payload: LicensePayload } | null {
+  const state = readState();
+  if (!state?.key) return null;
+  const parsed = parseLicenseKey(state.key);
+  if (!parsed.ok) return null;
+  return { key: state.key, payload: parsed.payload };
+}
+
+// ---- Recuperação de senha do administrador --------------------------------
+// A chave de licença é a prova de posse da loja para redefinir a senha do
+// admin trancado fora (sem email, sem Supabase Auth: usuários são locais).
+// Regras:
+// - assinatura Ed25519 precisa ser válida (chave emitida de verdade);
+// - se há uma licença ativada neste PC, a chave colada precisa ser a MESMA
+//   (chave de outra loja é recusada mesmo com assinatura válida);
+// - havendo internet, confirma no servidor de licenças (revogada/outro PC
+//   é recusada); sem internet, aceita assinatura válida + mesma chave
+//   ativada — a posse física da chave daquela loja já prova o dono;
+// - sem licença ativada neste PC (ex.: ainda no teste), exige a confirmação
+//   online: assinatura sozinha poderia ser a chave de outra loja;
+// - chave vencida da própria loja ainda recupera a senha: recuperar acesso
+//   não libera o uso do programa, que continua bloqueado na ativação até
+//   renovar a licença.
+export async function verifyLicenseForPasswordRecovery(
+  rawKey: string
+): Promise<
+  | { ok: true; payload: LicensePayload; onlineConfirmed: boolean }
+  | { ok: false; error: string }
+> {
+  const parsed = parseLicenseKey(rawKey);
+  if (!parsed.ok) return { ok: false, error: parsed.error };
+
+  const state = readState();
+  const sameAsActivated =
+    !!state?.key && cleanKey(state.key) === cleanKey(rawKey);
+  if (state?.key && parseLicenseKey(state.key).ok && !sameAsActivated) {
+    return {
+      ok: false,
+      error:
+        "Esta não é a chave de licença ativada neste computador. Cole a chave da sua loja — a mesma usada na ativação.",
+    };
+  }
+
+  const result = await callLicenseApi(validateBody(rawKey));
+  if (result.kind === "refused") {
+    // Licença vencida da própria loja: recupera a senha mesmo assim (o
+    // programa continua pedindo renovação na tela de ativação).
+    if (result.reason === "expired" && sameAsActivated) {
+      return { ok: true, payload: parsed.payload, onlineConfirmed: true };
+    }
+    return { ok: false, error: reasonMessage(result.reason) };
+  }
+  if (result.kind === "unavailable") {
+    if (sameAsActivated) {
+      return { ok: true, payload: parsed.payload, onlineConfirmed: false };
+    }
+    return {
+      ok: false,
+      error:
+        "Não foi possível falar com o servidor de licenças para confirmar a chave. Conecte este computador à internet e tente novamente.",
+    };
+  }
+  return { ok: true, payload: parsed.payload, onlineConfirmed: true };
 }

@@ -4,13 +4,17 @@ import { RecordActions } from "@/components/record-actions";
 import { prisma } from "@/lib/prisma";
 import { ROLES, type Role } from "@/lib/constants";
 import { deleteUser, setUserActive } from "@/lib/actions/misc";
+import { ResetUserPasswordForm } from "@/components/password-forms";
+import { getSession } from "@/lib/auth";
 import Link from "next/link";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function EquipePage({
   searchParams,
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await guardArea("/equipe");
   const { edit } = await searchParams;
   const users = await prisma.user.findMany({
     orderBy: { name: "asc" },
@@ -26,6 +30,8 @@ export default async function EquipePage({
     },
   });
   const editing = users.find((u) => u.id === edit);
+  const session = await getSession();
+  const isAdmin = session?.role === "ADMIN";
   return (
     <div>
       <PageHeader
@@ -57,10 +63,14 @@ export default async function EquipePage({
                   <Td>{u.commissionPercent}%</Td>
                   <Td>{u._count.workOrdersAsTech}</Td>
                   <Td>
+                    {isAdmin ? (
                     <div className="space-y-2">
                       <Link href={`/equipe?edit=${u.id}`} className="text-xs font-semibold text-brass hover:underline">
                         Editar
                       </Link>
+                      {isAdmin && (
+                        <ResetUserPasswordForm userId={u.id} userName={u.name} />
+                      )}
                       <RecordActions
                         active={u.active}
                         inactivate={setUserActive.bind(null, u.id, false)}
@@ -68,6 +78,9 @@ export default async function EquipePage({
                         destroy={deleteUser.bind(null, u.id)}
                       />
                     </div>
+                    ) : (
+                      <span className="text-xs text-muted">—</span>
+                    )}
                   </Td>
                 </tr>
               ))}
@@ -78,7 +91,14 @@ export default async function EquipePage({
           <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
             {editing ? "Editar colaborador" : "Novo colaborador"}
           </p>
-          <UserForm user={editing} />
+          {isAdmin ? (
+            <UserForm user={editing} />
+          ) : (
+            <p className="text-sm text-muted">
+              Você pode ver a equipe e as comissões. Criar ou editar
+              colaboradores e redefinir senhas é só com o administrador.
+            </p>
+          )}
           {editing && (
             <p className="mt-3 text-xs">
               <Link href="/equipe" className="text-brass underline">

@@ -13,6 +13,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { getSession } from "@/lib/auth";
+import { canAccessArea } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
 
 const TILES = [
   { href: "/caixa", label: "Caixa", icon: ShoppingCart, color: "from-[#1f8a4d] to-[#3ddc97]", featured: true },
@@ -28,17 +30,35 @@ const TILES = [
   { href: "/configuracoes", label: "Ajustes", icon: Settings, color: "from-[#3f3f46] to-[#a1a1aa]" },
 ];
 
-export default async function HomeLauncher() {
+export default async function HomeLauncher({
+  searchParams,
+}: {
+  searchParams: Promise<{ acesso?: string }>;
+}) {
   const session = await getSession();
+  const { acesso } = await searchParams;
+  const me = session
+    ? await prisma.user.findUnique({
+        where: { id: session.id },
+        select: { role: true },
+      })
+    : null;
+  const role = me?.role || session?.role || "";
   const first = session?.name.split(" ")[0] || "aí";
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center px-2 py-4">
       <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brass">Assistec System</p>
       <h1 className="display mt-2 text-center text-3xl text-ink sm:text-4xl">Olá, {first}</h1>
       <p className="mt-1 text-center text-sm text-muted">O que você vai fazer agora?</p>
+      {acesso === "negado" && (
+        <p className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-200">
+          Seu usuário não tem acesso àquela área. Fale com o administrador se
+          precisar dela.
+        </p>
+      )}
 
       <div className="mt-8 grid w-full max-w-3xl grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
-        {TILES.map((t) => {
+        {TILES.filter((t) => canAccessArea(role, t.href)).map((t) => {
           const Icon = t.icon;
           return (
             <Link

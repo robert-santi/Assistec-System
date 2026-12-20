@@ -3,8 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { dateOnly, money } from "@/lib/format";
 import { INVOICE_STATUS, INVOICE_TYPES } from "@/lib/constants";
 import Link from "next/link";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function NotasPage() {
+  await guardArea("/notas");
   const invoices = await prisma.invoice.findMany({
     orderBy: { createdAt: "desc" },
     include: { customer: true, workOrder: true },

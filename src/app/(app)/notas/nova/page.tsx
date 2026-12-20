@@ -1,8 +1,10 @@
 import { InvoiceForm } from "@/components/forms/simple-forms";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { prisma } from "@/lib/prisma";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function NovaNotaPage() {
+  await guardArea("/notas");
   const customers = await prisma.customer.findMany({ orderBy: { name: "asc" } });
   return (
     <div>

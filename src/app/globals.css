@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Limita a varredura de classes ao código-fonte: sem isso o Tailwind varre
+   o projeto inteiro (incl. dist/ com instaladores) e estoura a memória do build. */
+@source "../";
 
 /* Tema padrão: Azul. Os demais temas trocam só as variáveis —
    todos os componentes usam estes tokens. */
@@ -136,6 +139,38 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* Barra de título embutida (desktop): a janela não tem a barra branca do
+   Windows; os controles nativos ficam sobrepostos no canto superior
+   direito. `.window-drag` marca onde arrastar a janela (e duplo clique
+   maximiza); elementos clicáveis dentro dela usam `.window-no-drag`.
+   No navegador comum as duas classes não têm efeito. */
+.window-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.window-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+/* Reserva à direita do cabeçalho o espaço dos controles da janela
+   (minimizar/maximizar/fechar), para não cobrirem o selo "Oficina
+   aberta". As variáveis titlebar-area-* só existem com os controles
+   sobrepostos; sem eles, o cálculo cai no respiro normal. */
+.app-header {
+  padding-right: max(
+    0.75rem,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.75rem)
+  );
+}
+@media (min-width: 640px) {
+  .app-header {
+    padding-right: max(
+      1.5rem,
+      calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.75rem)
+    );
+  }
 }
 
 html,

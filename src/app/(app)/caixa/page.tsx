@@ -102,18 +102,20 @@ export default async function CaixaPage({
           </TableWrap>
         </Card>
       ) : !open ? (
-        <Card className="max-w-md">
-          <p className="mb-4 text-sm text-muted">Não há caixa aberto. Informe o fundo de troco para começar as vendas.</p>
-          <form action={openCash} className="space-y-3">
-            <Field label="Valor de abertura (dinheiro na gaveta)">
-              <Input name="openingAmount" type="number" step="0.01" defaultValue={0} required />
-            </Field>
-            <Field label="Observação">
-              <Input name="notes" placeholder="Turno da tarde…" />
-            </Field>
-            <Button type="submit">Abrir caixa</Button>
-          </form>
-        </Card>
+        <div className="flex min-h-[calc(100dvh-16rem)] items-center justify-center">
+          <Card className="w-full max-w-[480px]">
+            <p className="mb-4 text-sm text-muted">Não há caixa aberto. Informe o fundo de troco para começar as vendas.</p>
+            <form action={openCash} className="space-y-3">
+              <Field label="Valor de abertura (dinheiro na gaveta)">
+                <Input name="openingAmount" type="number" step="0.01" defaultValue={0} required />
+              </Field>
+              <Field label="Observação">
+                <Input name="notes" placeholder="Turno da tarde…" />
+              </Field>
+              <Button type="submit">Abrir caixa</Button>
+            </form>
+          </Card>
+        </div>
       ) : (
         <div className="flex flex-col gap-3 lg:h-[calc(100dvh-13rem)]">
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">

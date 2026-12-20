@@ -5,8 +5,10 @@ import { money, dateOnly, dateTime } from "@/lib/format";
 import { payPayable } from "@/lib/actions/finance";
 import { settleOpenSale } from "@/lib/actions/cash";
 import { startOfMonth } from "date-fns";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function FinanceiroPage() {
+  await guardArea("/financeiro");
   const monthStart = startOfMonth(new Date());
   const [payments, payables, customers, suppliers, monthPay] = await Promise.all([
     prisma.payment.findMany({

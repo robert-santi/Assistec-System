@@ -2,7 +2,7 @@
 
 import fs from "fs";
 import { revalidatePath } from "next/cache";
-import { currentUser, formStr } from "./helpers";
+import { currentUser, formStr, requireFinance } from "./helpers";
 import { activateLicense } from "@/lib/license";
 import {
   createBackupNow,
@@ -10,6 +10,13 @@ import {
   writeBackupConfig,
 } from "@/lib/backup";
 import { prisma } from "@/lib/prisma";
+import {
+  listCloudBackups,
+  restoreCloudBackup,
+  uploadCloudBackupNow,
+  writeCloudBackupConfig,
+  type CloudBackupItem,
+} from "@/lib/cloud-backup";
 import {
   EMAIL_PRESETS,
   friendlyEmailError,
@@ -44,7 +51,7 @@ export async function activateLicenseAction(
 }
 
 export async function backupNowAction(): Promise<ActionState> {
-  await currentUser();
+  await requireFinance();
   try {
     const info = await createBackupNow();
     revalidatePath("/configuracoes");
@@ -64,7 +71,7 @@ export async function saveBackupDirAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await currentUser();
+  await requireFinance();
   const dir = formStr(formData, "dir");
   try {
     if (dir) fs.mkdirSync(dir, { recursive: true });
@@ -81,7 +88,7 @@ export async function requestRestoreAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await currentUser();
+  await requireFinance();
   const target = formStr(formData, "path");
   try {
     requestRestore(target);
@@ -154,7 +161,7 @@ export async function saveEmailConfigAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await currentUser();
+  await requireFinance();
   const cfg = emailConfigFromForm(formData);
   const error = validateEmailConfig(cfg);
   if (error) return { error };
@@ -173,7 +180,7 @@ export async function sendTestEmailAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
-  await currentUser();
+  await requireFinance();
   const cfg = emailConfigFromForm(formData);
   if (!isValidEmail(cfg.from))
     return { error: "Informe um email remetente válido para enviar o teste." };
@@ -191,4 +198,95 @@ export async function sendTestEmailAction(
   } catch (e) {
     return { error: friendlyEmailError(e) };
   }
+}
+
+// ---- Backup na nuvem (Fase A) ---------------------------------------------
+export async function cloudBackupNowAction(): Promise<ActionState> {
+  await requireFinance();
+  try {
+    const info = await uploadCloudBackupNow();
+    revalidatePath("/configuracoes");
+    return {
+      ok: true,
+      message: `Backup enviado para a nuvem: ${info.name} (${Math.max(
+        1,
+        Math.round(info.size / 1024)
+      ).toLocaleString("pt-BR")} KB, criptografado).`,
+    };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    try {
+      writeCloudBackupConfig({ lastError: msg });
+    } catch {
+      /* ignore */
+    }
+    return { error: msg };
+  }
+}
+
+export async function saveCloudBackupToggleAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await requireFinance();
+  const enabled = formData.get("enabled") === "on";
+  writeCloudBackupConfig({ enabled });
+  revalidatePath("/configuracoes");
+  return {
+    ok: true,
+    message: enabled
+      ? "Backup na nuvem ativado: uma cópia criptografada sobe todo dia ao abrir o programa."
+      : "Backup na nuvem desativado. O backup local continua normalmente.",
+  };
+}
+
+export async function listCloudBackupsAction(): Promise<
+  { ok: true; backups: CloudBackupItem[] } | { ok: false; error: string }
+> {
+  await requireFinance();
+  try {
+    return { ok: true, backups: await listCloudBackups() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function restoreCloudBackupAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await requireFinance();
+  const name = formStr(formData, "name");
+  try {
+    const { message } = await restoreCloudBackup(name);
+    return { ok: true, message };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+// ---- Horário de funcionamento ----------------------------------------------
+export async function saveBusinessHoursAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await requireFinance();
+  const { parseBusinessHours } = await import("@/lib/business-hours");
+  const raw = formStr(formData, "businessHours");
+  if (raw && !parseBusinessHours(raw)) {
+    return { error: "Horários inválidos. Confira abertura e fechamento de cada dia." };
+  }
+  await prisma.settings.upsert({
+    where: { id: "main" },
+    update: { businessHours: raw },
+    create: { id: "main", businessHours: raw },
+  });
+  revalidatePath("/configuracoes");
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: raw
+      ? "Horário de funcionamento salvo. O selo do topo e a página do cliente já usam ele."
+      : "Horário de funcionamento apagado.",
+  };
 }

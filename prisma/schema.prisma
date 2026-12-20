@@ -16,6 +16,7 @@ model User {
   role               String   @default("ATENDENTE")
   phone              String?
   active             Boolean  @default(true)
+  mustChangePassword Boolean  @default(false)
   commissionPercent  Float    @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -367,6 +368,8 @@ model Settings {
   pixKey              String @default("")
   googleReviewUrl     String @default("")
   warrantyDefaultDays Int    @default(90)
+  // Horário de funcionamento (JSON por dia da semana; vazio = não configurado)
+  businessHours       String @default("")
   osTerms             String @default("A oficina não se responsabiliza por equipamentos não retirados em até 90 dias após a comunicação de conclusão. Dados e senhas informados são de responsabilidade do cliente. Peças substituídas poderão ser descartadas após 30 dias se não reclamadas. Garantia não cobre mau uso, umidade, oxidação ou novos danos.")
   nextOsNumber        Int    @default(1)
   nextQuoteNumber     Int    @default(1)

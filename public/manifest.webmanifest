@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Assistec System",
   "short_name": "Assistec",
-  "description": "CRM da Assistec System — assistência especializada em iPhone.",
+  "description": "Assistec System — gestão para assistência técnica.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -19,7 +19,7 @@
     },
     {
       "src": "/logo.png",
-      "sizes": "512x512",
+      "sizes": "1024x1024",
       "type": "image/png",
       "purpose": "any maskable"
     }

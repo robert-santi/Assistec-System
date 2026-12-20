@@ -15,6 +15,7 @@ export default async function SetupPage() {
 
   return (
     <div className="flex min-h-dvh">
+      <div aria-hidden className="window-drag fixed inset-x-0 top-0 z-30 h-[env(titlebar-area-height,0px)]" />
       <div className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-sidebar p-10 text-ink lg:flex">
         <div className="pointer-events-none absolute inset-0">
           <div className="absolute -top-16 right-[8%] h-72 w-72 rounded-full bg-[rgba(43,143,255,.22)] blur-[40px]" />
@@ -32,7 +33,9 @@ export default async function SetupPage() {
           </h1>
           <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted">
             Não existe login padrão. O usuário criado aqui é o administrador do
-            Assistec System neste computador — guarde bem a senha.
+            Assistec System neste computador. Se esquecer a senha, dá para
+            recuperar com a chave de licença da loja — e a senha dos
+            funcionários o administrador redefine na tela Equipe.
           </p>
         </div>
         <ul className="relative grid grid-cols-2 gap-4 text-xs text-muted">

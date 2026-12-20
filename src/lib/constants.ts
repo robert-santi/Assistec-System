@@ -75,6 +75,17 @@ export const PRODUCT_CATEGORIES = {
   INSUMO: "Insumo",
 } as const;
 
+// Tipos de movimentação manual de estoque (lançamento pelo botão
+// "Lançar manualmente"). ENTRADA/AJUSTE somam; SAIDA/AJUSTE_MENOS subtraem.
+export const STOCK_MOVE_TYPES = {
+  ENTRADA: { label: "Entrada", color: "emerald", sign: 1 },
+  SAIDA: { label: "Saída", color: "rose", sign: -1 },
+  AJUSTE: { label: "Ajuste para mais", color: "sky", sign: 1 },
+  AJUSTE_MENOS: { label: "Ajuste para menos", color: "amber", sign: -1 },
+} as const;
+
+export type StockMoveType = keyof typeof STOCK_MOVE_TYPES;
+
 export const PAYMENT_METHODS = {
   PIX: "PIX",
   DINHEIRO: "Dinheiro",

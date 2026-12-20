@@ -510,8 +510,16 @@ function createWindow(port) {
     height: 800,
     minWidth: 1024,
     minHeight: 640,
-    title: "Assistec System",
+    title: "Assistec System — Gestão para assistência técnica",
     icon: path.join(appDir, "public", "icon-192.png"),
+    // Sem a barra de título branca do Windows nem menu Arquivo/Ajuda:
+    // os controles nativos (minimizar/maximizar/fechar) ficam sobrepostos
+    // ao cabeçalho do programa, nas cores do tema escuro. Arrastar,
+    // duplo clique para maximizar e o snap do Windows continuam nativos
+    // (área de arrastar declarada no cabeçalho, em globals.css/app-shell).
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#0a0f1c", symbolColor: "#f2f5fb", height: 40 },
+    backgroundColor: "#0a0f1c",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -519,8 +527,46 @@ function createWindow(port) {
     },
   });
   mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+  // PDFs (OS, nota, orçamento, inventário) abrem em janela separada
+  // fechável. Antes o link navegava a janela principal para o
+  // visualizador de PDF do Chromium, sem voltar nem fechar — só saía
+  // fechando o programa inteiro (relato do Robert, 2026-12-20).
+  const isPdfUrl = (url) => {
+    try {
+      const u = new URL(url);
+      return (
+        u.hostname === "127.0.0.1" &&
+        String(u.port) === String(port) &&
+        u.pathname.startsWith("/api/pdf/")
+      );
+    } catch {
+      return false;
+    }
+  };
+  const openPdfWindow = (url) => {
+    const pdfWindow = new BrowserWindow({
+      width: 900,
+      height: 1000,
+      parent: mainWindow,
+      title: "Assistec System — Imprimir",
+      icon: path.join(appDir, "public", "icon-192.png"),
+      autoHideMenuBar: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false },
+    });
+    pdfWindow.loadURL(url);
+  };
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (isPdfUrl(url)) {
+      event.preventDefault();
+      openPdfWindow(url);
+    }
+  });
   // Links externos (WhatsApp etc.) abrem no navegador padrão, não dentro do app.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isPdfUrl(url)) {
+      openPdfWindow(url);
+      return { action: "deny" };
+    }
     if (/^https?:\/\//.test(url) && !url.startsWith(`http://127.0.0.1:${port}`)) {
       shell.openExternal(url);
       return { action: "deny" };
@@ -530,29 +576,6 @@ function createWindow(port) {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
-}
-
-function buildMenu() {
-  const template = [
-    {
-      label: "Arquivo",
-      submenu: [{ label: "Sair", accelerator: "Alt+F4", click: () => app.quit() }],
-    },
-    {
-      label: "Ajuda",
-      submenu: [
-        {
-          label: "Verificar atualizações",
-          click: () => {
-            manualCheck = true;
-            autoUpdater.checkForUpdates().catch((err) => log.error("checkForUpdates:", err));
-          },
-        },
-        { label: "Sobre o Assistec System", click: () => dialog.showMessageBox(mainWindow, { type: "info", title: "Assistec System", message: `Assistec System — versão ${app.getVersion()}`, detail: "CRM de assistência técnica (versão desktop offline)." }) },
-      ],
-    },
-  ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 async function start() {
@@ -573,7 +596,9 @@ async function start() {
   });
 
   await app.whenReady();
-  buildMenu();
+  // Sem menu da aplicação: some a faixa "Arquivo/Ajuda" (a verificação de
+  // atualizações vive em Configurações > Atualizações do programa).
+  Menu.setApplicationMenu(null);
 
   const { userData, dbPath, authSecret } = loadUserConfig();
   const device = deviceIdentity(userData);

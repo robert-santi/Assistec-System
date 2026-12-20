@@ -3,7 +3,10 @@ import { Card, PageHeader } from "@/components/ui";
 import { SettingsForm } from "@/components/forms/simple-forms";
 import { ThemePicker } from "@/components/theme-picker";
 import { UpdateCheck } from "@/components/update-check";
-import { BackupCard, EmailCard, LicenseCard } from "@/components/system-cards";
+import { BackupCard, CloudBackupCard, EmailCard, LicenseCard } from "@/components/system-cards";
+import { cloudBackupStatus } from "@/lib/cloud-backup";
+import { BusinessHoursCard } from "@/components/business-hours";
+import { ChangeOwnPasswordForm } from "@/components/password-forms";
 import { emailConfigForUi } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { listBackups, readBackupConfig } from "@/lib/backup";
@@ -13,6 +16,8 @@ import {
   type LicenseStatus,
 } from "@/lib/license";
 import { dateTime } from "@/lib/format";
+import { getSession } from "@/lib/auth";
+import { canSeeFinance } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +40,17 @@ function licenseText(status: LicenseStatus) {
 }
 
 export default async function ConfigPage() {
+  const session = await getSession();
+  const me = session
+    ? await prisma.user.findUnique({
+        where: { id: session.id },
+        select: { role: true },
+      })
+    : null;
+  // Admin e financeiro veem tudo; atendente/técnico só Minha senha, Tema
+  // e Atualizações. Email/backup/licença/horário/dados da loja são da
+  // loja, definidos pelo admin e valem para todos.
+  const full = canSeeFinance(me?.role || "");
   // O layout já disparou a reconferência quando devida; aqui ela só
   // reaproveita o resultado/cache, sem nova chamada de rede.
   const licenseStatus = await ensureLicenseOnlineCheck();
@@ -53,10 +69,15 @@ export default async function ConfigPage() {
       <PageHeader
         kicker="Sistema"
         title="Configurações da oficina"
-        subtitle="Dados da OS, PIX, garantia e o link do Google para pedir avaliação."
+        subtitle={full ? "Dados da OS, PIX, garantia e o link do Google para pedir avaliação." : "Sua senha, o tema do sistema e as atualizações do programa."}
       />
+      {full && (
+      <>
       <Card>
         <SettingsForm s={s as unknown as Record<string, string | number>} />
+      </Card>
+      <Card className="mt-4">
+        <BusinessHoursCard businessHours={s.businessHours || ""} />
       </Card>
       <Card className="mt-4">
         <EmailCard config={emailConfigForUi()} />
@@ -71,7 +92,37 @@ export default async function ConfigPage() {
         />
       </Card>
       <Card className="mt-4">
+        <CloudBackupCard
+          status={(() => {
+            const c = cloudBackupStatus();
+            return {
+              configured: c.configured,
+              enabled: c.enabled,
+              hasLicense: c.hasLicense,
+              lastUpload: c.lastUploadAt ? dateTime(c.lastUploadAt) : null,
+              lastError: c.lastError,
+              keep: c.keep,
+            };
+          })()}
+        />
+      </Card>
+      <Card className="mt-4">
         <LicenseCard statusText={licenseText(licenseStatus)} />
+      </Card>
+      </>
+      )}
+      <Card className="mt-4">
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+          Minha senha
+        </p>
+        <p className="mb-3 text-sm text-muted">
+          Troque a senha do seu usuário. A senha dos funcionários o
+          administrador redefine na tela Equipe; se o administrador esquecer
+          a dele, a recuperação é na tela de login, com a chave de licença.
+        </p>
+        <div className="max-w-sm">
+          <ChangeOwnPasswordForm />
+        </div>
       </Card>
       <Card className="mt-4">
         <ThemePicker />

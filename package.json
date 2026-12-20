@@ -52,7 +52,7 @@
     "unpdf": "^1.8.1",
     "zod": "^4.6.1"
   },
-  "description": "Assistec System — CRM de assistência técnica (versão desktop offline para Windows)",
+  "description": "Assistec System — Gestão para assistência técnica (versão desktop offline para Windows)",
   "main": "desktop/main.js",
   "name": "assistec-system",
   "prisma": {
@@ -70,7 +70,7 @@
     "lint": "eslint",
     "start": "next start"
   },
-  "version": "0.1.7",
+  "version": "0.1.8",
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/nodemailer": "^8.0.2",

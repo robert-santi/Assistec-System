@@ -5,12 +5,14 @@ import { prisma } from "@/lib/prisma";
 import { documentBr, phone } from "@/lib/format";
 import { deleteSupplier, setSupplierActive } from "@/lib/actions/misc";
 import Link from "next/link";
+import { guardArea } from "@/lib/actions/helpers";
 
 export default async function FornecedoresPage({
   searchParams,
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
+  await guardArea("/fornecedores");
   const { edit } = await searchParams;
   const suppliers = await prisma.supplier.findMany({
     orderBy: { name: "asc" },

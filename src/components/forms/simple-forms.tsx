@@ -2,7 +2,7 @@
 
 import { upsertCustomer } from "@/lib/actions/customers";
 import { upsertDevice } from "@/lib/actions/devices";
-import { upsertProduct, moveStock } from "@/lib/actions/inventory";
+import { upsertProduct } from "@/lib/actions/inventory";
 import { createQuote } from "@/lib/actions/quotes";
 import { createInvoice } from "@/lib/actions/invoices";
 import { registerPayment, upsertPayable } from "@/lib/actions/finance";
@@ -280,40 +280,6 @@ export function ProductForm({
   );
 }
 
-export function StockMoveForm({ products }: { products: { id: string; name: string }[] }) {
-  return (
-    <form action={moveStock} className="grid gap-3 sm:grid-cols-4">
-      <Field label="Produto">
-        <Select name="productId" required>
-          {products.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Tipo">
-        <Select name="type">
-          <option value="ENTRADA">Entrada</option>
-          <option value="SAIDA">Saída</option>
-          <option value="AJUSTE">Ajuste (+)</option>
-        </Select>
-      </Field>
-      <Field label="Qtd">
-        <Input name="qty" type="number" step="0.01" required />
-      </Field>
-      <Field label="Motivo">
-        <Input name="reason" placeholder="Compra, avaria…" />
-      </Field>
-      <div className="sm:col-span-4">
-        <Button type="submit" size="sm">
-          Lançar movimento
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 type Line = { type: string; description: string; qty: number; unitPrice: number };
 
 export function QuoteForm({
@@ -548,7 +514,9 @@ export function UserForm({
         <Input name="phone" defaultValue={user?.phone || ""} />
       </Field>
       <Field label="Comissão %">
-        <Input name="commissionPercent" type="number" step="0.1" defaultValue={user?.commissionPercent ?? 0} />
+        {/* step="any": as setinhas andam de 1 em 1 (0 → 1 → 2, pedido do
+            Robert) e digitar decimal na mão (ex.: 2,5) continua valendo. */}
+        <Input name="commissionPercent" type="number" step="any" min={0} max={100} defaultValue={user?.commissionPercent ?? 0} />
       </Field>
       <Field label={user ? "Nova senha (opcional)" : "Senha"}>
         <Input name="password" type="password" required={!user} />

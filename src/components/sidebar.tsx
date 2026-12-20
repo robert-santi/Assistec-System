@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { Logo } from "./logo";
 import { NAV } from "@/lib/constants";
+import { canAccessArea } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/lib/actions/auth";
 import { InstallButton } from "./pwa";
@@ -51,7 +52,7 @@ export function Sidebar({
   showClose = false,
   onClose,
 }: {
-  user: { name: string; role: string };
+  user: { name: string; role: string; roleKey: string };
   companyName: string;
   showClose?: boolean;
   onClose?: () => void;
@@ -60,12 +61,12 @@ export function Sidebar({
   const initial = user.name.trim().charAt(0).toUpperCase() || "?";
   return (
     <aside className="no-print flex h-dvh w-full flex-col border-r border-line/80 bg-[linear-gradient(to_bottom,var(--side-1),var(--sidebar)_45%,var(--side-2))] text-ink">
-      <div className="flex items-start justify-between gap-2 px-4 pt-5 sm:px-5">
+      <div className="window-drag flex items-start justify-between gap-2 px-4 pt-5 sm:px-5">
         <Logo />
         <button
           type="button"
           className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--hover)] hover:text-ink",
+            "window-no-drag flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--hover)] hover:text-ink",
             !showClose && "lg:hidden"
           )}
           onClick={onClose}
@@ -81,7 +82,7 @@ export function Sidebar({
         Menu
       </p>
       <nav className="scrollbar-thin flex-1 space-y-1 overflow-y-auto px-3 pb-4">
-        {NAV.map((item) => {
+        {NAV.filter((item) => canAccessArea(user.roleKey, item.href)).map((item) => {
           const Icon = ICONS[item.icon as keyof typeof ICONS];
           const active = item.href === "/" ? path === "/" : path.startsWith(item.href);
           return (

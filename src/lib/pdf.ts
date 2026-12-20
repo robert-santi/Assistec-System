@@ -1,4 +1,6 @@
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { PDFDocument, rgb, StandardFonts, type PDFImage, type PDFPage } from "pdf-lib";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { money, documentBr, phone, dateTime, dateOnly } from "@/lib/format";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
@@ -10,6 +12,32 @@ const line = rgb(0.82, 0.78, 0.7);
 const paper = rgb(0.97, 0.95, 0.91);
 
 type Settings = Awaited<ReturnType<typeof loadSettings>>;
+
+/** Logo do Assistec System para o cabeçalho dos PDFs (null se não achar o arquivo). */
+async function loadLogo(doc: PDFDocument): Promise<PDFImage | null> {
+  const candidates = [
+    join(process.cwd(), "public", "icon.png"),
+    join(process.cwd(), ".next", "standalone", "public", "icon.png"),
+  ];
+  for (const file of candidates) {
+    if (existsSync(file)) {
+      try {
+        return await doc.embedPng(readFileSync(file));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Desenha a logo no cabeçalho escuro; retorna o x onde o texto da loja começa. */
+function drawLogo(page: PDFPage, logo: PDFImage | null, height: number, size = 48) {
+  if (!logo) return 36;
+  page.drawImage(logo, { x: 36, y: height - 24 - size, width: size, height: size });
+  return 36 + size + 12;
+}
+
 
 async function loadSettings() {
   return (
@@ -76,7 +104,13 @@ function addr(s: Settings) {
     .join(" · ");
 }
 
-export async function buildOsPdf(id: string) {
+export type PrintFormat = "a4" | "80" | "58";
+export function parsePrintFormat(v: string | null): PrintFormat {
+  return v === "80" || v === "58" ? v : "a4";
+}
+
+export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
+  if (format !== "a4") return buildOsReceipt(id, Number(format));
   const os = await prisma.workOrder.findUnique({
     where: { id },
     include: {
@@ -98,8 +132,9 @@ export async function buildOsPdf(id: string) {
 
   page.drawRectangle({ x: 0, y: height - 92, width, height: 92, color: rgb(0.05, 0.07, 0.13) });
   page.drawRectangle({ x: 0, y: height - 96, width, height: 4, color: brass });
+  const logoX = drawLogo(page, await loadLogo(doc), height);
   page.drawText(tradeUpper(s), {
-    x: 36,
+    x: logoX,
     y: height - 52,
     size: 16,
     font: bold,
@@ -278,7 +313,8 @@ export async function buildOsPdf(id: string) {
   return doc.save();
 }
 
-export async function buildInvoicePdf(id: string) {
+export async function buildInvoicePdf(id: string, format: PrintFormat = "a4") {
+  if (format !== "a4") return buildInvoiceReceipt(id, Number(format));
   const inv = await prisma.invoice.findUnique({
     where: { id },
     include: { customer: true, items: true, workOrder: true, payments: true },
@@ -293,7 +329,8 @@ export async function buildInvoicePdf(id: string) {
 
   page.drawRectangle({ x: 0, y: height - 100, width, height: 100, color: rgb(0.05, 0.07, 0.13) });
   page.drawRectangle({ x: 0, y: height - 104, width, height: 4, color: brass });
-  page.drawText(tradeUpper(s), { x: 36, y: height - 42, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
+  const logoX = drawLogo(page, await loadLogo(doc), height, 56);
+  page.drawText(tradeUpper(s), { x: logoX, y: height - 42, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
   const invLines = [
     clean(s.companyName) && clean(s.companyName) !== clean(s.tradeName) ? clean(s.companyName) : "",
     clean(s.document) ? `CNPJ ${s.document}` : "",
@@ -301,7 +338,7 @@ export async function buildInvoicePdf(id: string) {
   ].filter(Boolean);
   invLines.forEach((lineText, i) => {
     page.drawText(lineText.slice(0, 80), {
-      x: 36,
+      x: logoX,
       y: height - 58 - i * 12,
       size: i === 2 ? 7 : 8,
       font,
@@ -387,7 +424,8 @@ export async function buildInvoicePdf(id: string) {
   return doc.save();
 }
 
-export async function buildQuotePdf(id: string) {
+export async function buildQuotePdf(id: string, format: PrintFormat = "a4") {
+  if (format !== "a4") return buildQuoteReceipt(id, Number(format));
   const q = await prisma.quote.findUnique({
     where: { id },
     include: { customer: true, device: true, items: true },
@@ -402,7 +440,8 @@ export async function buildQuotePdf(id: string) {
 
   page.drawRectangle({ x: 0, y: height - 92, width, height: 92, color: rgb(0.05, 0.07, 0.13) });
   page.drawRectangle({ x: 0, y: height - 96, width, height: 4, color: brass });
-  page.drawText(tradeUpper(s), { x: 36, y: height - 52, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
+  const logoX = drawLogo(page, await loadLogo(doc), height);
+  page.drawText(tradeUpper(s), { x: logoX, y: height - 52, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
   page.drawText("ORCAMENTO", { x: width - 180, y: height - 44, size: 12, font: bold, color: rgb(1, 1, 1) });
   page.drawText(q.number, { x: width - 180, y: height - 62, size: 14, font: bold, color: rgb(0.169, 0.561, 1) });
   page.drawText(`Valido ate ${dateOnly(q.validUntil)}`, {
@@ -500,12 +539,14 @@ export async function buildInventoryPdf() {
     INSUMO: "Insumo",
   };
 
+  const logo = await loadLogo(doc);
   let page = doc.addPage([W, H]);
   let pageNo = 1;
   const header = () => {
     page.drawRectangle({ x: 0, y: H - 64, width: W, height: 64, color: rgb(0.05, 0.07, 0.13) });
     page.drawRectangle({ x: 0, y: H - 68, width: W, height: 4, color: brass });
-    page.drawText(latin1(tradeUpper(s)), { x: margin, y: H - 40, size: 15, font: bold, color: brass });
+    const logoX = drawLogo(page, logo, H, 40);
+    page.drawText(latin1(tradeUpper(s)), { x: logoX, y: H - 40, size: 15, font: bold, color: brass });
     page.drawText("INVENTÁRIO DE ESTOQUE", { x: W - 300, y: H - 34, size: 12, font: bold, color: rgb(1, 1, 1) });
     page.drawText(`Gerado em ${dateTime(new Date())}  ·  página ${pageNo}`, {
       x: W - 300,
@@ -582,4 +623,298 @@ export async function buildInventoryPdf() {
   right(money(totalCost), cols[7], 10, true);
 
   return doc.save();
+}
+
+// ---------------------------------------------------------------------------
+// Cupom térmico 80mm / 58mm (pedido do Robert, 2026-12-20): impressoras de
+// cupom fiscal. Página com largura exata do papel e altura pelo conteúdo,
+// fonte legível, sem desperdício. Mesmo caminho serve OS, orçamento e nota.
+// ---------------------------------------------------------------------------
+
+type ReceiptLine =
+  | { kind: "text"; text: string; size?: number; bold?: boolean; align?: "left" | "center" | "right" }
+  | { kind: "pair"; left: string; right: string; size?: number; bold?: boolean }
+  | { kind: "sep" }
+  | { kind: "space"; h?: number };
+
+const MM = 72 / 25.4;
+
+async function renderReceipt(widthMm: number, lines: ReceiptLine[]) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = widthMm * MM;
+  const margin = (widthMm >= 80 ? 4 : 3) * MM;
+  const usable = W - margin * 2;
+  const base = widthMm >= 80 ? 9 : 8;
+
+  // Quebra cada linha na largura útil usando a métrica real da fonte.
+  type Drawn =
+    | { kind: "text"; text: string; size: number; bold: boolean; align: string; h: number }
+    | { kind: "pair"; left: string; right: string; size: number; bold: boolean; h: number }
+    | { kind: "sep"; h: number }
+    | { kind: "space"; h: number };
+  const drawn: Drawn[] = [];
+  const wrapText = (text: string, size: number, b: boolean) => {
+    const f = b ? bold : font;
+    const out: string[] = [];
+    for (const paragraph of latin1(text).split("\n")) {
+      let cur = "";
+      for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+        const next = cur ? `${cur} ${word}` : word;
+        if (f.widthOfTextAtSize(next, size) > usable && cur) {
+          out.push(cur);
+          cur = word;
+        } else cur = next;
+      }
+      if (cur) out.push(cur);
+    }
+    return out.length ? out : [""];
+  };
+
+  for (const line of lines) {
+    if (line.kind === "sep") drawn.push({ kind: "sep", h: base + 4 });
+    else if (line.kind === "space") drawn.push({ kind: "space", h: line.h ?? 6 });
+    else if (line.kind === "pair") {
+      const size = line.size ?? base;
+      const b = !!line.bold;
+      const rightW = (b ? bold : font).widthOfTextAtSize(latin1(line.right), size);
+      const leftMax = usable - rightW - 6;
+      // Esquerda quebra em várias linhas; o valor fica na última.
+      const f = b ? bold : font;
+      const words = latin1(line.left).split(/\s+/).filter(Boolean);
+      const parts: string[] = [];
+      let cur = "";
+      for (const w of words) {
+        const next = cur ? `${cur} ${w}` : w;
+        if (f.widthOfTextAtSize(next, size) > leftMax && cur) {
+          parts.push(cur);
+          cur = w;
+        } else cur = next;
+      }
+      if (cur) parts.push(cur);
+      parts.forEach((part, i) =>
+        drawn.push({
+          kind: "pair",
+          left: part,
+          right: i === parts.length - 1 ? line.right : "",
+          size,
+          bold: b,
+          h: size + 3.5,
+        })
+      );
+    } else {
+      const size = line.size ?? base;
+      for (const part of wrapText(line.text, size, !!line.bold)) {
+        drawn.push({
+          kind: "text",
+          text: part,
+          size,
+          bold: !!line.bold,
+          align: line.align || "left",
+          h: size + 3.5,
+        });
+      }
+    }
+  }
+
+  const height = drawn.reduce((a, d) => a + d.h, 0) + margin * 2 + 10;
+  const page = doc.addPage([W, height]);
+  let y = height - margin;
+  for (const d of drawn) {
+    y -= d.h;
+    if (d.kind === "sep") {
+      const dash = "- ".repeat(Math.floor(usable / font.widthOfTextAtSize("- ", base)));
+      page.drawText(dash.trim(), { x: margin, y: y + 2, size: base, font, color: ink });
+    } else if (d.kind === "pair") {
+      const f = d.bold ? bold : font;
+      page.drawText(latin1(d.left), { x: margin, y: y + 2, size: d.size, font: f, color: ink });
+      if (d.right) {
+        const rw = f.widthOfTextAtSize(latin1(d.right), d.size);
+        page.drawText(latin1(d.right), { x: W - margin - rw, y: y + 2, size: d.size, font: f, color: ink });
+      }
+    } else if (d.kind === "text") {
+      const f = d.bold ? bold : font;
+      const tw = f.widthOfTextAtSize(d.text, d.size);
+      const x = d.align === "center" ? (W - tw) / 2 : d.align === "right" ? W - margin - tw : margin;
+      page.drawText(d.text, { x, y: y + 2, size: d.size, font: f, color: ink });
+    }
+  }
+  return doc.save();
+}
+
+function shopHeader(s: Settings, base: number): ReceiptLine[] {
+  const lines: ReceiptLine[] = [
+    { kind: "text", text: tradeUpper(s), size: base + 4, bold: true, align: "center" },
+  ];
+  const comp = clean(s.companyName);
+  if (comp && comp.toUpperCase() !== tradeUpper(s))
+    lines.push({ kind: "text", text: comp, align: "center" });
+  if (companyLine(s)) lines.push({ kind: "text", text: companyLine(s), size: base - 1, align: "center" });
+  if (addr(s)) lines.push({ kind: "text", text: addr(s), size: base - 1, align: "center" });
+  lines.push({ kind: "sep" });
+  return lines;
+}
+
+async function buildOsReceipt(id: string, widthMm: number) {
+  const os = await prisma.workOrder.findUnique({
+    where: { id },
+    include: { customer: true, device: true, technician: true, items: true, payments: true },
+  });
+  if (!os) throw new Error("OS não encontrada");
+  const s = await loadSettings();
+  const base = widthMm >= 80 ? 9 : 8;
+  const paid = os.payments.filter((p) => p.status === "PAGO").reduce((a, p) => a + p.amount, 0);
+  const lines: ReceiptLine[] = [
+    ...shopHeader(s, base),
+    { kind: "text", text: "ORDEM DE SERVICO", size: base + 2, bold: true, align: "center" },
+    { kind: "text", text: os.number, size: base + 5, bold: true, align: "center" },
+    { kind: "text", text: `Aberta em ${dateTime(os.createdAt)}`, size: base - 1, align: "center" },
+    { kind: "sep" },
+    { kind: "pair", left: "Cliente:", right: "", bold: true },
+    { kind: "text", text: os.customer.name, bold: true },
+  ];
+  if (os.customer.phone) lines.push({ kind: "text", text: `Tel: ${phone(os.customer.phone)}` });
+  if (os.customer.document)
+    lines.push({ kind: "text", text: `Doc: ${documentBr(os.customer.document)}` });
+  lines.push(
+    { kind: "sep" },
+    { kind: "text", text: "EQUIPAMENTO", bold: true },
+    {
+      kind: "text",
+      text: `${os.device.brand} ${os.device.model}${os.device.color ? " " + os.device.color : ""}`,
+      bold: true,
+    }
+  );
+  if (os.device.imei) lines.push({ kind: "text", text: `IMEI: ${os.device.imei}` });
+  if (os.device.serialNumber) lines.push({ kind: "text", text: `S/N: ${os.device.serialNumber}` });
+  if (os.accessoriesIn) lines.push({ kind: "text", text: `Acessorios: ${os.accessoriesIn}` });
+  lines.push({ kind: "sep" }, { kind: "text", text: "DEFEITO RELATADO", bold: true }, { kind: "text", text: os.reportedIssue });
+  if (os.diagnosis) lines.push({ kind: "text", text: "DIAGNOSTICO", bold: true }, { kind: "text", text: os.diagnosis });
+  if (os.solution) lines.push({ kind: "text", text: "SERVICO", bold: true }, { kind: "text", text: os.solution });
+  if (os.items.length) {
+    lines.push({ kind: "sep" }, { kind: "text", text: "ITENS", bold: true });
+    for (const item of os.items) {
+      lines.push({
+        kind: "pair",
+        left: `${item.qty}x ${item.description}`,
+        right: money(item.qty * item.unitPrice),
+      });
+    }
+  }
+  lines.push({ kind: "sep" });
+  if (os.laborTotal) lines.push({ kind: "pair", left: "Servicos", right: money(os.laborTotal) });
+  if (os.partsTotal) lines.push({ kind: "pair", left: "Pecas", right: money(os.partsTotal) });
+  if (os.discount) lines.push({ kind: "pair", left: "Desconto", right: `- ${money(os.discount)}` });
+  lines.push({ kind: "pair", left: "TOTAL", right: money(os.total), size: base + 3, bold: true });
+  lines.push({ kind: "pair", left: "Pago", right: money(paid) });
+  lines.push({ kind: "pair", left: "Saldo", right: money(os.total - paid), bold: true });
+  lines.push({ kind: "sep" });
+  const st = OS_STATUS[os.status as OsStatus]?.label || os.status;
+  lines.push({ kind: "text", text: `Status: ${st}` });
+  if (os.technician?.name) lines.push({ kind: "text", text: `Tecnico: ${os.technician.name}` });
+  if (os.estimatedReadyAt)
+    lines.push({ kind: "text", text: `Previsao: ${dateTime(os.estimatedReadyAt)}`, bold: true });
+  lines.push({ kind: "text", text: `Garantia: ${os.warrantyDays} dias` });
+  if (clean(s.pixKey)) lines.push({ kind: "text", text: `PIX: ${s.pixKey}`, bold: true });
+  if (s.osTerms) lines.push({ kind: "sep" }, { kind: "text", text: s.osTerms, size: base - 2 });
+  lines.push(
+    { kind: "space", h: 26 },
+    { kind: "text", text: "___________________________", align: "center" },
+    { kind: "text", text: "Assinatura do cliente", size: base - 1, align: "center" },
+    { kind: "space", h: 14 },
+    { kind: "text", text: "Guarde este comprovante.", size: base - 1, align: "center" }
+  );
+  return renderReceipt(widthMm, lines);
+}
+
+async function buildQuoteReceipt(id: string, widthMm: number) {
+  const q = await prisma.quote.findUnique({
+    where: { id },
+    include: { customer: true, device: true, items: true },
+  });
+  if (!q) throw new Error("Orcamento nao encontrado");
+  const s = await loadSettings();
+  const base = widthMm >= 80 ? 9 : 8;
+  const lines: ReceiptLine[] = [
+    ...shopHeader(s, base),
+    { kind: "text", text: "ORCAMENTO", size: base + 2, bold: true, align: "center" },
+    { kind: "text", text: q.number, size: base + 5, bold: true, align: "center" },
+    { kind: "text", text: `Valido ate ${dateOnly(q.validUntil)}`, size: base - 1, align: "center" },
+    { kind: "sep" },
+    { kind: "text", text: q.customer.name, bold: true },
+  ];
+  if (q.customer.phone) lines.push({ kind: "text", text: `Tel: ${phone(q.customer.phone)}` });
+  if (q.device) lines.push({ kind: "text", text: `Equipamento: ${q.device.brand} ${q.device.model}` });
+  lines.push({ kind: "sep" }, { kind: "text", text: "ITENS", bold: true });
+  for (const item of q.items) {
+    lines.push({
+      kind: "pair",
+      left: `${item.qty}x ${item.description}`,
+      right: money(item.qty * item.unitPrice),
+    });
+  }
+  lines.push({ kind: "sep" });
+  if (q.discount) lines.push({ kind: "pair", left: "Desconto", right: `- ${money(q.discount)}` });
+  lines.push({ kind: "pair", left: "TOTAL", right: money(q.total), size: base + 3, bold: true });
+  if (q.notes) lines.push({ kind: "sep" }, { kind: "text", text: q.notes, size: base - 1 });
+  if (clean(s.pixKey)) lines.push({ kind: "text", text: `PIX: ${s.pixKey}`, bold: true });
+  lines.push(
+    { kind: "space", h: 26 },
+    { kind: "text", text: "___________________________", align: "center" },
+    { kind: "text", text: "De acordo do cliente", size: base - 1, align: "center" }
+  );
+  return renderReceipt(widthMm, lines);
+}
+
+async function buildInvoiceReceipt(id: string, widthMm: number) {
+  const inv = await prisma.invoice.findUnique({
+    where: { id },
+    include: { customer: true, items: true, workOrder: true, payments: true },
+  });
+  if (!inv) throw new Error("Nota nao encontrada");
+  const s = await loadSettings();
+  const base = widthMm >= 80 ? 9 : 8;
+  const title =
+    inv.type === "RECIBO" ? "RECIBO" : inv.type === "VENDA" ? "NOTA DE VENDA" : "NOTA DE SERVICO";
+  const paid = inv.payments.filter((p) => p.status === "PAGO").reduce((a, p) => a + p.amount, 0);
+  const lines: ReceiptLine[] = [
+    ...shopHeader(s, base),
+    { kind: "text", text: title, size: base + 2, bold: true, align: "center" },
+    { kind: "text", text: inv.number, size: base + 5, bold: true, align: "center" },
+    {
+      kind: "text",
+      text: dateOnly(inv.issuedAt || inv.createdAt),
+      size: base - 1,
+      align: "center",
+    },
+    { kind: "sep" },
+    { kind: "text", text: inv.customer.name, bold: true },
+  ];
+  if (inv.customer.document)
+    lines.push({ kind: "text", text: `Doc: ${documentBr(inv.customer.document)}` });
+  if (inv.workOrder) lines.push({ kind: "text", text: `Referente a ${inv.workOrder.number}` });
+  lines.push({ kind: "sep" }, { kind: "text", text: "ITENS", bold: true });
+  for (const item of inv.items) {
+    lines.push({
+      kind: "pair",
+      left: `${item.qty}x ${item.description}`,
+      right: money(item.qty * item.unitPrice),
+    });
+  }
+  lines.push({ kind: "sep" });
+  lines.push({ kind: "pair", left: "Subtotal", right: money(inv.subtotal) });
+  if (inv.discount) lines.push({ kind: "pair", left: "Desconto", right: `- ${money(inv.discount)}` });
+  if (inv.tax) lines.push({ kind: "pair", left: "Impostos", right: money(inv.tax) });
+  lines.push({ kind: "pair", left: "TOTAL", right: money(inv.total), size: base + 3, bold: true });
+  lines.push({ kind: "pair", left: "Pago", right: money(paid) });
+  lines.push({ kind: "text", text: `Status: ${inv.status}` });
+  if (inv.notes) lines.push({ kind: "sep" }, { kind: "text", text: inv.notes, size: base - 1 });
+  if (clean(s.pixKey)) lines.push({ kind: "text", text: `PIX: ${s.pixKey}`, bold: true });
+  lines.push(
+    { kind: "space", h: 26 },
+    { kind: "text", text: "___________________________", align: "center" },
+    { kind: "text", text: "Assinatura / carimbo", size: base - 1, align: "center" }
+  );
+  return renderReceipt(widthMm, lines);
 }

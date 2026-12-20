@@ -55,6 +55,24 @@ async function migrate(prisma) {
   await prisma.$executeRawUnsafe(
     'CREATE UNIQUE INDEX IF NOT EXISTS "StockImport_nfeKey_key" ON "StockImport"("nfeKey")'
   );
+  // Senha temporária definida pelo admin: força troca no próximo login.
+  const ucols = await prisma.$queryRawUnsafe("PRAGMA table_info(User)");
+  const unames = new Set((ucols || []).map((c) => c.name));
+  if (!unames.has("mustChangePassword")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE User ADD COLUMN mustChangePassword BOOLEAN NOT NULL DEFAULT false"
+    );
+    console.log("Migração: User.mustChangePassword adicionada.");
+  }
+  // Horário de funcionamento da loja (JSON em Settings).
+  const scols = await prisma.$queryRawUnsafe("PRAGMA table_info(Settings)");
+  const snames = new Set((scols || []).map((c) => c.name));
+  if (!snames.has("businessHours")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE Settings ADD COLUMN businessHours TEXT NOT NULL DEFAULT ''"
+    );
+    console.log("Migração: Settings.businessHours adicionada.");
+  }
 }
 
 async function main() {
