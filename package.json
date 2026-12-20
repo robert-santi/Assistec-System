@@ -17,6 +17,7 @@
     ],
     "nsis": {
       "allowToChangeInstallationDirectory": true,
+      "include": "installer.nsh",
       "oneClick": false
     },
     "productName": "Assistec System",
@@ -69,7 +70,7 @@
     "lint": "eslint",
     "start": "next start"
   },
-  "version": "0.1.6",
+  "version": "0.1.7",
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/nodemailer": "^8.0.2",
