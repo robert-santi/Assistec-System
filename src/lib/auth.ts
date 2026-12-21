@@ -1,6 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { cache } from "react";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import type { Role } from "./constants";
@@ -56,7 +55,10 @@ export async function clearSession() {
   jar.delete(COOKIE);
 }
 
-export const getSession = cache(async (): Promise<SessionUser | null> => {
+// Sem cache() do React: em route handlers (ex.: /api/pdf/*) o cache
+// roda fora do escopo da requisição e cookies() lança
+// "cookies was called outside a request scope" — imprimir quebrava.
+export async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
@@ -71,7 +73,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
   } catch {
     return null;
   }
-});
+}
 
 export async function requireSession() {
   const session = await getSession();
@@ -183,4 +185,24 @@ export async function loginByUserId(userId: string, password: string) {
     return { error: "Selecione o usuário e digite a senha." };
   }
   return startSessionFor({ id: userId }, password);
+}
+
+// Sessão a partir do header Cookie da requisição — para route handlers
+// (/api/pdf/*), onde cookies() do next/headers quebra fora do escopo
+// com o runtime do Turbopack ("cookies was called outside a request scope").
+export async function getSessionFromRequest(req: Request): Promise<SessionUser | null> {
+  const header = req.headers.get("cookie") || "";
+  const match = header.match(/(?:^|;\s*)ast_session=([^;]+)/);
+  if (!match) return null;
+  try {
+    const { payload } = await jwtVerify(decodeURIComponent(match[1]), secret());
+    return {
+      id: String(payload.id),
+      name: String(payload.name),
+      email: String(payload.email),
+      role: payload.role as Role,
+    };
+  } catch {
+    return null;
+  }
 }
