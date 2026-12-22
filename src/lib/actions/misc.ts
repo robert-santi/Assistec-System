@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hashPassword } from "@/lib/auth";
 import { currentUser, formNum, formOpt, formStr, requireAdmin, requireFinance } from "./helpers";
+import { maybeSyncTrackingOnOpen } from "@/lib/tracking-sync";
 
 export async function upsertUser(formData: FormData) {
   const session = await currentUser();
@@ -188,5 +189,7 @@ export async function saveSettings(formData: FormData) {
       osTerms: formStr(formData, "osTerms"),
     },
   });
+  // Nome/telefone da loja aparecem no Acompanhar OS: re-espelha o lote.
+  maybeSyncTrackingOnOpen(true);
   revalidatePath("/configuracoes");
 }

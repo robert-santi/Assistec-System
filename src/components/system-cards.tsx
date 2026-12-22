@@ -404,7 +404,7 @@ export function CloudBackupCard({ status }: { status: CloudBackupCardStatus }) {
         para a nuvem (últimos {status.keep} guardados). Se este computador queimar ou for
         roubado, você instala o programa em outro, ativa a mesma chave de licença e
         restaura tudo. As <span className="text-ink">fotos das OS não sobem</span> — elas
-        ficam só neste computador, para a nuvem continuar barata. Último envio:{" "}
+        ficam só neste computador. Último envio:{" "}
         <span className="text-ink">{status.lastUpload ?? "nenhum ainda"}</span>
       </p>
       {!status.configured && (

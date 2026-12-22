@@ -17,6 +17,13 @@ import { dateTime, documentBr, money, phone, waLink } from "@/lib/format";
 
 import { OsPhotos } from "@/components/os-photos";
 import { NotifyCustomer } from "@/components/notify-customer";
+import { ShareOsLink } from "@/components/share-os";
+import { ensurePublicToken } from "@/lib/actions/helpers";
+import {
+  hasTrackingLicense,
+  shopDisplayName,
+  trackingUrl,
+} from "@/lib/tracking-sync";
 import { getSession } from "@/lib/auth";
 import { canSeeFinance } from "@/lib/permissions";
 
@@ -73,6 +80,9 @@ export default async function OsDetailPage({
     os.customer.whatsapp || os.customer.phone,
     `Olá ${os.customer.name.split(" ")[0]}, aqui é da Assistec System. Sobre a ${os.number} (${os.device.brand} ${os.device.model}).`
   );
+  // Acompanhar OS: garante o token público (OS antigas podem não ter) e
+  // monta o link do cliente. O espelho na nuvem é automático.
+  const publicToken = await ensurePublicToken(os.id, os.publicToken);
 
   return (
     <div>
@@ -207,6 +217,17 @@ export default async function OsDetailPage({
         </div>
 
         <div className="space-y-4">
+          <Card>
+            <ShareOsLink
+              url={trackingUrl(publicToken)}
+              number={os.number}
+              customerFirstName={os.customer.name.split(" ")[0]}
+              device={`${os.device.brand} ${os.device.model}`}
+              phone={os.customer.whatsapp || os.customer.phone}
+              shopName={shopDisplayName(settings?.tradeName, settings?.companyName)}
+              hasLicense={hasTrackingLicense()}
+            />
+          </Card>
           <Card>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Cliente</p>
             <Link href={`/clientes/${os.customer.id}`} className="mt-2 block font-semibold hover:underline">

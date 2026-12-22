@@ -1,0 +1,3 @@
+# Acompanhar OS: qualquer /os/<token> serve a página única (o JS lê o
+# token da URL e busca os dados na Edge Function `tracking`).
+/os/*  /index.html  200

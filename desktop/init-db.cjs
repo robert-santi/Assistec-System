@@ -67,6 +67,12 @@ async function migrate(prisma) {
   // Horário de funcionamento da loja (JSON em Settings).
   const scols = await prisma.$queryRawUnsafe("PRAGMA table_info(Settings)");
   const snames = new Set((scols || []).map((c) => c.name));
+  if (!snames.has("shopLogo")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE Settings ADD COLUMN shopLogo TEXT NOT NULL DEFAULT ''"
+    );
+    console.log("Migração: Settings.shopLogo adicionada.");
+  }
   if (!snames.has("businessHours")) {
     await prisma.$executeRawUnsafe(
       "ALTER TABLE Settings ADD COLUMN businessHours TEXT NOT NULL DEFAULT ''"

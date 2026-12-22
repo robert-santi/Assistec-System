@@ -33,6 +33,28 @@ const updateConfigPath = isPackaged
   : path.join(__dirname, "update.json");
 
 let mainWindow = null;
+
+// Overlay da barra de título (minimizar/maximizar/fechar nativos) nas cores
+// de cada tema do programa — fundo = --paper, símbolo = --text do tema.
+// O renderer avisa a troca pelo IPC "set-titlebar-theme" (preload).
+const TITLEBAR_THEMES = {
+  azul: { color: "#0a0f1c", symbolColor: "#f2f5fb" },
+  verde: { color: "#0a120e", symbolColor: "#f2f5fb" },
+  roxo: { color: "#100b1e", symbolColor: "#f2f5fb" },
+  ambar: { color: "#14100a", symbolColor: "#f2f5fb" },
+  claro: { color: "#f4f6fb", symbolColor: "#16213a" },
+};
+function applyTitlebarTheme(themeId) {
+  const t = TITLEBAR_THEMES[themeId] || TITLEBAR_THEMES.azul;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setTitleBarOverlay({ ...t, height: 40 });
+      mainWindow.setBackgroundColor(t.color);
+    } catch {
+      // Plataforma sem overlay (ex.: Linux): a barra é a do sistema.
+    }
+  }
+}
 let nextServer = null;
 let manualCheck = false;
 let updateReady = false;
@@ -518,7 +540,7 @@ function createWindow(port) {
     // duplo clique para maximizar e o snap do Windows continuam nativos
     // (área de arrastar declarada no cabeçalho, em globals.css/app-shell).
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#0a0f1c", symbolColor: "#f2f5fb", height: 40 },
+    titleBarOverlay: { ...TITLEBAR_THEMES.azul, height: 40 },
     backgroundColor: "#0a0f1c",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -667,6 +689,7 @@ async function start() {
     }
   });
   ipcMain.handle("get-version", () => app.getVersion());
+  ipcMain.on("set-titlebar-theme", (_e, themeId) => applyTitlebarTheme(themeId));
   ipcMain.handle("restart-for-restore", async () => {
     // A flag restore-pending.json já foi gravada pela tela de Configurações.
     // Para o servidor interno, troca o banco com ele parado e sobe de novo —

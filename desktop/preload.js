@@ -8,4 +8,5 @@ contextBridge.exposeInMainWorld("assistec", {
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
   getVersion: () => ipcRenderer.invoke("get-version"),
   restartForRestore: () => ipcRenderer.invoke("restart-for-restore"),
+  setTitleBarTheme: (themeId) => ipcRenderer.send("set-titlebar-theme", themeId),
 });

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1220">
+<title>Acompanhar reparo</title>
+<style>
+  :root{
+    --bg:#0b1220; --bg2:#101b31; --card:#ffffff; --ink:#14213d; --muted:#5b6b82;
+    --line:#e4eaf2; --accent:#1f7ae0; --accent2:#2b8fff; --ok:#12a150;
+    --warn:#b7791f; --danger:#c0392b; --radius:20px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:linear-gradient(160deg,var(--bg) 0%,var(--bg2) 55%,#16305c 100%);
+    min-height:100dvh;color:var(--ink);
+    display:flex;flex-direction:column;align-items:center;
+    padding:28px 16px 20px;
+  }
+  .wrap{width:100%;max-width:480px;flex:1;display:flex;flex-direction:column}
+  .brand{display:flex;align-items:center;gap:10px;color:#fff;margin-bottom:22px}
+  .brand .mark{
+    width:38px;height:38px;border-radius:11px;flex:none;
+    background:linear-gradient(145deg,var(--accent2),var(--accent));
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 20px rgba(31,122,224,.45);
+  }
+  .brand .mark svg{width:20px;height:20px}
+  .brand h1{font-size:17px;font-weight:700;letter-spacing:.01em;line-height:1.2}
+  .brand p{font-size:12.5px;color:#a9bdd6;line-height:1.3}
+  .card{
+    background:var(--card);border-radius:var(--radius);
+    box-shadow:0 24px 50px rgba(2,8,23,.45);
+    padding:24px 22px;width:100%;
+  }
+  .shop{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+  .code-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:6px}
+  .code{font-size:30px;font-weight:800;letter-spacing:-.01em}
+  .device{font-size:15px;color:var(--muted);margin-top:2px}
+  .status{
+    margin-top:18px;border-radius:16px;padding:16px;
+    background:#eef5ff;border:1px solid #d6e7fb;
+    display:flex;gap:12px;align-items:flex-start;
+  }
+  .status .dot{
+    width:34px;height:34px;border-radius:50%;flex:none;
+    background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .status .dot svg{width:17px;height:17px}
+  .status.ready{background:#e9f9f0;border-color:#c4ecd4}
+  .status.ready .dot{background:var(--ok)}
+  .status.attention{background:#fdf6e3;border-color:#f3e3b3}
+  .status.attention .dot{background:var(--warn)}
+  .status.cancelled{background:#fdecea;border-color:#f5c6c0}
+  .status.cancelled .dot{background:var(--danger)}
+  .status h2{font-size:18px;font-weight:750;line-height:1.25}
+  .status p{font-size:14px;color:var(--muted);line-height:1.45;margin-top:3px}
+  .timeline{margin-top:22px;display:flex;flex-direction:column}
+  .step{display:flex;gap:12px;position:relative;padding-bottom:18px}
+  .step:last-child{padding-bottom:2px}
+  .step::before{
+    content:"";position:absolute;left:10px;top:24px;bottom:0;width:2px;background:var(--line);
+  }
+  .step:last-child::before{display:none}
+  .step.done::before{background:var(--accent)}
+  .step .pin{
+    width:22px;height:22px;border-radius:50%;flex:none;z-index:1;
+    border:2px solid var(--line);background:#fff;
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-size:11px;
+  }
+  .step.done .pin{background:var(--accent);border-color:var(--accent)}
+  .step.current .pin{
+    background:#fff;border-color:var(--accent);
+    box-shadow:0 0 0 4px rgba(31,122,224,.18);
+  }
+  .step.current .pin::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--accent)}
+  .step.ready .pin{background:var(--ok);border-color:var(--ok)}
+  .step .label{font-size:14.5px;font-weight:600;color:var(--muted);padding-top:2px}
+  .step.done .label,.step.current .label{color:var(--ink)}
+  .meta{
+    margin-top:20px;border-top:1px solid var(--line);padding-top:16px;
+    display:grid;grid-template-columns:1fr 1fr;gap:14px;
+  }
+  .meta .k{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .meta .v{font-size:15px;font-weight:650;margin-top:3px;line-height:1.35}
+  .actions{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+  .btn{
+    display:flex;align-items:center;justify-content:center;gap:9px;
+    height:50px;border-radius:14px;font-size:15.5px;font-weight:700;
+    text-decoration:none;border:0;cursor:pointer;width:100%;
+    font-family:inherit;
+  }
+  .btn svg{width:19px;height:19px;flex:none}
+  .btn-wa{background:#1faa55;color:#fff;box-shadow:0 10px 22px rgba(31,170,85,.32)}
+  .btn-call{background:#f2f6fb;color:var(--ink);border:1px solid var(--line)}
+  .btn-retry{background:var(--accent);color:#fff}
+  .state{text-align:center;padding:14px 4px 8px}
+  .state .icon{
+    width:58px;height:58px;border-radius:50%;margin:0 auto 14px;
+    background:#eef5ff;color:var(--accent);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .state .icon svg{width:26px;height:26px}
+  .state h2{font-size:19px;font-weight:750}
+  .state p{font-size:14.5px;color:var(--muted);line-height:1.5;margin-top:7px}
+  .state .actions{margin-top:18px}
+  .spinner{
+    width:44px;height:44px;border-radius:50%;margin:6px auto 16px;
+    border:4px solid var(--line);border-top-color:var(--accent);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  footer{margin-top:22px;text-align:center;color:#8fa6c2;font-size:12px;line-height:1.5}
+  footer strong{color:#c7d7ec;font-weight:650}
+  [hidden]{display:none !important}
+  @media (max-width:380px){ .code{font-size:26px} .card{padding:20px 17px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="brand">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>
+    </div>
+    <div>
+      <h1>Acompanhar reparo</h1>
+      <p>Veja o andamento da sua ordem de serviço</p>
+    </div>
+  </header>
+
+  <main class="card">
+    <!-- Carregando -->
+    <section id="state-loading" class="state" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <h2>Buscando sua OS…</h2>
+      <p>Só um instante.</p>
+    </section>
+
+    <!-- Não encontrada -->
+    <section id="state-notfound" class="state" hidden>
+      <div class="icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      </div>
+      <h2>OS não encontrada</h2>
+      <p>Este link pode estar incompleto ou a ordem de serviço já saiu do acompanhamento. Confira o link que a loja enviou ou fale direto com a loja.</p>
+    </section>
+
+    <!-- Erro -->
+    <section id="state-error" class="state" hidden>
+      <div class="icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      </div>
+      <h2>Não deu para carregar</h2>
+      <p>Parece um problema de conexão. Confira sua internet e tente de novo.</p>
+      <div class="actions">
+        <button class="btn btn-retry" id="btn-retry" type="button">Tentar novamente</button>
+      </div>
+    </section>
+
+    <!-- OS -->
+    <section id="state-order" hidden>
+      <p class="shop" id="shop-name"></p>
+      <div class="code-row"><h2 class="code" id="os-code"></h2></div>
+      <p class="device" id="os-device"></p>
+
+      <div class="status" id="status-box">
+        <div class="dot" aria-hidden="true" id="status-icon"></div>
+        <div>
+          <h2 id="status-label"></h2>
+          <p id="status-message"></p>
+        </div>
+      </div>
+
+      <div class="timeline" id="timeline" aria-label="Etapas do reparo"></div>
+
+      <div class="meta">
+        <div id="meta-forecast">
+          <p class="k">Previsão de entrega</p>
+          <p class="v" id="os-forecast">—</p>
+        </div>
+        <div>
+          <p class="k">Última atualização</p>
+          <p class="v" id="os-updated">—</p>
+        </div>
+      </div>
+
+      <div class="actions" id="shop-actions"></div>
+    </section>
+  </main>
+
+  <footer>
+    Acompanhamento gerado pelo <strong>Assistec System</strong><br>
+    Só quem tem este link vê estas informações.
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Edge Function pública de leitura (projeto Assistec-Nuvem). A chave
+  // abaixo é a publishable (pública); quem protege a OS é o token
+  // aleatório do link. A resposta traz só dados mínimos.
+  var API_URL = "https://pvceewmmhnsjebdjfwlj.supabase.co/functions/v1/tracking";
+  var API_KEY = "sb_publishable_I2uc4AdUyO7bVaYrk2oEow_Szew8MVn";
+
+  var ICONS = {
+    wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    wa: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.2-1.8-.9-2-1-.3-.1-.5-.2-.7.1-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1a8.2 8.2 0 0 1-4-3.5c-.3-.5.3-.5.9-1.6.1-.2 0-.4 0-.5l-1-2.3c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.2-.3-.3-.6-.4M12 22a9.9 9.9 0 0 1-5-1.4l-.4-.2-3.7 1 1-3.6-.2-.4A10 10 0 1 1 12 22m0-21.8C5.5.2.2 5.5.2 12c0 2.1.5 4.1 1.6 5.9L.1 24l6.3-1.6A11.8 11.8 0 0 0 12 23.8c6.5 0 11.8-5.3 11.8-11.8S18.5.2 12 .2"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.5 2.9.7a2 2 0 0 1 1.6 1.9z"/></svg>'
+  };
+
+  // Etapas da linha do tempo e onde cada status do programa cai nela.
+  var STEPS = ["Recebida", "Diagnóstico", "Aguardando peça", "Em reparo", "Pronta", "Entregue"];
+  var STATUS = {
+    ABERTA:               { step: 0, label: "Recebida na loja",        msg: "Seu aparelho chegou e já entrou na fila da bancada.", icon: "clock", tone: "" },
+    TRIAGEM:              { step: 0, label: "Em triagem",              msg: "A equipe está conferindo seu aparelho.", icon: "clock", tone: "" },
+    DIAGNOSTICO:          { step: 1, label: "Em diagnóstico",          msg: "Estamos identificando o problema do seu aparelho.", icon: "wrench", tone: "" },
+    AGUARDANDO_APROVACAO: { step: 1, label: "Aguardando sua aprovação", msg: "O orçamento está pronto. Fale com a loja para aprovar e o reparo continua.", icon: "clock", tone: "attention" },
+    AGUARDANDO_PECA:      { step: 2, label: "Aguardando peça",         msg: "A peça do seu aparelho está a caminho. Assim que chegar, o reparo continua.", icon: "clock", tone: "attention" },
+    EM_REPARO:            { step: 3, label: "Em reparo",               msg: "Seu aparelho está na bancada, em reparo.", icon: "wrench", tone: "" },
+    CONTROLE_QUALIDADE:   { step: 3, label: "Testes finais",           msg: "Reparo feito: estamos testando tudo antes de liberar.", icon: "wrench", tone: "" },
+    PRONTA:               { step: 4, label: "Pronta para retirada",    msg: "Seu aparelho está pronto. Pode passar na loja para retirar.", icon: "check", tone: "ready" },
+    ENTREGUE:             { step: 5, label: "Entregue",                msg: "Aparelho entregue. Obrigado pela confiança!", icon: "check", tone: "ready" },
+    GARANTIA:             { step: -1, label: "Em garantia",            msg: "Seu aparelho voltou para atendimento em garantia.", icon: "wrench", tone: "attention" },
+    CANCELADA:            { step: -1, label: "Cancelada",              msg: "Esta ordem de serviço foi cancelada. Fale com a loja se tiver dúvidas.", icon: "x", tone: "cancelled" }
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function show(id) {
+    ["state-loading", "state-notfound", "state-error", "state-order"].forEach(function (s) {
+      $(s).hidden = s !== id;
+    });
+  }
+
+  function tokenFromUrl() {
+    var m = window.location.pathname.match(/\/os\/([A-Za-z0-9_-]+)/);
+    if (m) return m[1];
+    var q = new URLSearchParams(window.location.search).get("token");
+    if (q) return q;
+    var h = window.location.hash.replace(/^#\/?/, "");
+    return h || "";
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return "—";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "—";
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit"
+    }).format(d).replace(",", " às");
+  }
+
+  function formatForecast(iso) {
+    if (!iso) return "A loja confirma com você";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "A loja confirma com você";
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var day = new Date(d); day.setHours(0, 0, 0, 0);
+    var diff = Math.round((day - today) / 86400000);
+    var time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(d);
+    if (diff === 0) return "Hoje, às " + time;
+    if (diff === 1) return "Amanhã, às " + time;
+    return formatDateTime(iso);
+  }
+
+  function phoneDigits(raw) {
+    var d = String(raw || "").replace(/\D/g, "");
+    if (d.length === 10 || d.length === 11) return "55" + d;
+    if ((d.length === 12 || d.length === 13) && d.indexOf("55") === 0) return d;
+    return "";
+  }
+
+  function render(order) {
+    var info = STATUS[order.status] || {
+      step: -1, label: "Em andamento", msg: "Acompanhe por aqui as novidades do seu reparo.",
+      icon: "wrench", tone: ""
+    };
+    document.title = order.code + " · " + order.shopName;
+    $("shop-name").textContent = order.shopName;
+    $("os-code").textContent = order.code;
+    $("os-device").textContent = order.deviceLabel || "";
+    $("os-device").hidden = !order.deviceLabel;
+
+    var box = $("status-box");
+    box.className = "status" + (info.tone ? " " + info.tone : "");
+    $("status-icon").innerHTML = ICONS[info.icon] || ICONS.wrench;
+    $("status-label").textContent = info.label;
+    $("status-message").textContent = info.msg;
+
+    var timeline = $("timeline");
+    timeline.innerHTML = "";
+    if (info.step >= 0) {
+      STEPS.forEach(function (label, i) {
+        var div = document.createElement("div");
+        var cls = "step";
+        if (i < info.step) cls += " done";
+        else if (i === info.step) cls += (order.status === "PRONTA" || order.status === "ENTREGUE") ? " done ready" : " current";
+        div.className = cls;
+        var pin = document.createElement("span");
+        pin.className = "pin";
+        if (i < info.step || (i === info.step && (order.status === "PRONTA" || order.status === "ENTREGUE"))) {
+          pin.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+        }
+        var span = document.createElement("span");
+        span.className = "label";
+        span.textContent = label;
+        div.appendChild(pin);
+        div.appendChild(span);
+        timeline.appendChild(div);
+      });
+    }
+
+    var finished = ["PRONTA", "ENTREGUE", "CANCELADA"].indexOf(order.status) >= 0;
+    $("meta-forecast").hidden = finished;
+    $("os-forecast").textContent = formatForecast(order.forecastAt);
+    $("os-updated").textContent = formatDateTime(order.updatedAt);
+
+    var actions = $("shop-actions");
+    actions.innerHTML = "";
+    var digits = phoneDigits(order.shopPhone);
+    if (digits) {
+      var text = "Olá! Estou acompanhando a " + order.code +
+        (order.deviceLabel ? " (" + order.deviceLabel + ")" : "") +
+        " pelo link e queria falar com a loja.";
+      var wa = document.createElement("a");
+      wa.className = "btn btn-wa";
+      wa.href = "https://wa.me/" + digits + "?text=" + encodeURIComponent(text);
+      wa.target = "_blank";
+      wa.rel = "noreferrer";
+      wa.innerHTML = ICONS.wa + "<span>Falar com a loja no WhatsApp</span>";
+      actions.appendChild(wa);
+
+      var call = document.createElement("a");
+      call.className = "btn btn-call";
+      call.href = "tel:+" + digits;
+      call.innerHTML = ICONS.phone + "<span>Ligar para a loja</span>";
+      actions.appendChild(call);
+    }
+
+    show("state-order");
+  }
+
+  function load() {
+    var token = tokenFromUrl();
+    if (!token) { show("state-notfound"); return; }
+    show("state-loading");
+    fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: API_KEY },
+      body: JSON.stringify({ action: "get", token: token })
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        if (res.status === 404 || (data && data.reason === "not_found")) {
+          show("state-notfound");
+          return;
+        }
+        if (!res.ok || !data || data.ok !== true || !data.order) {
+          show("state-error");
+          return;
+        }
+        render(data.order);
+      });
+    }).catch(function () {
+      show("state-error");
+    });
+  }
+
+  $("btn-retry").addEventListener("click", load);
+  load();
+})();
+</script>
+</body>
+</html>

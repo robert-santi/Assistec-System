@@ -290,3 +290,47 @@ export async function saveBusinessHoursAction(
       : "Horário de funcionamento apagado.",
   };
 }
+
+// ---- Logo da loja (cabeçalho dos impressos) --------------------------------
+// Guardada como data URL no banco: sobrevive a backup local, backup na
+// nuvem e restauração, sem arquivo solto para perder.
+const SHOP_LOGO_MAX = 512 * 1024;
+
+export async function saveShopLogoAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await requireFinance();
+  const file = formData.get("logo");
+  if (!(file instanceof File) || file.size === 0)
+    return { error: "Escolha um arquivo de imagem (PNG ou JPG)." };
+  if (file.size > SHOP_LOGO_MAX)
+    return {
+      error: `Imagem muito grande (${Math.round(file.size / 1024)} KB). O limite é 512 KB — reduza a logo e tente de novo.`,
+    };
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const isPng =
+    bytes.length > 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const isJpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!isPng && !isJpeg)
+    return { error: "Formato não aceito. Envie a logo em PNG ou JPG." };
+  const dataUrl = `data:image/${isPng ? "png" : "jpeg"};base64,${bytes.toString("base64")}`;
+  await prisma.settings.upsert({
+    where: { id: "main" },
+    update: { shopLogo: dataUrl },
+    create: { id: "main", shopLogo: dataUrl },
+  });
+  revalidatePath("/configuracoes");
+  return { ok: true, message: "Logo salva. Ela já sai no cabeçalho da OS, do orçamento e da nota." };
+}
+
+export async function removeShopLogoAction(
+  _prev: ActionState,
+  _formData: FormData
+): Promise<ActionState> {
+  await requireFinance();
+  await prisma.settings.updateMany({ where: { id: "main" }, data: { shopLogo: "" } });
+  revalidatePath("/configuracoes");
+  return { ok: true, message: "Logo removida. Os impressos voltam a sair só com o nome da loja." };
+}

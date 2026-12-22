@@ -7,7 +7,7 @@ export function Logo({ compact = false }: { compact?: boolean; light?: boolean }
         alt="Assistec System"
         width={48}
         height={48}
-        className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-1 ring-white/15"
+        className="h-12 w-12 shrink-0 object-contain"
       />
       {!compact && (
         <div className="leading-tight">

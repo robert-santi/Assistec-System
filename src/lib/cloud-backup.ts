@@ -29,7 +29,8 @@ import { backupDir, isValidBackupFile, requestRestore } from "./backup";
 // Projeto criado em 2026-12-20 (ref pvceewmmhnsjebdjfwlj); bucket privado
 // `backups` + Edge Function `cloud-backup` publicados no mesmo dia.
 // Variáveis de ambiente permitem testar antes.
-const CLOUD_API_URL_DEFAULT = "https://pvceewmmhnsjebdjfwlj.supabase.co";
+const CLOUD_API_URL_DEFAULT =
+  "https://pvceewmmhnsjebdjfwlj.supabase.co/functions/v1/cloud-backup";
 const CLOUD_API_PUBLISHABLE_KEY = "sb_publishable_I2uc4AdUyO7bVaYrk2oEow_Szew8MVn";
 
 const MAGIC = Buffer.from("ASTCB1", "utf8"); // formato do arquivo cifrado

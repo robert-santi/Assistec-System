@@ -1,0 +1,430 @@
+// Acompanhar OS do Assistec System (Fase B).
+//
+// Roda no projeto Supabase SEPARADO dos dados das lojas (Assistec-Nuvem),
+// igual ao cloud-backup (Fase A). O programa desktop espelha aqui um
+// resumo MÍNIMO de cada OS para o cliente acompanhar pelo link público
+// acompanhar.assistecsystem.com.br/os/<token> (página estática única no
+// Netlify; a loja não cria link nem mexe em hospedagem).
+//
+// Ações (POST JSON, header apikey = publishable do Assistec-Nuvem):
+// - { action: "upsert", licenseKey, deviceHash, orders: [...] }
+//     Autenticada: assinatura Ed25519 da chave + confirmação no servidor
+//     de licenças de que ela está ativa NESTE aparelho (mesmo padrão do
+//     cloud-backup). Grava/atualiza as OS daquela loja. Token que já
+//     pertence a outra licença é ignorado (nunca sobrescreve OS alheia).
+// - { action: "delete", licenseKey, deviceHash, tokens: [...] }
+//     Autenticada, mesmo padrão. Apaga só linhas da própria licença.
+// - { action: "get", token }
+//     Pública: devolve só o payload mínimo daquela OS, ou 404. O token
+//     aleatório (24 chars base64url) é a senha do link.
+//
+// O payload é sanitizado com whitelist antes de gravar: código, status,
+// aparelho (marca/modelo), nome/telefone da loja, previsão e atualização.
+// Sem preço, sem nome/telefone/CPF do cliente, sem defeito, sem
+// IMEI/série e sem foto. A tabela tracking_orders tem RLS ligada e
+// nenhuma policy: acesso só por esta função com a chave secret.
+//
+// verify_jwt fica desligado no deploy (publishable não é JWT), igual às
+// funções license e cloud-backup.
+
+const PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAnKgjeDQer/bWBu9k0Fr5SYNp/JnlQwr3heW5+ebw15o=
+-----END PUBLIC KEY-----`;
+
+// Servidor de licenças (projeto Assistec-Licenças). A publishable abaixo é
+// pública (já vai embutida no programa); ela só filtra tráfego genérico —
+// quem autentica é a assinatura da chave + o registro da ativação.
+const LICENSE_API_URL =
+  "https://jsaefyblivvfbevnsasr.supabase.co/functions/v1/license";
+const LICENSE_API_PUBLISHABLE_KEY =
+  "sb_publishable_Aew95jJDP0ZpeU9kBvlSxQ_aHmIf3Z6";
+
+const DEVICE_HASH_RE = /^[0-9a-f]{64}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// publicToken do programa: randomBytes(18) em base64url = 24 caracteres.
+const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const MAX_ORDERS_PER_CALL = 200;
+const MAX_BODY_BYTES = 256 * 1024;
+
+const OS_STATUSES = new Set([
+  "ABERTA",
+  "TRIAGEM",
+  "DIAGNOSTICO",
+  "AGUARDANDO_APROVACAO",
+  "AGUARDANDO_PECA",
+  "EM_REPARO",
+  "CONTROLE_QUALIDADE",
+  "PRONTA",
+  "ENTREGUE",
+  "GARANTIA",
+  "CANCELADA",
+]);
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+type LicensePayload = {
+  v: number;
+  id?: string;
+  n: string;
+  p: string;
+  i: string;
+  e: string | null;
+};
+
+type TrackingPayload = {
+  code: string;
+  status: string;
+  deviceLabel: string;
+  shopName: string;
+  shopPhone: string;
+  forecastAt: string | null;
+  updatedAt: string;
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "apikey, authorization, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+    },
+  });
+}
+
+function envJsonDefault(name: string): string | null {
+  const raw = Deno.env.get(name);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && typeof parsed.default === "string") {
+      return parsed.default;
+    }
+  } catch {
+    return raw;
+  }
+  return null;
+}
+
+function expectedPublishableKey(): string | null {
+  return envJsonDefault("SUPABASE_PUBLISHABLE_KEYS") || Deno.env.get("SUPABASE_ANON_KEY") || null;
+}
+
+function secretKey(): string | null {
+  return envJsonDefault("SUPABASE_SECRET_KEYS") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || null;
+}
+
+function base32Decode(text: string): Uint8Array | null {
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of text) {
+    const idx = B32.indexOf(ch);
+    if (idx < 0) return null;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function pemToBytes(pem: string): Uint8Array {
+  const b64 = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+let publicKeyPromise: Promise<CryptoKey> | null = null;
+function publicKey(): Promise<CryptoKey> {
+  publicKeyPromise ??= crypto.subtle.importKey(
+    "spki",
+    pemToBytes(PUBLIC_KEY_PEM),
+    { name: "Ed25519" },
+    false,
+    ["verify"],
+  );
+  return publicKeyPromise;
+}
+
+async function parseAndVerifyKey(
+  raw: string,
+): Promise<{ ok: true; payload: LicensePayload } | { ok: false }> {
+  const body = raw
+    .toUpperCase()
+    .replace(/^\s*AST1-?/, "")
+    .replace(/[^A-Z2-7]/g, "");
+  const buf = base32Decode(body);
+  if (!buf || buf.length < 2 + 64) return { ok: false };
+  const payloadLen = (buf[0] << 8) | buf[1];
+  if (buf.length !== 2 + payloadLen + 64) return { ok: false };
+  const payloadBytes = buf.subarray(2, 2 + payloadLen);
+  const signature = buf.subarray(2 + payloadLen);
+  let valid = false;
+  try {
+    valid = await crypto.subtle.verify(
+      { name: "Ed25519" },
+      await publicKey(),
+      signature,
+      payloadBytes,
+    );
+  } catch (err) {
+    console.error("Ed25519 verify failed", err);
+    return { ok: false };
+  }
+  if (!valid) return { ok: false };
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(payloadBytes)) as LicensePayload;
+    // Acompanhar OS exige chave v2 (com id único): é o id que separa as
+    // OS de cada loja na tabela.
+    if (!UUID_RE.test(payload.id || "") || typeof payload.n !== "string" || !payload.n) {
+      return { ok: false };
+    }
+    if (payload.e !== null && !/^\d{4}-\d{2}-\d{2}$/.test(payload.e || "")) {
+      return { ok: false };
+    }
+    return { ok: true, payload };
+  } catch {
+    return { ok: false };
+  }
+}
+
+// Confirma no servidor de licenças que a chave está ativa NESTE aparelho
+// (mesma regra de 1 PC por chave). Devolve a razão da recusa, se houver.
+async function confirmLicenseActive(
+  rawKey: string,
+  deviceHash: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const res = await fetch(LICENSE_API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: LICENSE_API_PUBLISHABLE_KEY,
+    },
+    body: JSON.stringify({
+      action: "validate",
+      key: rawKey,
+      device_hash: deviceHash,
+    }),
+  });
+  const data = await res.json().catch(() => null) as Record<string, unknown> | null;
+  if (data && data.ok === true) return { ok: true };
+  const reason = data && typeof data.reason === "string" ? data.reason : "server_error";
+  return { ok: false, reason };
+}
+
+// ---- Tabela tracking_orders (PostgREST, só com a chave secret) ------------
+function restHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const secret = secretKey() || "";
+  const headers: Record<string, string> = { apikey: secret, ...extra };
+  if (!secret.startsWith("sb_secret_")) headers.Authorization = `Bearer ${secret}`;
+  return headers;
+}
+
+async function restFetch(path: string, init: RequestInit): Promise<Response> {
+  const baseUrl = Deno.env.get("SUPABASE_URL");
+  if (!baseUrl || !secretKey()) throw new Error("Supabase server secrets are not configured");
+  return fetch(`${baseUrl}/rest/v1/${path}`, {
+    ...init,
+    headers: restHeaders((init.headers as Record<string, string>) || {}),
+  });
+}
+
+// ---- Sanitização do payload (whitelist) ------------------------------------
+function cleanText(value: unknown, max: number): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function cleanIsoDate(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function sanitizeOrder(
+  raw: unknown,
+): { token: string; payload: TrackingPayload } | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const token = typeof o.token === "string" ? o.token.trim() : "";
+  if (!TOKEN_RE.test(token)) return null;
+  const status = typeof o.status === "string" ? o.status.trim().toUpperCase() : "";
+  if (!OS_STATUSES.has(status)) return null;
+  const code = cleanText(o.code, 32);
+  if (!code) return null;
+  return {
+    token,
+    payload: {
+      code,
+      status,
+      deviceLabel: cleanText(o.deviceLabel, 120),
+      shopName: cleanText(o.shopName, 120) || "Assistência técnica",
+      // Só dígitos e sinais de telefone; a página formata e monta o wa.me.
+      shopPhone: cleanText(o.shopPhone, 24).replace(/[^\d+()\- ]/g, ""),
+      forecastAt: cleanIsoDate(o.forecastAt),
+      updatedAt: cleanIsoDate(o.updatedAt) || new Date().toISOString(),
+    },
+  };
+}
+
+async function authenticate(
+  body: Record<string, unknown>,
+): Promise<
+  | { ok: true; licenseId: string }
+  | { ok: false; response: Response }
+> {
+  const deviceHash = typeof body.deviceHash === "string"
+    ? body.deviceHash.toLowerCase()
+    : "";
+  if (!DEVICE_HASH_RE.test(deviceHash)) {
+    return { ok: false, response: json({ ok: false, reason: "invalid_device" }, 400) };
+  }
+  if (typeof body.licenseKey !== "string" || body.licenseKey.length > 4096) {
+    return { ok: false, response: json({ ok: false, reason: "invalid_key" }, 400) };
+  }
+  const parsed = await parseAndVerifyKey(body.licenseKey);
+  if (!parsed.ok) {
+    return { ok: false, response: json({ ok: false, reason: "invalid_key" }, 401) };
+  }
+  const active = await confirmLicenseActive(body.licenseKey, deviceHash);
+  if (!active.ok) {
+    return { ok: false, response: json({ ok: false, reason: active.reason }, 403) };
+  }
+  return { ok: true, licenseId: (parsed.payload.id as string).toLowerCase() };
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return json({ ok: true });
+  if (req.method !== "POST") return json({ ok: false, reason: "method_not_allowed" }, 405);
+
+  const expectedKey = expectedPublishableKey();
+  if (expectedKey && req.headers.get("apikey") !== expectedKey) {
+    return json({ ok: false, reason: "invalid_client" }, 401);
+  }
+
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) {
+    return json({ ok: false, reason: "payload_too_large" }, 413);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return json({ ok: false, reason: "invalid_json" }, 400);
+  }
+
+  const action = String(body.action || "");
+
+  try {
+    // Leitura pública pelo token (link do cliente). Sem licença: o token
+    // aleatório é a credencial, e a resposta é só o payload mínimo.
+    if (action === "get") {
+      const token = typeof body.token === "string" ? body.token.trim() : "";
+      if (!TOKEN_RE.test(token)) {
+        return json({ ok: false, reason: "not_found" }, 404);
+      }
+      const res = await restFetch(
+        `tracking_orders?token=eq.${encodeURIComponent(token)}&select=payload,updated_at&limit=1`,
+        { method: "GET" },
+      );
+      if (!res.ok) throw new Error(`tracking get failed ${res.status}`);
+      const rows = await res.json() as Array<Record<string, unknown>>;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return json({ ok: false, reason: "not_found" }, 404);
+      }
+      // Re-sanitiza na saída também: mesmo que algo estranho tenha sido
+      // gravado, a página pública só recebe os campos mínimos.
+      const clean = sanitizeOrder({ token, ...(rows[0].payload as object) });
+      if (!clean) return json({ ok: false, reason: "not_found" }, 404);
+      return json({ ok: true, order: clean.payload });
+    }
+
+    if (action === "upsert" || action === "delete") {
+      const auth = await authenticate(body);
+      if (!auth.ok) return auth.response;
+      const licenseId = auth.licenseId;
+
+      if (action === "delete") {
+        const tokens = (Array.isArray(body.tokens) ? body.tokens : [])
+          .filter((t): t is string => typeof t === "string" && TOKEN_RE.test(t.trim()))
+          .map((t) => t.trim())
+          .slice(0, MAX_ORDERS_PER_CALL);
+        if (tokens.length === 0) return json({ ok: true, deleted: 0 });
+        const list = tokens.map((t) => `"${t}"`).join(",");
+        const res = await restFetch(
+          `tracking_orders?token=in.(${list})&license_id=eq.${licenseId}`,
+          { method: "DELETE", headers: { Prefer: "return=representation" } },
+        );
+        if (!res.ok) throw new Error(`tracking delete failed ${res.status}`);
+        const rows = await res.json().catch(() => []) as unknown[];
+        return json({ ok: true, deleted: Array.isArray(rows) ? rows.length : 0 });
+      }
+
+      // upsert
+      const rawOrders = Array.isArray(body.orders) ? body.orders : [];
+      if (rawOrders.length > MAX_ORDERS_PER_CALL) {
+        return json({ ok: false, reason: "too_many_orders" }, 400);
+      }
+      const orders = rawOrders
+        .map(sanitizeOrder)
+        .filter((o): o is { token: string; payload: TrackingPayload } => o !== null);
+      if (orders.length === 0) {
+        return json({ ok: true, saved: 0, skipped: rawOrders.length });
+      }
+
+      // Token que já é de outra licença nunca é sobrescrito.
+      const list = orders.map((o) => `"${o.token}"`).join(",");
+      const existingRes = await restFetch(
+        `tracking_orders?token=in.(${list})&select=token,license_id`,
+        { method: "GET" },
+      );
+      if (!existingRes.ok) throw new Error(`tracking lookup failed ${existingRes.status}`);
+      const existing = await existingRes.json() as Array<Record<string, unknown>>;
+      const foreign = new Set(
+        (Array.isArray(existing) ? existing : [])
+          .filter((r) => String(r.license_id || "").toLowerCase() !== licenseId)
+          .map((r) => String(r.token || "")),
+      );
+      const mine = orders.filter((o) => !foreign.has(o.token));
+      if (mine.length === 0) {
+        return json({ ok: true, saved: 0, skipped: orders.length });
+      }
+
+      const now = new Date().toISOString();
+      const res = await restFetch("tracking_orders?on_conflict=token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify(
+          mine.map((o) => ({
+            token: o.token,
+            license_id: licenseId,
+            payload: o.payload,
+            updated_at: now,
+          })),
+        ),
+      });
+      if (!res.ok) throw new Error(`tracking upsert failed ${res.status}`);
+      return json({
+        ok: true,
+        saved: mine.length,
+        skipped: orders.length - mine.length,
+      });
+    }
+
+    return json({ ok: false, reason: "invalid_action" }, 400);
+  } catch (err) {
+    console.error("tracking function error", err);
+    return json({ ok: false, reason: "server_error" }, 502);
+  }
+});

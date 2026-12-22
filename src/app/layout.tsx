@@ -48,7 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('assistec-theme');if(['azul','verde','roxo','ambar','claro'].indexOf(t)>=0)document.documentElement.dataset.theme=t;}catch(e){}",
+              "try{var t=localStorage.getItem('assistec-theme');if(['azul','verde','roxo','ambar','claro'].indexOf(t)>=0)document.documentElement.dataset.theme=t;if(window.assistec&&window.assistec.setTitleBarTheme)window.assistec.setTitleBarTheme(t);}catch(e){}",
           }}
         />
         {children}

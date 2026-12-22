@@ -3,7 +3,7 @@
 // - compila prisma/seed.ts para .next/standalone/seed.cjs (roda com node)
 // - copia desktop/init-db.cjs e prisma/init.sql para o standalone
 // - gera prisma/init.sql com `prisma migrate diff` (schema -> SQL SQLite)
-import { cpSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -26,18 +26,46 @@ cpSync(join(root, ".next", "static"), join(standalone, ".next", "static"), { rec
 cpSync(join(root, "node_modules", ".prisma"), join(standalone, "node_modules", ".prisma"), { recursive: true });
 cpSync(join(root, "node_modules", "bcryptjs"), join(standalone, "node_modules", "bcryptjs"), { recursive: true });
 
-// O trace do Turbopack copia só o package.json do nodemailer para
-// .next/node_modules/nodemailer-<hash>/ — sem o dist/, qualquer action
-// que importa o módulo de email quebra em runtime ("Failed to load
-// external module nodemailer"). Copia o pacote integral para lá e para
-// node_modules do standalone.
-cpSync(join(root, "node_modules", "nodemailer"), join(standalone, "node_modules", "nodemailer"), { recursive: true });
-const tracedDir = join(standalone, ".next", "node_modules");
-if (existsSync(tracedDir)) {
-  for (const entry of readdirSync(tracedDir)) {
-    if (entry.startsWith("nodemailer-")) {
-      rmSync(join(tracedDir, entry), { recursive: true, force: true });
-      cpSync(join(root, "node_modules", "nodemailer"), join(tracedDir, entry), { recursive: true });
+// O trace do Turbopack copia pacotes externos incompletos: do nodemailer
+// só o package.json para .next/node_modules/nodemailer-<hash>/ (sem o
+// dist/, o módulo de email quebra em runtime) e, da árvore do exceljs,
+// vários pacotes só com package.json (uuid, unzipper, async...) — o
+// "Exportar Excel" do estoque respondia 500 no app empacotado. Copia
+// integral a árvore de dependências dos dois para node_modules do
+// standalone e substitui as pastas traced <pacote>-<hash>.
+{
+  const externals = ["nodemailer", "exceljs"];
+  const closure = new Set();
+  const queue = [...externals];
+  while (queue.length) {
+    const pkg = queue.pop();
+    if (closure.has(pkg) || pkg.startsWith("@types/")) continue;
+    closure.add(pkg);
+    try {
+      const manifest = JSON.parse(
+        readFileSync(join(root, "node_modules", pkg, "package.json"), "utf8")
+      );
+      for (const dep of Object.keys(manifest.dependencies || {})) queue.push(dep);
+    } catch {
+      /* pacote sem manifesto legível: copia o que houver */
+    }
+  }
+  for (const pkg of closure) {
+    const src = join(root, "node_modules", pkg);
+    if (!existsSync(src)) continue;
+    const dst = join(standalone, "node_modules", pkg);
+    rmSync(dst, { recursive: true, force: true });
+    mkdirSync(join(dst, ".."), { recursive: true });
+    cpSync(src, dst, { recursive: true });
+  }
+  const tracedDir = join(standalone, ".next", "node_modules");
+  if (existsSync(tracedDir)) {
+    for (const entry of readdirSync(tracedDir)) {
+      const pkg = externals.find((name) => entry.startsWith(`${name}-`));
+      if (pkg) {
+        rmSync(join(tracedDir, entry), { recursive: true, force: true });
+        cpSync(join(root, "node_modules", pkg), join(tracedDir, entry), { recursive: true });
+      }
     }
   }
 }

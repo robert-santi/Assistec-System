@@ -61,6 +61,10 @@ export type ThemeId = (typeof THEMES)[number]["id"];
 
 export function applyTheme(id: ThemeId) {
   document.documentElement.dataset.theme = id;
+  // Botões nativos da janela acompanham o tema (só no desktop).
+  try {
+    (window as { assistec?: { setTitleBarTheme?: (t: string) => void } }).assistec?.setTitleBarTheme?.(id);
+  } catch {}
   try {
     localStorage.setItem("assistec-theme", id);
   } catch {

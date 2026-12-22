@@ -10,6 +10,7 @@ declare global {
       checkForUpdates: () => Promise<{ ok: boolean; reason?: string }>;
       getVersion: () => Promise<string>;
       restartForRestore?: () => Promise<unknown>;
+      setTitleBarTheme?: (themeId: string) => void;
     };
   }
 }

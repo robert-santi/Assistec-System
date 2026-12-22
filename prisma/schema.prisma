@@ -370,6 +370,9 @@ model Settings {
   warrantyDefaultDays Int    @default(90)
   // Horário de funcionamento (JSON por dia da semana; vazio = não configurado)
   businessHours       String @default("")
+  // Logo da loja (data URL PNG/JPEG, máx. 512 KB) — no banco para
+  // sobreviver a backup local, na nuvem e restauração.
+  shopLogo            String @default("")
   osTerms             String @default("A oficina não se responsabiliza por equipamentos não retirados em até 90 dias após a comunicação de conclusão. Dados e senhas informados são de responsabilidade do cliente. Peças substituídas poderão ser descartadas após 30 dias se não reclamadas. Garantia não cobre mau uso, umidade, oxidação ou novos danos.")
   nextOsNumber        Int    @default(1)
   nextQuoteNumber     Int    @default(1)

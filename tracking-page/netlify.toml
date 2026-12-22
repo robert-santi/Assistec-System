@@ -1,0 +1,18 @@
+# Página pública do Acompanhar OS (Fase B) — site estático, sem build.
+# Publicar esta pasta como site no Netlify (plano grátis) e ligar o
+# domínio acompanhar.assistecsystem.com.br nele. O programa desktop
+# gera os links e espelha os dados sozinho; ninguém mexe aqui depois.
+[build]
+  publish = "."
+
+[[redirects]]
+  from = "/os/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"

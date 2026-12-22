@@ -6,6 +6,7 @@ import { UpdateCheck } from "@/components/update-check";
 import { BackupCard, CloudBackupCard, EmailCard, LicenseCard } from "@/components/system-cards";
 import { cloudBackupStatus } from "@/lib/cloud-backup";
 import { BusinessHoursCard } from "@/components/business-hours";
+import { ShopLogoCard } from "@/components/shop-logo-card";
 import { ChangeOwnPasswordForm } from "@/components/password-forms";
 import { emailConfigForUi } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
@@ -75,6 +76,9 @@ export default async function ConfigPage() {
       <>
       <Card>
         <SettingsForm s={s as unknown as Record<string, string | number>} />
+      </Card>
+      <Card className="mt-4">
+        <ShopLogoCard shopLogo={s.shopLogo || ""} />
       </Card>
       <Card className="mt-4">
         <BusinessHoursCard businessHours={s.businessHours || ""} />

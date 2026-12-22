@@ -1,6 +1,4 @@
 import { PDFDocument, rgb, StandardFonts, type PDFImage, type PDFPage } from "pdf-lib";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { money, documentBr, phone, dateTime, dateOnly } from "@/lib/format";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
@@ -13,31 +11,17 @@ const paper = rgb(0.97, 0.95, 0.91);
 
 type Settings = Awaited<ReturnType<typeof loadSettings>>;
 
-/** Logo do Assistec System para o cabeçalho dos PDFs (null se não achar o arquivo). */
-async function loadLogo(doc: PDFDocument): Promise<PDFImage | null> {
-  const candidates = [
-    join(process.cwd(), "public", "icon.png"),
-    join(process.cwd(), ".next", "standalone", "public", "icon.png"),
-  ];
-  for (const file of candidates) {
-    if (existsSync(file)) {
-      try {
-        return await doc.embedPng(readFileSync(file));
-      } catch {
-        return null;
-      }
-    }
+/** Logo da LOJA (data URL guardada nas Configurações); null sem logo. */
+async function loadShopLogo(doc: PDFDocument, s: Settings): Promise<PDFImage | null> {
+  const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(s.shopLogo || "");
+  if (!m) return null;
+  try {
+    const bytes = Buffer.from(m[2], "base64");
+    return m[1] === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+  } catch {
+    return null;
   }
-  return null;
 }
-
-/** Desenha a logo no cabeçalho escuro; retorna o x onde o texto da loja começa. */
-function drawLogo(page: PDFPage, logo: PDFImage | null, height: number, size = 48) {
-  if (!logo) return 36;
-  page.drawImage(logo, { x: 36, y: height - 24 - size, width: size, height: size });
-  return 36 + size + 12;
-}
-
 
 async function loadSettings() {
   return (
@@ -58,6 +42,7 @@ async function loadSettings() {
       city: "",
       state: "",
       pixKey: "",
+      shopLogo: "",
       osTerms: "",
     }
   );
@@ -71,8 +56,86 @@ function clean(value: string | null | undefined) {
   return v;
 }
 
+/** Nome real da loja: o padrão "Assistec System" conta como não configurado. */
+function realName(v: string | null | undefined) {
+  const c = clean(v);
+  return c.toLowerCase() === "assistec system" ? "" : c;
+}
+
+/** Nome fantasia em destaque; sem ele, razão social; sem nada, genérico. */
+function shopDisplayName(s: Settings) {
+  return realName(s.tradeName) || realName(s.companyName) || "Minha oficina";
+}
+
 function tradeUpper(s: Settings) {
-  return (clean(s.tradeName) || "Assistec System").toUpperCase();
+  return latin1(shopDisplayName(s)).toUpperCase();
+}
+
+/** Linhas de dados da loja sob o nome fantasia (só o que estiver cadastrado). */
+function shopSubLines(s: Settings) {
+  const company = realName(s.companyName);
+  return [
+    company && company !== realName(s.tradeName) ? company : "",
+    companyLine(s),
+    addr(s),
+  ].filter(Boolean);
+}
+
+/** Crédito discreto no rodapé dos impressos. */
+function drawCredit(page: PDFPage, width: number, font: Awaited<ReturnType<PDFDocument["embedFont"]>>) {
+  const text = "Gerado pelo Assistec System";
+  const size = 7;
+  page.drawText(text, {
+    x: (width - font.widthOfTextAtSize(text, size)) / 2,
+    y: 24,
+    size,
+    font,
+    color: muted,
+  });
+}
+
+/**
+ * Cabeçalho A4 dos documentos: logo da loja (se houver) + nome fantasia em
+ * destaque + dados cadastrados à esquerda; título/número/data à direita.
+ * Retorna o y onde o corpo começa.
+ */
+async function drawA4Header(
+  doc: PDFDocument,
+  page: PDFPage,
+  s: Settings,
+  title: string,
+  number: string,
+  sub: string
+) {
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const { width, height } = page.getSize();
+  const subLines = shopSubLines(s);
+  const headerH = Math.max(92, 66 + subLines.length * 12);
+  page.drawRectangle({ x: 0, y: height - headerH, width, height: headerH, color: rgb(0.05, 0.07, 0.13) });
+  page.drawRectangle({ x: 0, y: height - headerH - 4, width, height: 4, color: brass });
+  let textX = 36;
+  const logo = await loadShopLogo(doc, s);
+  if (logo) {
+    const box = 56;
+    const scale = Math.min(box / logo.width, box / logo.height);
+    const w = logo.width * scale;
+    const h = logo.height * scale;
+    page.drawImage(logo, { x: 36, y: height - 18 - box + (box - h) / 2, width: w, height: h });
+    textX = 36 + box + 12;
+  }
+  page.drawText(tradeUpper(s).slice(0, 42), {
+    x: textX, y: height - 40, size: 16, font: bold, color: rgb(0.169, 0.561, 1),
+  });
+  subLines.forEach((lineText, i) => {
+    page.drawText(latin1(lineText).slice(0, 78), {
+      x: textX, y: height - 56 - i * 12, size: 8, font, color: rgb(0.75, 0.73, 0.68),
+    });
+  });
+  page.drawText(title, { x: width - 210, y: height - 40, size: 11, font: bold, color: rgb(1, 1, 1) });
+  page.drawText(number, { x: width - 210, y: height - 58, size: 14, font: bold, color: rgb(0.169, 0.561, 1) });
+  page.drawText(sub, { x: width - 210, y: height - 72, size: 8, font, color: rgb(0.75, 0.73, 0.68) });
+  return height - headerH - 26;
 }
 
 /** Linha CNPJ/IE/telefone/email só com as partes preenchidas ("" se nenhuma). */
@@ -128,60 +191,11 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const { width, height } = page.getSize();
-  let y = height - 36;
-
-  page.drawRectangle({ x: 0, y: height - 92, width, height: 92, color: rgb(0.05, 0.07, 0.13) });
-  page.drawRectangle({ x: 0, y: height - 96, width, height: 4, color: brass });
-  const logoX = drawLogo(page, await loadLogo(doc), height);
-  page.drawText(tradeUpper(s), {
-    x: logoX,
-    y: height - 52,
-    size: 16,
-    font: bold,
-    color: rgb(0.169, 0.561, 1),
-  });
-  page.drawText("ORDEM DE SERVICO", {
-    x: width - 200,
-    y: height - 44,
-    size: 11,
-    font: bold,
-    color: rgb(1, 1, 1),
-  });
-  page.drawText(os.number, {
-    x: width - 200,
-    y: height - 62,
-    size: 14,
-    font: bold,
-    color: rgb(0.169, 0.561, 1),
-  });
-  page.drawText(dateTime(os.createdAt), {
-    x: width - 200,
-    y: height - 76,
-    size: 8,
-    font,
-    color: rgb(0.75, 0.73, 0.68),
-  });
-
-  y = height - 118;
+  let y = await drawA4Header(doc, page, s, "ORDEM DE SERVICO", os.number, dateTime(os.createdAt));
   const write = (text: string, x: number, size = 9, b = false, c = ink) => {
-    page.drawText(text.slice(0, 110), { x, y, size, font: b ? bold : font, color: c });
+    page.drawText(latin1(text).slice(0, 110), { x, y, size, font: b ? bold : font, color: c });
   };
 
-  write(clean(s.companyName) || clean(s.tradeName) || "Assistec System", 36, 10, true);
-  const compLine = companyLine(s);
-  if (compLine) {
-    y -= 13;
-    write(compLine, 36, 8, false, muted);
-  }
-  const addrLine = addr(s);
-  if (addrLine) {
-    y -= 12;
-    write(addrLine, 36, 8, false, muted);
-  }
-
-  y -= 18;
-  page.drawLine({ start: { x: 36, y }, end: { x: width - 36, y }, thickness: 0.6, color: line });
-  y -= 18;
   write("CLIENTE", 36, 8, true, brass);
   y -= 14;
   write(os.customer.name, 36, 11, true);
@@ -277,7 +291,7 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   y -= 16;
   write("TERMOS", 36, 8, true, brass);
   y -= 12;
-  wrap(s.osTerms || "", 36, 7, muted);
+  wrap(s.osTerms || "", 36, 7, muted, true);
 
   y -= 28;
   page.drawLine({ start: { x: 50, y }, end: { x: 250, y }, thickness: 0.7, color: ink });
@@ -291,25 +305,26 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
     page.drawText(`PIX: ${s.pixKey}   ·   Via da oficina / cliente`, { x: 36, y, size: 8, font, color: muted });
   }
 
-  function wrap(text: string, x: number, size: number, c = ink) {
+  function wrap(text: string, x: number, size: number, c = ink, b = false) {
     const max = 90;
     const words = text.split(/\s+/);
     let lineStr = "";
     for (const w of words) {
       const next = lineStr ? `${lineStr} ${w}` : w;
       if (next.length > max) {
-        page.drawText(lineStr, { x, y, size, font, color: c });
+        page.drawText(latin1(lineStr), { x, y, size, font: b ? bold : font, color: c });
         y -= size + 4;
         lineStr = w;
       } else lineStr = next;
     }
     if (lineStr) {
-      page.drawText(lineStr.slice(0, 110), { x, y, size, font, color: c });
+      page.drawText(latin1(lineStr).slice(0, 110), { x, y, size, font: b ? bold : font, color: c });
       y -= size + 4;
     }
   }
 
   void paper;
+  drawCredit(page, width, font);
   return doc.save();
 }
 
@@ -327,38 +342,13 @@ export async function buildInvoicePdf(id: string, format: PrintFormat = "a4") {
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const { width, height } = page.getSize();
 
-  page.drawRectangle({ x: 0, y: height - 100, width, height: 100, color: rgb(0.05, 0.07, 0.13) });
-  page.drawRectangle({ x: 0, y: height - 104, width, height: 4, color: brass });
-  const logoX = drawLogo(page, await loadLogo(doc), height, 56);
-  page.drawText(tradeUpper(s), { x: logoX, y: height - 42, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
-  const invLines = [
-    clean(s.companyName) && clean(s.companyName) !== clean(s.tradeName) ? clean(s.companyName) : "",
-    clean(s.document) ? `CNPJ ${s.document}` : "",
-    addr(s),
-  ].filter(Boolean);
-  invLines.forEach((lineText, i) => {
-    page.drawText(lineText.slice(0, 80), {
-      x: logoX,
-      y: height - 58 - i * 12,
-      size: i === 2 ? 7 : 8,
-      font,
-      color: rgb(0.75, 0.73, 0.68),
-    });
-  });
-
   const title =
     inv.type === "RECIBO" ? "RECIBO" : inv.type === "VENDA" ? "NOTA DE VENDA" : "NOTA DE SERVICO";
-  page.drawText(title, { x: width - 210, y: height - 48, size: 12, font: bold, color: rgb(1, 1, 1) });
-  page.drawText(inv.number, { x: width - 210, y: height - 66, size: 14, font: bold, color: rgb(0.169, 0.561, 1) });
-  page.drawText(inv.issuedAt ? dateOnly(inv.issuedAt) : dateOnly(inv.createdAt), {
-    x: width - 210,
-    y: height - 80,
-    size: 8,
-    font,
-    color: rgb(0.75, 0.73, 0.68),
-  });
+  let y = await drawA4Header(
+    doc, page, s, title, inv.number,
+    inv.issuedAt ? dateOnly(inv.issuedAt) : dateOnly(inv.createdAt)
+  );
 
-  let y = height - 130;
   page.drawText("TOMADOR / DESTINATARIO", { x: 36, y, size: 8, font: bold, color: brass });
   y -= 14;
   page.drawText(inv.customer.name, { x: 36, y, size: 11, font: bold, color: ink });
@@ -405,11 +395,11 @@ export async function buildInvoicePdf(id: string, format: PrintFormat = "a4") {
   y -= 16;
   page.drawText("Observacoes", { x: 36, y, size: 8, font: bold, color: brass });
   y -= 12;
-  page.drawText((inv.notes || "Documento emitido pelo sistema Assistec System. Documento auxiliar de controle interno.").slice(0, 110), {
+  page.drawText(latin1(inv.notes || "Documento auxiliar de controle interno.").slice(0, 110), {
     x: 36,
     y,
     size: 8,
-    font,
+    font: bold,
     color: muted,
   });
   if (clean(s.pixKey)) {
@@ -420,7 +410,7 @@ export async function buildInvoicePdf(id: string, format: PrintFormat = "a4") {
   page.drawLine({ start: { x: 180, y }, end: { x: 415, y }, thickness: 0.7, color: ink });
   y -= 12;
   page.drawText("Assinatura / carimbo", { x: 245, y, size: 8, font, color: muted });
-
+  drawCredit(page, width, font);
   return doc.save();
 }
 
@@ -438,33 +428,7 @@ export async function buildQuotePdf(id: string, format: PrintFormat = "a4") {
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const { width, height } = page.getSize();
 
-  page.drawRectangle({ x: 0, y: height - 92, width, height: 92, color: rgb(0.05, 0.07, 0.13) });
-  page.drawRectangle({ x: 0, y: height - 96, width, height: 4, color: brass });
-  const logoX = drawLogo(page, await loadLogo(doc), height);
-  page.drawText(tradeUpper(s), { x: logoX, y: height - 52, size: 16, font: bold, color: rgb(0.169, 0.561, 1) });
-  page.drawText("ORCAMENTO", { x: width - 180, y: height - 44, size: 12, font: bold, color: rgb(1, 1, 1) });
-  page.drawText(q.number, { x: width - 180, y: height - 62, size: 14, font: bold, color: rgb(0.169, 0.561, 1) });
-  page.drawText(`Valido ate ${dateOnly(q.validUntil)}`, {
-    x: width - 180,
-    y: height - 76,
-    size: 8,
-    font,
-    color: rgb(0.75, 0.73, 0.68),
-  });
-
-  let y = height - 124;
-  page.drawText(clean(s.companyName) || clean(s.tradeName) || "Assistec System", { x: 36, y, size: 10, font: bold, color: ink });
-  const qCompLine = [
-    clean(s.document) ? `CNPJ ${s.document}` : "",
-    clean(s.phone) ? phone(s.phone) : "",
-  ]
-    .filter(Boolean)
-    .join("  ·  ");
-  if (qCompLine) {
-    y -= 13;
-    page.drawText(qCompLine, { x: 36, y, size: 8, font, color: muted });
-  }
-  y -= 22;
+  let y = await drawA4Header(doc, page, s, "ORCAMENTO", q.number, `Valido ate ${dateOnly(q.validUntil)}`);
   page.drawText("CLIENTE", { x: 36, y, size: 8, font: bold, color: brass });
   y -= 14;
   page.drawText(q.customer.name, { x: 36, y, size: 11, font: bold, color: ink });
@@ -496,7 +460,7 @@ export async function buildQuotePdf(id: string, format: PrintFormat = "a4") {
   if (q.notes) {
     page.drawText("Observacoes", { x: 36, y, size: 8, font: bold, color: brass });
     y -= 12;
-    page.drawText(q.notes.slice(0, 110), { x: 36, y, size: 8, font, color: muted });
+    page.drawText(latin1(q.notes).slice(0, 110), { x: 36, y, size: 8, font: bold, color: muted });
     y -= 20;
   }
   if (clean(s.pixKey)) {
@@ -509,7 +473,8 @@ export async function buildQuotePdf(id: string, format: PrintFormat = "a4") {
   page.drawLine({ start: { x: 345, y }, end: { x: 545, y }, thickness: 0.7, color: ink });
   y -= 12;
   page.drawText("De acordo do cliente", { x: 85, y, size: 8, font, color: muted });
-  page.drawText(clean(s.tradeName) || "Assistec System", { x: 400, y, size: 8, font, color: muted });
+  page.drawText(latin1(shopDisplayName(s)), { x: 400, y, size: 8, font, color: muted });
+  drawCredit(page, width, font);
   return doc.save();
 }
 
@@ -539,13 +504,19 @@ export async function buildInventoryPdf() {
     INSUMO: "Insumo",
   };
 
-  const logo = await loadLogo(doc);
+  const logo = await loadShopLogo(doc, s);
   let page = doc.addPage([W, H]);
   let pageNo = 1;
   const header = () => {
     page.drawRectangle({ x: 0, y: H - 64, width: W, height: 64, color: rgb(0.05, 0.07, 0.13) });
     page.drawRectangle({ x: 0, y: H - 68, width: W, height: 4, color: brass });
-    const logoX = drawLogo(page, logo, H, 40);
+    let logoX = margin;
+    if (logo) {
+      const box = 40;
+      const scale = Math.min(box / logo.width, box / logo.height);
+      page.drawImage(logo, { x: margin, y: H - 12 - box + (box - logo.height * scale) / 2, width: logo.width * scale, height: logo.height * scale });
+      logoX = margin + box + 10;
+    }
     page.drawText(latin1(tradeUpper(s)), { x: logoX, y: H - 40, size: 15, font: bold, color: brass });
     page.drawText("INVENTÁRIO DE ESTOQUE", { x: W - 300, y: H - 34, size: 12, font: bold, color: rgb(1, 1, 1) });
     page.drawText(`Gerado em ${dateTime(new Date())}  ·  página ${pageNo}`, {
@@ -634,6 +605,7 @@ export async function buildInventoryPdf() {
 type ReceiptLine =
   | { kind: "text"; text: string; size?: number; bold?: boolean; align?: "left" | "center" | "right" }
   | { kind: "pair"; left: string; right: string; size?: number; bold?: boolean }
+  | { kind: "image"; dataUrl: string }
   | { kind: "sep" }
   | { kind: "space"; h?: number };
 
@@ -652,6 +624,7 @@ async function renderReceipt(widthMm: number, lines: ReceiptLine[]) {
   type Drawn =
     | { kind: "text"; text: string; size: number; bold: boolean; align: string; h: number }
     | { kind: "pair"; left: string; right: string; size: number; bold: boolean; h: number }
+    | { kind: "image"; img: PDFImage; w: number; h: number }
     | { kind: "sep"; h: number }
     | { kind: "space"; h: number };
   const drawn: Drawn[] = [];
@@ -673,7 +646,20 @@ async function renderReceipt(widthMm: number, lines: ReceiptLine[]) {
   };
 
   for (const line of lines) {
-    if (line.kind === "sep") drawn.push({ kind: "sep", h: base + 4 });
+    if (line.kind === "image") {
+      const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(line.dataUrl);
+      if (m) {
+        try {
+          const bytes = Buffer.from(m[2], "base64");
+          const img = m[1] === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+          const maxW = Math.min(usable * 0.6, 36 * MM);
+          const maxH = 24 * MM;
+          const scale = Math.min(maxW / img.width, maxH / img.height);
+          drawn.push({ kind: "image", img, w: img.width * scale, h: img.height * scale + 6 });
+        } catch { /* logo inválida: cupom sai só com texto */ }
+      }
+    }
+    else if (line.kind === "sep") drawn.push({ kind: "sep", h: base + 4 });
     else if (line.kind === "space") drawn.push({ kind: "space", h: line.h ?? 6 });
     else if (line.kind === "pair") {
       const size = line.size ?? base;
@@ -723,7 +709,9 @@ async function renderReceipt(widthMm: number, lines: ReceiptLine[]) {
   let y = height - margin;
   for (const d of drawn) {
     y -= d.h;
-    if (d.kind === "sep") {
+    if (d.kind === "image") {
+      page.drawImage(d.img, { x: (W - d.w) / 2, y: y + 3, width: d.w, height: d.h - 6 });
+    } else if (d.kind === "sep") {
       const dash = "- ".repeat(Math.floor(usable / font.widthOfTextAtSize("- ", base)));
       page.drawText(dash.trim(), { x: margin, y: y + 2, size: base, font, color: ink });
     } else if (d.kind === "pair") {
@@ -744,16 +732,21 @@ async function renderReceipt(widthMm: number, lines: ReceiptLine[]) {
 }
 
 function shopHeader(s: Settings, base: number): ReceiptLine[] {
-  const lines: ReceiptLine[] = [
-    { kind: "text", text: tradeUpper(s), size: base + 4, bold: true, align: "center" },
-  ];
-  const comp = clean(s.companyName);
-  if (comp && comp.toUpperCase() !== tradeUpper(s))
-    lines.push({ kind: "text", text: comp, align: "center" });
-  if (companyLine(s)) lines.push({ kind: "text", text: companyLine(s), size: base - 1, align: "center" });
-  if (addr(s)) lines.push({ kind: "text", text: addr(s), size: base - 1, align: "center" });
+  const lines: ReceiptLine[] = [];
+  if (s.shopLogo) lines.push({ kind: "image", dataUrl: s.shopLogo });
+  lines.push({ kind: "text", text: tradeUpper(s), size: base + 4, bold: true, align: "center" });
+  for (const lineText of shopSubLines(s))
+    lines.push({ kind: "text", text: lineText, size: base - 1, align: "center" });
   lines.push({ kind: "sep" });
   return lines;
+}
+
+/** Crédito discreto no fim do cupom, abaixo da assinatura. */
+function creditLines(base: number): ReceiptLine[] {
+  return [
+    { kind: "space", h: 10 },
+    { kind: "text", text: "Gerado pelo Assistec System", size: base - 2, align: "center" },
+  ];
 }
 
 async function buildOsReceipt(id: string, widthMm: number) {
@@ -817,13 +810,14 @@ async function buildOsReceipt(id: string, widthMm: number) {
     lines.push({ kind: "text", text: `Previsao: ${dateTime(os.estimatedReadyAt)}`, bold: true });
   lines.push({ kind: "text", text: `Garantia: ${os.warrantyDays} dias` });
   if (clean(s.pixKey)) lines.push({ kind: "text", text: `PIX: ${s.pixKey}`, bold: true });
-  if (s.osTerms) lines.push({ kind: "sep" }, { kind: "text", text: s.osTerms, size: base - 2 });
+  if (s.osTerms) lines.push({ kind: "sep" }, { kind: "text", text: s.osTerms, size: base - 2, bold: true });
   lines.push(
     { kind: "space", h: 26 },
     { kind: "text", text: "___________________________", align: "center" },
     { kind: "text", text: "Assinatura do cliente", size: base - 1, align: "center" },
     { kind: "space", h: 14 },
-    { kind: "text", text: "Guarde este comprovante.", size: base - 1, align: "center" }
+    { kind: "text", text: "Guarde este comprovante.", size: base - 1, align: "center" },
+    ...creditLines(base)
   );
   return renderReceipt(widthMm, lines);
 }
@@ -857,12 +851,13 @@ async function buildQuoteReceipt(id: string, widthMm: number) {
   lines.push({ kind: "sep" });
   if (q.discount) lines.push({ kind: "pair", left: "Desconto", right: `- ${money(q.discount)}` });
   lines.push({ kind: "pair", left: "TOTAL", right: money(q.total), size: base + 3, bold: true });
-  if (q.notes) lines.push({ kind: "sep" }, { kind: "text", text: q.notes, size: base - 1 });
+  if (q.notes) lines.push({ kind: "sep" }, { kind: "text", text: q.notes, size: base - 1, bold: true });
   if (clean(s.pixKey)) lines.push({ kind: "text", text: `PIX: ${s.pixKey}`, bold: true });
   lines.push(
     { kind: "space", h: 26 },
     { kind: "text", text: "___________________________", align: "center" },
-    { kind: "text", text: "De acordo do cliente", size: base - 1, align: "center" }
+    { kind: "text", text: "De acordo do cliente", size: base - 1, align: "center" },
+    ...creditLines(base)
   );
   return renderReceipt(widthMm, lines);
 }
@@ -909,12 +904,13 @@ async function buildInvoiceReceipt(id: string, widthMm: number) {
   lines.push({ kind: "pair", left: "TOTAL", right: money(inv.total), size: base + 3, bold: true });
   lines.push({ kind: "pair", left: "Pago", right: money(paid) });
   lines.push({ kind: "text", text: `Status: ${inv.status}` });
-  if (inv.notes) lines.push({ kind: "sep" }, { kind: "text", text: inv.notes, size: base - 1 });
+  if (inv.notes) lines.push({ kind: "sep" }, { kind: "text", text: inv.notes, size: base - 1, bold: true });
   if (clean(s.pixKey)) lines.push({ kind: "text", text: `PIX: ${s.pixKey}`, bold: true });
   lines.push(
     { kind: "space", h: 26 },
     { kind: "text", text: "___________________________", align: "center" },
-    { kind: "text", text: "Assinatura / carimbo", size: base - 1, align: "center" }
+    { kind: "text", text: "Assinatura / carimbo", size: base - 1, align: "center" },
+    ...creditLines(base)
   );
   return renderReceipt(widthMm, lines);
 }

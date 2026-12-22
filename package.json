@@ -83,7 +83,7 @@
     "start": "next start",
     "dist:linux": "electron-builder --linux --x64"
   },
-  "version": "0.1.9",
+  "version": "0.1.10",
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/nodemailer": "^8.0.2",
