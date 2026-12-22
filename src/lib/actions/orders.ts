@@ -8,6 +8,7 @@ import { currentUser, formNum, formOpt, formStr, nextNumber, newPublicToken } fr
 import { recalcOrder } from "@/lib/order-totals";
 import { notifyReadyByEmail } from "@/lib/email";
 import { queueTrackingSync } from "@/lib/tracking-sync";
+import { queueOwnerSync } from "@/lib/owner-sync";
 
 type ItemInput = {
   type: string;
@@ -101,6 +102,7 @@ export async function createWorkOrder(formData: FormData) {
   // Acompanhar OS: espelha o resumo na nuvem em segundo plano (nunca
   // bloqueia a criação; sem licença ou sem internet, só não sobe agora).
   queueTrackingSync(os.id);
+  queueOwnerSync();
   revalidatePath("/os");
   revalidatePath("/clientes");
   revalidatePath("/equipamentos");
@@ -140,6 +142,7 @@ export async function updateWorkOrderMeta(formData: FormData) {
   await recalcOrder(id);
   // Previsão/dados podem ter mudado: atualiza o acompanhamento.
   queueTrackingSync(id);
+  queueOwnerSync();
   revalidatePath(`/os/${id}`);
 }
 
@@ -198,6 +201,7 @@ async function applyWorkOrderStatus(id: string, status: OsStatus) {
   // Acompanhar OS: o cliente vê o status novo no link (segundo plano,
   // sem travar a mudança de status nem o Kanban).
   queueTrackingSync(id);
+  queueOwnerSync();
   revalidatePath("/os");
   revalidatePath(`/os/${id}`);
   revalidatePath("/painel");

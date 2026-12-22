@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a0f1c">
+<meta name="description" content="Painel do dono da loja: ordens de serviço, caixa e estoque do Assistec System, de qualquer lugar.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://pvceewmmhnsjebdjfwlj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'">
+<title>Painel do dono · Assistec System</title>
+<link rel="icon" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Painel Assistec">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0f1c; --bg2:#0e1628; --card:#121c33; --card2:#16223d;
+    --line:#223258; --text:#f2f5fb; --muted:#9db0d3; --accent:#2b8fff;
+    --accent2:#1f6fd6; --ok:#2fd68a; --warn:#ffb648; --bad:#ff6b6b;
+    --radius:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:Poppins,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1100px 520px at 80% -10%,#173a6e55,transparent),var(--bg);
+    color:var(--text);line-height:1.5;min-height:100dvh;
+    -webkit-tap-highlight-color:transparent;
+  }
+  [hidden]{display:none !important}
+  button{font-family:inherit;cursor:pointer}
+  input{font-family:inherit}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+
+  /* ---------- Login ---------- */
+  .login{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 16px}
+  .login .logo{width:96px;height:96px;object-fit:contain;filter:drop-shadow(0 18px 34px #2b8fff55)}
+  .login h1{font-size:clamp(26px,6vw,36px);font-weight:800;text-align:center;margin-top:14px;line-height:1.15}
+  .login h1 em{color:var(--accent);font-style:normal}
+  .login .sub{color:var(--muted);text-align:center;max-width:440px;margin:10px auto 26px;font-size:15px}
+  .login-card{
+    width:100%;max-width:460px;background:linear-gradient(180deg,var(--card2),var(--card));
+    border:1px solid var(--line);border-radius:20px;padding:26px 24px;
+    box-shadow:0 30px 80px #0009;
+  }
+  .login-card label{display:block;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:9px}
+  .key-row{display:flex;gap:8px}
+  .key-input{
+    flex:1;min-width:0;background:#0c1426;border:1.5px solid var(--line);color:var(--text);
+    border-radius:13px;padding:15px 14px;font-size:16px;font-weight:600;letter-spacing:.03em;
+    text-transform:uppercase;outline:none;transition:border-color .15s;
+  }
+  .key-input::placeholder{color:#5f7296;font-weight:500;text-transform:none;letter-spacing:0}
+  .key-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #2b8fff33}
+  .icon-btn{
+    flex:none;width:52px;border-radius:13px;border:1.5px solid var(--line);
+    background:#0c1426;color:var(--muted);display:flex;align-items:center;justify-content:center;
+  }
+  .icon-btn svg{width:20px;height:20px}
+  .icon-btn:hover{color:var(--text)}
+  .btn{
+    display:flex;align-items:center;justify-content:center;gap:9px;width:100%;
+    background:var(--accent);color:#fff;font-weight:700;font-size:16px;
+    padding:15px 22px;border-radius:13px;border:0;margin-top:16px;
+    box-shadow:0 12px 28px #2b8fff44;transition:background .15s,opacity .15s;
+  }
+  .btn:hover{background:var(--accent2)}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn svg{width:19px;height:19px;flex:none}
+  .login-error{
+    margin-top:16px;border-radius:13px;padding:14px 16px;font-size:14px;line-height:1.55;
+    background:#ff6b6b1a;border:1px solid #ff6b6b55;color:#ffc9c9;
+  }
+  .login-error.warn{background:#ffb6481a;border-color:#ffb64855;color:#ffe1b0}
+  .login-error b{display:block;color:#fff;margin-bottom:3px;font-size:14.5px}
+  .login-hint{margin-top:16px;color:var(--muted);font-size:13px;line-height:1.6;text-align:center}
+  .login-hint b{color:var(--text);font-weight:600}
+  .install-btn{
+    margin-top:18px;background:none;border:1px solid var(--line);color:var(--muted);
+    border-radius:999px;padding:9px 18px;font-size:13.5px;font-weight:600;
+    display:flex;align-items:center;gap:8px;
+  }
+  .install-btn svg{width:16px;height:16px}
+  .install-btn:hover{color:var(--text);border-color:var(--accent)}
+  .login footer{margin-top:30px;color:#64789c;font-size:12.5px;text-align:center;line-height:1.6}
+  .login footer strong{color:var(--muted)}
+
+  /* ---------- Dashboard ---------- */
+  header.top{
+    position:sticky;top:0;z-index:50;background:#0a0f1ce8;backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .top-row{display:flex;align-items:center;gap:12px;padding:11px 0}
+  .top-row img{width:40px;height:40px;border-radius:10px;flex:none}
+  .top-row .shop{min-width:0;flex:1}
+  .top-row .shop b{font-size:16.5px;display:block;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top-row .shop span{color:var(--muted);font-size:12.5px;display:block;line-height:1.25}
+  .top-row .shop span.stale{color:var(--warn)}
+  .top-btn{
+    flex:none;display:flex;align-items:center;gap:7px;background:var(--card);
+    border:1px solid var(--line);color:var(--text);border-radius:11px;
+    padding:9px 14px;font-size:13.5px;font-weight:600;
+  }
+  .top-btn svg{width:16px;height:16px}
+  .top-btn:hover{border-color:var(--accent)}
+  .top-btn:disabled{opacity:.55;cursor:wait}
+  .top-btn .spin{animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  nav.sections{display:flex;gap:8px;padding:0 0 11px;overflow-x:auto;scrollbar-width:none}
+  nav.sections::-webkit-scrollbar{display:none}
+  nav.sections a{
+    flex:none;color:var(--muted);text-decoration:none;font-size:13.5px;font-weight:600;
+    border:1px solid var(--line);border-radius:999px;padding:6px 15px;background:var(--card);
+  }
+  nav.sections a:hover{color:var(--text);border-color:var(--accent)}
+  main.dash{padding:20px 0 44px}
+  .banner{
+    border-radius:13px;padding:13px 16px;font-size:14px;margin-bottom:16px;line-height:1.55;
+    background:#ffb6481a;border:1px solid #ffb64855;color:#ffe1b0;
+  }
+  .banner.error{background:#ff6b6b1a;border-color:#ff6b6b55;color:#ffc9c9}
+  section.block{margin-bottom:30px;scroll-margin-top:118px}
+  .block-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:13px}
+  .block-head h2{font-size:20px;font-weight:700}
+  .block-head .hint{color:var(--muted);font-size:13px}
+  .panel{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .search{
+    width:100%;background:#0c1426;border:1.5px solid var(--line);color:var(--text);
+    border-radius:12px;padding:12px 14px 12px 42px;font-size:15px;outline:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239db0d3' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:13px center;background-size:18px;
+  }
+  .search:focus{border-color:var(--accent);box-shadow:0 0 0 3px #2b8fff33}
+  .search::placeholder{color:#5f7296}
+  .empty{color:var(--muted);text-align:center;padding:26px 12px;font-size:14.5px;line-height:1.6}
+
+  /* Status cards / filtro */
+  .status-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-bottom:14px}
+  .status-card{
+    text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:14px;
+    padding:12px 13px;color:var(--text);transition:border-color .15s,background .15s;
+  }
+  .status-card:hover{border-color:var(--accent)}
+  .status-card.on{border-color:var(--accent);background:#2b8fff1f;box-shadow:0 0 0 2px #2b8fff44}
+  .status-card .n{font-size:24px;font-weight:800;line-height:1.1;display:flex;align-items:center;gap:8px}
+  .status-card .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .status-card .l{color:var(--muted);font-size:12px;font-weight:600;line-height:1.3;margin-top:3px;display:block}
+  .status-card.zero{opacity:.45}
+  .status-card.zero.on{opacity:1}
+
+  /* Lista de OS */
+  .os-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+  .os-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .os-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .os-code{font-weight:800;font-size:16px;color:var(--accent)}
+  .pill{padding:2.5px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+  .os-total{margin-left:auto;font-weight:700;font-size:15.5px;text-align:right}
+  .os-total small{display:block;color:var(--warn);font-weight:600;font-size:12px}
+  .os-who{margin-top:5px;font-size:14.5px;font-weight:600}
+  .os-who span{color:var(--muted);font-weight:500}
+  .os-meta{margin-top:3px;color:var(--muted);font-size:12.5px;display:flex;gap:14px;flex-wrap:wrap}
+  .os-meta .late{color:var(--bad);font-weight:600}
+  .list-note{color:var(--muted);font-size:13px;text-align:center;margin-top:14px}
+
+  /* Caixa */
+  .cash-state{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .cash-badge{padding:4px 13px;border-radius:999px;font-size:13px;font-weight:700}
+  .cash-badge.open{background:#2fd68a22;color:var(--ok)}
+  .cash-badge.closed{background:#ff6b6b1f;color:var(--bad)}
+  .cash-state span{color:var(--muted);font-size:13px}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .stat{background:#0c1426;border:1px solid var(--line);border-radius:14px;padding:15px 16px}
+  .stat .k{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;display:block}
+  .stat .v{font-size:clamp(17px,4.6vw,23px);font-weight:800;display:block;margin-top:3px;white-space:nowrap}
+  .stat.hero{border-color:#2b8fff66;background:#2b8fff14}
+  .stat.hero .v{color:var(--accent)}
+  .sub-h{font-size:14px;font-weight:700;margin:20px 0 10px}
+  .method-row{display:flex;align-items:center;gap:12px;padding:7px 0;font-size:14px}
+  .method-row .m{flex:none;width:132px;color:var(--muted);font-weight:500}
+  .method-row .bar{flex:1;height:8px;border-radius:99px;background:#0c1426;overflow:hidden}
+  .method-row .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+  .method-row .amt{flex:none;font-weight:700;min-width:92px;text-align:right}
+  .rows{display:flex;flex-direction:column}
+  .row-item{display:flex;align-items:center;gap:11px;padding:10px 2px;border-bottom:1px solid #22325888;font-size:14px}
+  .row-item:last-child{border-bottom:0}
+  .row-item .main{flex:1;min-width:0}
+  .row-item .main b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row-item .main span{color:var(--muted);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row-item .amt{flex:none;font-weight:700;text-align:right}
+  .row-item .amt.pos{color:var(--ok)}
+  .row-item .amt.neg{color:var(--bad)}
+  .row-item .amt small{display:block;color:var(--muted);font-weight:500;font-size:12px}
+
+  /* Estoque */
+  .stock-summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .stock-summary .stat{flex:1;min-width:140px}
+  .stat.alert{border-color:#ffb64866;background:#ffb64812}
+  .stat.alert .v{color:var(--warn)}
+  .stock-list{margin-top:6px}
+  .stock-item .qty{flex:none;text-align:right}
+  .stock-item .qty b{font-size:16px}
+  .stock-item .qty span{display:block;color:var(--muted);font-size:12px}
+  .stock-item.low{background:#ffb6480d;border-radius:10px;padding-left:10px;padding-right:10px}
+  .stock-item.low .qty b{color:var(--warn)}
+  .low-tag{padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:#ffb64822;color:var(--warn);white-space:nowrap}
+  .out-tag{background:#ff6b6b22;color:var(--bad)}
+
+  .dash footer{color:#64789c;font-size:12.5px;text-align:center;line-height:1.7;padding-bottom:8px}
+  .dash footer strong{color:var(--muted)}
+
+  .loading{display:flex;flex-direction:column;align-items:center;gap:14px;padding:64px 16px;color:var(--muted)}
+  .spinner{width:44px;height:44px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+
+  @media (min-width:860px){
+    .cols{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start}
+    .status-grid{grid-template-columns:repeat(auto-fill,minmax(142px,1fr))}
+    .os-list{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  }
+  .stock-item .main b{white-space:normal;overflow:visible}
+  @media (max-width:560px){
+    .status-grid{grid-template-columns:repeat(3,1fr);gap:8px}
+    .status-card{padding:10px 11px}
+    .status-card .n{font-size:20px}
+    .status-card .l{font-size:11.5px}
+  }
+  @media (max-width:480px){
+    .top-btn .lbl{display:none}
+    .top-btn{padding:9px 11px}
+    .method-row .m{width:104px}
+    .method-row .amt{min-width:82px}
+    .panel{padding:15px 14px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ===================== LOGIN ===================== -->
+<div id="view-login" class="login" hidden>
+  <img class="logo" src="logo.png" alt="Assistec System">
+  <h1>Painel do <em>dono</em></h1>
+  <p class="sub">Veja as ordens de serviço, o caixa e o estoque da sua loja de qualquer lugar, direto do celular.</p>
+
+  <form class="login-card" id="login-form" autocomplete="off">
+    <label for="license-key">Chave de licença da loja</label>
+    <div class="key-row">
+      <input class="key-input" id="license-key" type="password" name="license-key"
+             placeholder="Cole a chave da sua licença" autocomplete="off"
+             autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+      <button class="icon-btn" id="btn-toggle-key" type="button" aria-label="Mostrar ou esconder a chave">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+    <div class="login-error" id="login-error" hidden role="alert"></div>
+    <button class="btn" id="btn-login" type="submit">
+      <span id="btn-login-label">Entrar no painel</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </button>
+    <p class="login-hint">É a mesma chave que ativa o Assistec System no computador da loja.<br>
+    <b>A chave não fica salva</b> neste aparelho — só a sessão do painel.</p>
+  </form>
+
+  <button class="install-btn" id="btn-install" type="button" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+    Instalar o painel no celular
+  </button>
+
+  <footer>Painel gerado pelo <strong>Assistec System</strong><br>Só quem tem a chave da loja entra aqui.</footer>
+</div>
+
+<!-- ===================== DASHBOARD ===================== -->
+<div id="view-dash" hidden>
+  <header class="top">
+    <div class="wrap">
+      <div class="top-row">
+        <img src="logo.png" alt="">
+        <div class="shop">
+          <b id="shop-name">Minha loja</b>
+          <span id="synced-at">Carregando…</span>
+        </div>
+        <button class="top-btn" id="btn-refresh" type="button" aria-label="Atualizar agora">
+          <svg id="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+          <span class="lbl">Atualizar</span>
+        </button>
+        <button class="top-btn" id="btn-logout" type="button" aria-label="Sair do painel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+          <span class="lbl">Sair</span>
+        </button>
+      </div>
+      <nav class="sections" aria-label="Seções do painel">
+        <a href="#sec-os">Ordens de serviço</a>
+        <a href="#sec-caixa">Caixa</a>
+        <a href="#sec-estoque">Estoque</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="dash wrap">
+    <div class="banner" id="dash-banner" hidden role="alert"></div>
+
+    <div class="loading" id="dash-loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Buscando os dados da loja…</p>
+    </div>
+
+    <div id="dash-content" hidden>
+      <!-- OS -->
+      <section class="block" id="sec-os">
+        <div class="block-head">
+          <h2>Ordens de serviço</h2>
+          <span class="hint" id="os-count-hint"></span>
+        </div>
+        <div class="status-grid" id="status-grid" role="group" aria-label="Filtrar por status"></div>
+        <input class="search" id="os-search" type="search" placeholder="Buscar por código, cliente ou aparelho…" autocomplete="off">
+        <div class="os-list" id="os-list"></div>
+        <p class="list-note" id="os-list-note" hidden></p>
+      </section>
+
+      <div class="cols">
+        <!-- Caixa -->
+        <section class="block" id="sec-caixa">
+          <div class="block-head"><h2>Caixa</h2></div>
+          <div class="panel">
+            <div class="cash-state" id="cash-state"></div>
+            <div class="stats">
+              <div class="stat hero"><span class="k">Vendas de hoje</span><span class="v" id="cash-today-sales">—</span></div>
+              <div class="stat hero"><span class="k">Recebido hoje</span><span class="v" id="cash-today-received">—</span></div>
+              <div class="stat"><span class="k">Últimos 7 dias</span><span class="v" id="cash-7">—</span></div>
+              <div class="stat"><span class="k">Últimos 30 dias</span><span class="v" id="cash-30">—</span></div>
+            </div>
+            <h3 class="sub-h">Recebido hoje, por forma de pagamento</h3>
+            <div id="cash-methods"></div>
+            <h3 class="sub-h">Vendas recentes</h3>
+            <div class="rows" id="cash-sales"></div>
+            <h3 class="sub-h">Movimentações recentes</h3>
+            <div class="rows" id="cash-movements"></div>
+          </div>
+        </section>
+
+        <!-- Estoque -->
+        <section class="block" id="sec-estoque">
+          <div class="block-head"><h2>Estoque</h2></div>
+          <div class="stock-summary">
+            <div class="stat"><span class="k">Produtos cadastrados</span><span class="v" id="stock-total">—</span></div>
+            <div class="stat" id="stock-low-stat"><span class="k">Estoque baixo</span><span class="v" id="stock-low">—</span></div>
+          </div>
+          <div class="panel">
+            <input class="search" id="stock-search" type="search" placeholder="Buscar por nome ou SKU…" autocomplete="off">
+            <div class="rows stock-list" id="stock-list"></div>
+            <p class="list-note" id="stock-list-note" hidden></p>
+          </div>
+        </section>
+      </div>
+
+      <footer>
+        Os dados vêm do programa da loja e atualizam sozinhos a cada minuto.<br>
+        Painel gerado pelo <strong>Assistec System</strong>
+      </footer>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Edge Function do painel do dono (projeto Assistec-Nuvem). A chave
+  // abaixo é a publishable (pública, a mesma do backup/Acompanhar OS);
+  // quem protege os dados é a chave de licença da loja, trocada por uma
+  // sessão temporária no login. A chave de licença nunca é salva aqui.
+  var API_URL = "https://pvceewmmhnsjebdjfwlj.supabase.co/functions/v1/owner-panel";
+  var API_KEY = "sb_publishable_I2uc4AdUyO7bVaYrk2oEow_Szew8MVn";
+  var SESSION_STORAGE_KEY = "assistec-owner-panel-session";
+  var AUTO_REFRESH_MS = 60000;
+  var OS_RENDER_LIMIT = 100;
+  var STOCK_RENDER_LIMIT = 100;
+
+  // Mesmos status e rótulos do programa (src/lib/constants.ts).
+  var STATUS_ORDER = [
+    "ABERTA", "TRIAGEM", "DIAGNOSTICO", "AGUARDANDO_APROVACAO",
+    "AGUARDANDO_PECA", "EM_REPARO", "CONTROLE_QUALIDADE", "PRONTA",
+    "ENTREGUE", "GARANTIA", "CANCELADA"
+  ];
+  var STATUS = {
+    ABERTA:               { label: "Aberta",                color: "#94a3b8" },
+    TRIAGEM:              { label: "Triagem",               color: "#38bdf8" },
+    DIAGNOSTICO:          { label: "Diagnóstico",           color: "#818cf8" },
+    AGUARDANDO_APROVACAO: { label: "Aguardando aprovação",  color: "#ffb648" },
+    AGUARDANDO_PECA:      { label: "Aguardando peça",       color: "#fb923c" },
+    EM_REPARO:            { label: "Em reparo",             color: "#2b8fff" },
+    CONTROLE_QUALIDADE:   { label: "Controle de qualidade", color: "#a78bfa" },
+    PRONTA:               { label: "Pronta",                color: "#2fd68a" },
+    ENTREGUE:             { label: "Entregue",              color: "#2dd4bf" },
+    GARANTIA:             { label: "Garantia",              color: "#fb7185" },
+    CANCELADA:            { label: "Cancelada",             color: "#a1a1aa" }
+  };
+  var PAYMENT_METHODS = {
+    PIX: "PIX", DINHEIRO: "Dinheiro", CREDITO: "Cartão de crédito",
+    DEBITO: "Cartão de débito", BOLETO: "Boleto", TRANSFERENCIA: "Transferência"
+  };
+  var MOVEMENT_TYPES = {
+    ABERTURA: "Abertura de caixa", FECHAMENTO: "Fechamento de caixa",
+    SANGRIA: "Sangria", SUPRIMENTO: "Suprimento", REFORCO: "Suprimento",
+    ENTRADA: "Entrada", SAIDA: "Saída", VENDA: "Venda",
+    RECEBIMENTO: "Recebimento", DESPESA: "Despesa", AJUSTE: "Ajuste"
+  };
+  var NEGATIVE_MOVEMENTS = { SANGRIA: 1, SAIDA: 1, DESPESA: 1, FECHAMENTO: 1 };
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function norm(s) {
+    return String(s == null ? "" : s).toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  var moneyFmt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+  function money(v) {
+    var n = Number(v);
+    return moneyFmt.format(isFinite(n) ? n : 0);
+  }
+  function parseDate(iso) {
+    if (!iso) return null;
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function fmtTime(d) {
+    return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(d);
+  }
+  function fmtDayTime(iso) {
+    var d = parseDate(iso);
+    if (!d) return "—";
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var day = new Date(d); day.setHours(0, 0, 0, 0);
+    var diff = Math.round((day - today) / 86400000);
+    if (diff === 0) return "hoje, às " + fmtTime(d);
+    if (diff === 1) return "amanhã, às " + fmtTime(d);
+    if (diff === -1) return "ontem, às " + fmtTime(d);
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+    }).format(d).replace(",", " às");
+  }
+  function prettify(key) {
+    var s = String(key || "").replace(/_/g, " ").toLowerCase();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : "—";
+  }
+  function methodLabel(m) { return PAYMENT_METHODS[m] || prettify(m); }
+
+  // ---------- API ----------
+  function api(body) {
+    return fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: API_KEY },
+      body: JSON.stringify(body),
+      cache: "no-store"
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        return { status: res.status, data: data };
+      });
+    });
+  }
+
+  // ---------- Sessão (só a sessão; a chave de licença nunca é salva) ----------
+  function saveSession(session, expiresAt, shopName) {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+        session: session, expiresAt: expiresAt || null, shopName: shopName || ""
+      }));
+    } catch (e) { /* sem storage: sessão vive só nesta aba */ }
+  }
+  function loadSession() {
+    try {
+      var raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      if (!s || !s.session) return null;
+      var exp = parseDate(s.expiresAt);
+      if (exp && exp.getTime() <= Date.now()) { clearSession(); return null; }
+      return s;
+    } catch (e) { return null; }
+  }
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+  }
+
+  // ---------- Estado ----------
+  var state = {
+    session: null,
+    shopName: "",
+    data: null,
+    statusFilter: "TODAS",
+    osQuery: "",
+    stockQuery: "",
+    refreshing: false,
+    timer: null
+  };
+
+  function showLogin() {
+    stopAutoRefresh();
+    $("view-dash").hidden = true;
+    $("view-login").hidden = false;
+  }
+  function showDash() {
+    $("view-login").hidden = true;
+    $("view-dash").hidden = false;
+  }
+
+  // ---------- Login ----------
+  function loginError(title, msg, warn) {
+    var box = $("login-error");
+    box.innerHTML = "";
+    box.className = "login-error" + (warn ? " warn" : "");
+    if (title) box.appendChild(el("b", null, title));
+    box.appendChild(document.createTextNode(msg));
+    box.hidden = false;
+  }
+  function hideLoginError() { $("login-error").hidden = true; }
+
+  function describeLoginFailure(reason) {
+    switch (reason) {
+      case "not_synced":
+        return {
+          warn: true,
+          title: "A loja ainda não sincronizou",
+          msg: "Abra o Assistec System atualizado no computador da loja, com a licença ativada, e deixe o programa aberto por alguns minutos. Depois volte aqui e tente entrar de novo."
+        };
+      case "invalid_license": case "invalid_key": case "not_found":
+      case "license_not_found": case "unauthorized":
+        return {
+          title: "Chave não reconhecida",
+          msg: "Confira se copiou a chave inteira, sem espaços, e tente de novo. É a mesma chave que ativa o programa no computador da loja."
+        };
+      case "expired": case "license_expired":
+        return {
+          title: "Licença vencida",
+          msg: "A licença desta loja venceu. Renove a licença para voltar a usar o programa e o painel."
+        };
+      case "inactive": case "blocked": case "suspended": case "revoked":
+        return {
+          title: "Licença inativa",
+          msg: "Esta licença está inativa no momento. Fale com o suporte do Assistec System para regularizar."
+        };
+      case "rate_limited": case "too_many_attempts":
+        return {
+          warn: true,
+          title: "Muitas tentativas",
+          msg: "Aguarde alguns minutos e tente entrar novamente."
+        };
+      default:
+        return {
+          title: "Não deu para entrar",
+          msg: "Algo falhou do nosso lado. Confira sua internet e tente de novo em instantes."
+        };
+    }
+  }
+
+  $("btn-toggle-key").addEventListener("click", function () {
+    var input = $("license-key");
+    input.type = input.type === "password" ? "text" : "password";
+    input.focus();
+  });
+
+  $("login-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var key = $("license-key").value.trim();
+    hideLoginError();
+    if (!key) {
+      loginError("Cole a chave de licença", "O campo está vazio. Cole a chave da loja para entrar.");
+      $("license-key").focus();
+      return;
+    }
+    var btn = $("btn-login");
+    btn.disabled = true;
+    $("btn-login-label").textContent = "Entrando…";
+    api({ action: "login", licenseKey: key }).then(function (r) {
+      var data = r.data;
+      if (data && data.ok === true && data.session) {
+        // A chave sai da tela e nunca é salva; fica só a sessão.
+        $("license-key").value = "";
+        state.session = data.session;
+        state.shopName = data.shopName || "";
+        saveSession(data.session, data.expiresAt, data.shopName);
+        enterDash();
+        return;
+      }
+      var f = describeLoginFailure(data && data.reason);
+      loginError(f.title, f.msg, f.warn);
+    }).catch(function () {
+      loginError("Sem conexão", "Não deu para falar com o servidor. Confira sua internet e tente de novo.");
+    }).then(function () {
+      btn.disabled = false;
+      $("btn-login-label").textContent = "Entrar no painel";
+    });
+  });
+
+  $("btn-logout").addEventListener("click", function () {
+    clearSession();
+    state.session = null;
+    state.data = null;
+    state.statusFilter = "TODAS";
+    state.osQuery = "";
+    state.stockQuery = "";
+    $("os-search").value = "";
+    $("stock-search").value = "";
+    hideLoginError();
+    showLogin();
+  });
+
+  // ---------- Dashboard ----------
+  function enterDash() {
+    showDash();
+    $("shop-name").textContent = state.shopName || "Minha loja";
+    $("dash-content").hidden = !state.data;
+    $("dash-loading").hidden = !!state.data;
+    hideBanner();
+    refresh();
+    startAutoRefresh();
+  }
+
+  function showBanner(msg, isError) {
+    var b = $("dash-banner");
+    b.textContent = msg;
+    b.className = "banner" + (isError ? " error" : "");
+    b.hidden = false;
+  }
+  function hideBanner() { $("dash-banner").hidden = true; }
+
+  function sessionExpired() {
+    clearSession();
+    state.session = null;
+    state.data = null;
+    showLogin();
+    loginError("Sessão expirada", "Por segurança, cole a chave de licença de novo para continuar.", true);
+  }
+
+  function refresh() {
+    if (!state.session || state.refreshing) return;
+    state.refreshing = true;
+    var btn = $("btn-refresh");
+    btn.disabled = true;
+    $("refresh-icon").classList.add("spin");
+    api({ action: "dashboard", session: state.session }).then(function (r) {
+      var data = r.data;
+      if (data && data.ok === true) {
+        state.data = data;
+        hideBanner();
+        render(data);
+        return;
+      }
+      var reason = data && data.reason;
+      if (r.status === 401 || r.status === 403 ||
+          reason === "session_expired" || reason === "invalid_session" ||
+          reason === "unauthorized" || reason === "expired") {
+        sessionExpired();
+        return;
+      }
+      if (state.data) {
+        showBanner("Não deu para atualizar agora. Mostrando os últimos dados recebidos — tente de novo em instantes.", true);
+      } else {
+        $("dash-loading").hidden = true;
+        showBanner("Não deu para carregar os dados da loja. Confira sua internet e toque em Atualizar.", true);
+      }
+    }).catch(function () {
+      if (state.data) {
+        showBanner("Sem conexão no momento. Mostrando os últimos dados recebidos.", true);
+      } else {
+        $("dash-loading").hidden = true;
+        showBanner("Sem conexão. Confira sua internet e toque em Atualizar.", true);
+      }
+    }).then(function () {
+      state.refreshing = false;
+      btn.disabled = false;
+      $("refresh-icon").classList.remove("spin");
+    });
+  }
+
+  $("btn-refresh").addEventListener("click", refresh);
+
+  function startAutoRefresh() {
+    stopAutoRefresh();
+    state.timer = setInterval(function () {
+      if (!document.hidden && state.session) refresh();
+    }, AUTO_REFRESH_MS);
+  }
+  function stopAutoRefresh() {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && state.session && !$("view-dash").hidden) refresh();
+  });
+
+  // ---------- Render ----------
+  function render(data) {
+    $("dash-loading").hidden = true;
+    $("dash-content").hidden = false;
+
+    var shop = data.shop || {};
+    if (shop.name) {
+      state.shopName = shop.name;
+      $("shop-name").textContent = shop.name;
+    }
+    renderSyncedAt(data.syncedAt);
+    renderOrders(data.orders || []);
+    renderCash(data.cash || {});
+    renderStock(data.stock || {});
+  }
+
+  function renderSyncedAt(iso) {
+    var node = $("synced-at");
+    var d = parseDate(iso);
+    if (!d) {
+      node.textContent = "Painel do dono";
+      node.className = "";
+      return;
+    }
+    var ageMin = Math.round((Date.now() - d.getTime()) / 60000);
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var sameDay = d.getTime() >= today.getTime();
+    var text = sameDay
+      ? "Atualizado às " + fmtTime(d)
+      : "Atualizado em " + fmtDayTime(iso);
+    if (ageMin >= 2 && ageMin < 60) text += " · há " + ageMin + " min";
+    else if (ageMin >= 60 && ageMin < 60 * 24) {
+      var h = Math.floor(ageMin / 60);
+      text += " · há " + h + (h === 1 ? " hora" : " horas");
+    }
+    node.textContent = text;
+    node.className = ageMin > 30 ? "stale" : "";
+    if (ageMin > 30) {
+      showBanner("Os dados estão parados há um tempo. Para atualizar, deixe o Assistec System aberto no computador da loja, com internet.", false);
+    }
+  }
+
+  // ----- OS -----
+  function statusInfo(status) {
+    return STATUS[status] || { label: prettify(status), color: "#9db0d3" };
+  }
+
+  function renderOrders(orders) {
+    var counts = {};
+    orders.forEach(function (o) { counts[o.status] = (counts[o.status] || 0) + 1; });
+    var open = orders.filter(function (o) {
+      return o.status !== "ENTREGUE" && o.status !== "CANCELADA";
+    }).length;
+    $("os-count-hint").textContent = orders.length
+      ? open + " em andamento · " + orders.length + " no total"
+      : "";
+
+    var grid = $("status-grid");
+    grid.innerHTML = "";
+    grid.appendChild(statusCard("TODAS", "Todas", orders.length, "#2b8fff"));
+    STATUS_ORDER.forEach(function (s) {
+      grid.appendChild(statusCard(s, STATUS[s].label, counts[s] || 0, STATUS[s].color));
+    });
+    renderOrderList(orders);
+  }
+
+  function statusCard(value, label, count, color) {
+    var btn = el("button", "status-card" +
+      (state.statusFilter === value ? " on" : "") +
+      (count === 0 && value !== "TODAS" ? " zero" : ""));
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", state.statusFilter === value ? "true" : "false");
+    var n = el("span", "n");
+    var dot = el("span", "dot");
+    dot.style.background = color;
+    n.appendChild(dot);
+    n.appendChild(document.createTextNode(String(count)));
+    btn.appendChild(n);
+    btn.appendChild(el("span", "l", label));
+    btn.addEventListener("click", function () {
+      state.statusFilter = state.statusFilter === value && value !== "TODAS" ? "TODAS" : value;
+      if (state.data) renderOrders(state.data.orders || []);
+    });
+    return btn;
+  }
+
+  function renderOrderList(orders) {
+    var q = norm(state.osQuery).trim();
+    var filtered = orders.filter(function (o) {
+      if (state.statusFilter !== "TODAS" && o.status !== state.statusFilter) return false;
+      if (!q) return true;
+      return norm(o.code).indexOf(q) >= 0 ||
+             norm(o.customerName).indexOf(q) >= 0 ||
+             norm(o.deviceLabel).indexOf(q) >= 0;
+    }).slice().sort(function (a, b) {
+      var da = parseDate(a.updatedAt) || parseDate(a.createdAt);
+      var db = parseDate(b.updatedAt) || parseDate(b.createdAt);
+      return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+    });
+
+    var list = $("os-list");
+    list.innerHTML = "";
+    if (!filtered.length) {
+      var msg = orders.length
+        ? "Nenhuma OS encontrada com esse filtro. Toque em “Todas” ou limpe a busca."
+        : "Nenhuma ordem de serviço por aqui ainda. Assim que a loja abrir uma OS no programa, ela aparece neste painel.";
+      var empty = el("p", "empty", msg);
+      empty.style.gridColumn = "1 / -1";
+      list.appendChild(empty);
+    }
+    filtered.slice(0, OS_RENDER_LIMIT).forEach(function (o) {
+      list.appendChild(orderItem(o));
+    });
+    var note = $("os-list-note");
+    if (filtered.length > OS_RENDER_LIMIT) {
+      note.textContent = "Mostrando as " + OS_RENDER_LIMIT + " mais recentes de " +
+        filtered.length + ". Use a busca ou o filtro de status para achar uma OS específica.";
+      note.hidden = false;
+    } else {
+      note.hidden = true;
+    }
+  }
+
+  function orderItem(o) {
+    var info = statusInfo(o.status);
+    var item = el("article", "os-item");
+
+    var top = el("div", "os-top");
+    top.appendChild(el("span", "os-code", o.code || "OS"));
+    var pill = el("span", "pill", info.label);
+    pill.style.background = info.color + "26";
+    pill.style.color = info.color;
+    top.appendChild(pill);
+    var totalValue = Number(o.total) || 0;
+    var total = el("span", "os-total", totalValue > 0 ? money(totalValue) : "—");
+    var balance = Number(o.balance);
+    if (isFinite(balance) && balance > 0) {
+      total.appendChild(el("small", null, "falta " + money(balance)));
+    }
+    top.appendChild(total);
+    item.appendChild(top);
+
+    var who = el("p", "os-who", o.customerName || "Cliente");
+    if (o.deviceLabel) who.appendChild(el("span", null, " · " + o.deviceLabel));
+    item.appendChild(who);
+
+    var meta = el("p", "os-meta");
+    var finished = o.status === "ENTREGUE" || o.status === "CANCELADA";
+    if (o.forecastAt && !finished) {
+      var f = parseDate(o.forecastAt);
+      var late = f && f.getTime() < Date.now() && o.status !== "PRONTA";
+      var fspan = el("span", late ? "late" : null,
+        "Previsão: " + fmtDayTime(o.forecastAt) + (late ? " (atrasada)" : ""));
+      meta.appendChild(fspan);
+    }
+    if (o.createdAt) meta.appendChild(el("span", null, "Aberta " + fmtDayTime(o.createdAt)));
+    if (o.updatedAt) meta.appendChild(el("span", null, "Atualizada " + fmtDayTime(o.updatedAt)));
+    if (meta.childNodes.length) item.appendChild(meta);
+    return item;
+  }
+
+  $("os-search").addEventListener("input", function (ev) {
+    state.osQuery = ev.target.value;
+    if (state.data) renderOrderList(state.data.orders || []);
+  });
+
+  // ----- Caixa -----
+  function renderCash(cash) {
+    var stateBox = $("cash-state");
+    stateBox.innerHTML = "";
+    var badge = el("span", "cash-badge " + (cash.open ? "open" : "closed"),
+      cash.open ? "Caixa aberto" : "Caixa fechado");
+    stateBox.appendChild(badge);
+    if (cash.open && cash.openedAt) {
+      stateBox.appendChild(el("span", null, "aberto " + fmtDayTime(cash.openedAt)));
+    } else if (!cash.open) {
+      stateBox.appendChild(el("span", null, "abra o caixa no programa para registrar as vendas do dia"));
+    }
+
+    $("cash-today-sales").textContent = money(cash.todaySales);
+    $("cash-today-received").textContent = money(cash.todayReceived);
+    $("cash-7").textContent = money(cash.last7Sales);
+    $("cash-30").textContent = money(cash.last30Sales);
+
+    var methodsBox = $("cash-methods");
+    methodsBox.innerHTML = "";
+    var byMethod = cash.todayByMethod || {};
+    var entries = Object.keys(byMethod)
+      .map(function (k) { return { key: k, value: Number(byMethod[k]) || 0 }; })
+      .filter(function (e) { return e.value !== 0; })
+      .sort(function (a, b) { return b.value - a.value; });
+    if (!entries.length) {
+      methodsBox.appendChild(el("p", "empty", "Nenhum recebimento registrado hoje ainda."));
+    } else {
+      var max = entries[0].value;
+      entries.forEach(function (e) {
+        var row = el("div", "method-row");
+        row.appendChild(el("span", "m", methodLabel(e.key)));
+        var bar = el("span", "bar");
+        var fill = el("i");
+        fill.style.width = Math.max(3, Math.round((e.value / max) * 100)) + "%";
+        bar.appendChild(fill);
+        row.appendChild(bar);
+        row.appendChild(el("span", "amt", money(e.value)));
+        methodsBox.appendChild(row);
+      });
+    }
+
+    var salesBox = $("cash-sales");
+    salesBox.innerHTML = "";
+    var sales = cash.recentSales || [];
+    if (!sales.length) {
+      salesBox.appendChild(el("p", "empty", "Nenhuma venda recente."));
+    }
+    sales.forEach(function (s) {
+      var row = el("div", "row-item");
+      var main = el("div", "main");
+      main.appendChild(el("b", null, s.code || "Venda"));
+      main.appendChild(el("span", null,
+        [methodLabel(s.method), s.createdAt ? fmtDayTime(s.createdAt) : ""]
+          .filter(Boolean).join(" · ")));
+      row.appendChild(main);
+      row.appendChild(el("span", "amt pos", money(s.total)));
+      salesBox.appendChild(row);
+    });
+
+    var movBox = $("cash-movements");
+    movBox.innerHTML = "";
+    var movements = cash.recentMovements || [];
+    if (!movBox.childNodes.length && !movements.length) {
+      movBox.appendChild(el("p", "empty", "Nenhuma movimentação recente."));
+    }
+    movements.forEach(function (m) {
+      var amount = Number(m.amount) || 0;
+      var negative = amount < 0 || !!NEGATIVE_MOVEMENTS[m.type];
+      var row = el("div", "row-item");
+      var main = el("div", "main");
+      main.appendChild(el("b", null, MOVEMENT_TYPES[m.type] || prettify(m.type)));
+      var detail = [m.method ? methodLabel(m.method) : "", m.notes || "",
+        m.createdAt ? fmtDayTime(m.createdAt) : ""].filter(Boolean).join(" · ");
+      if (detail) main.appendChild(el("span", null, detail));
+      row.appendChild(main);
+      row.appendChild(el("span", "amt " + (negative ? "neg" : "pos"),
+        (negative ? "− " : "+ ") + money(Math.abs(amount))));
+      movBox.appendChild(row);
+    });
+  }
+
+  // ----- Estoque -----
+  function isLow(item) {
+    var stock = Number(item.stock) || 0;
+    var min = Number(item.minStock) || 0;
+    return min > 0 ? stock <= min : stock <= 0;
+  }
+
+  function renderStock(stock) {
+    var items = stock.items || [];
+    $("stock-total").textContent = String(
+      stock.totalProducts != null ? stock.totalProducts : items.length);
+    var low = stock.lowCount != null ? stock.lowCount : items.filter(isLow).length;
+    $("stock-low").textContent = String(low);
+    $("stock-low-stat").className = "stat" + (low > 0 ? " alert" : "");
+    renderStockList(items);
+  }
+
+  function renderStockList(items) {
+    var q = norm(state.stockQuery).trim();
+    var filtered = items.filter(function (i) {
+      if (!q) return true;
+      return norm(i.name).indexOf(q) >= 0 || norm(i.sku).indexOf(q) >= 0;
+    }).slice().sort(function (a, b) {
+      var la = isLow(a) ? 0 : 1, lb = isLow(b) ? 0 : 1;
+      if (la !== lb) return la - lb;
+      return String(a.name || "").localeCompare(String(b.name || ""), "pt-BR");
+    });
+
+    var list = $("stock-list");
+    list.innerHTML = "";
+    if (!filtered.length) {
+      list.appendChild(el("p", "empty", items.length
+        ? "Nenhum produto encontrado com essa busca."
+        : "Nenhum produto cadastrado no estoque ainda."));
+    }
+    filtered.slice(0, STOCK_RENDER_LIMIT).forEach(function (i) {
+      var stock = Number(i.stock) || 0;
+      var min = Number(i.minStock) || 0;
+      var low = isLow(i);
+      var row = el("div", "row-item stock-item" + (low ? " low" : ""));
+      var main = el("div", "main");
+      main.appendChild(el("b", null, i.name || "Produto"));
+      var detail = [i.sku ? "SKU " + i.sku : "", money(i.price)].filter(Boolean).join(" · ");
+      main.appendChild(el("span", null, detail));
+      row.appendChild(main);
+      if (low) {
+        row.appendChild(el("span", "low-tag" + (stock <= 0 ? " out-tag" : ""),
+          stock <= 0 ? "Sem estoque" : "Estoque baixo"));
+      }
+      var qty = el("span", "qty");
+      qty.appendChild(el("b", null, String(stock)));
+      qty.appendChild(el("span", null, min > 0 ? "mín. " + min : "unidades"));
+      row.appendChild(qty);
+      list.appendChild(row);
+    });
+    var note = $("stock-list-note");
+    if (filtered.length > STOCK_RENDER_LIMIT) {
+      note.textContent = "Mostrando " + STOCK_RENDER_LIMIT + " de " + filtered.length +
+        " produtos (estoque baixo primeiro). Use a busca para achar um produto específico.";
+      note.hidden = false;
+    } else {
+      note.hidden = true;
+    }
+  }
+
+  $("stock-search").addEventListener("input", function (ev) {
+    state.stockQuery = ev.target.value;
+    if (state.data) renderStockList((state.data.stock || {}).items || []);
+  });
+
+  // ---------- PWA ----------
+  var deferredInstall = null;
+  window.addEventListener("beforeinstallprompt", function (ev) {
+    ev.preventDefault();
+    deferredInstall = ev;
+    $("btn-install").hidden = false;
+  });
+  $("btn-install").addEventListener("click", function () {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(function () {
+      deferredInstall = null;
+      $("btn-install").hidden = true;
+    });
+  });
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () { /* painel funciona sem SW */ });
+    });
+  }
+
+  // ---------- Início ----------
+  var saved = loadSession();
+  if (saved) {
+    state.session = saved.session;
+    state.shopName = saved.shopName || "";
+    enterDash();
+  } else {
+    showLogin();
+  }
+})();
+</script>
+</body>
+</html>

@@ -11,6 +11,8 @@
 // a publishable do projeto no header apikey para filtrar tráfego genérico,
 // valida device_hash, confere a assinatura e só então chama RPCs que só o
 // service_role pode executar. As tabelas têm RLS sem policies para anon.
+// A action panel_validate (login do Painel do dono) dispensa device_hash:
+// confere assinatura + status sem criar ativação nenhuma.
 
 const PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAnKgjeDQer/bWBu9k0Fr5SYNp/JnlQwr3heW5+ebw15o=
@@ -220,14 +222,51 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, reason: "invalid_json" }, 400);
   }
 
-  const deviceHash = typeof body.device_hash === "string" ? body.device_hash.toLowerCase() : "";
-  if (!DEVICE_HASH_RE.test(deviceHash)) {
-    return json({ ok: false, reason: "invalid_device" }, 400);
-  }
   const deviceLabel = cleanShortText(body.device_label, 120);
   const appVersion = cleanShortText(body.app_version, 40);
 
   try {
+    // Login do Painel do dono (navegador/celular, sem o PC da loja):
+    // confere assinatura + status no banco SEM deviceHash e sem criar
+    // ativação. Quem chama é a Edge Function owner-panel (Assistec-Nuvem),
+    // que emite a sessão curta do painel a partir desta resposta.
+    if (body.action === "panel_validate") {
+      if (typeof body.key !== "string" || body.key.length > 4096) {
+        return json({ ok: false, reason: "invalid_key" }, 400);
+      }
+      const parsed = await parseAndVerifyKey(body.key);
+      // Painel exige chave v2 (com id único): é o id que separa os dados
+      // de cada loja no Assistec-Nuvem.
+      if (!parsed.ok || !UUID_RE.test(parsed.payload.id || "")) {
+        return json({ ok: false, reason: "invalid_key" }, 401);
+      }
+      // Validade embutida na chave (além da do banco, conferida na RPC).
+      if (parsed.payload.e !== null) {
+        const today = new Date().toISOString().slice(0, 10);
+        if (parsed.payload.e < today) {
+          return json({ ok: false, reason: "expired", expires_at: parsed.payload.e });
+        }
+      }
+      const keyHash = await sha256Hex(parsed.canonical);
+      const result = await callRpc("panel_validate_license", {
+        p_key_hash: keyHash,
+      }) as Record<string, unknown> | null;
+      // O id do banco tem que ser o mesmo id assinado na chave.
+      if (
+        result && result.ok === true &&
+        String(result.license_id || "").toLowerCase() !==
+          (parsed.payload.id as string).toLowerCase()
+      ) {
+        return json({ ok: false, reason: "not_found" });
+      }
+      return json(result);
+    }
+
+    const deviceHash = typeof body.device_hash === "string" ? body.device_hash.toLowerCase() : "";
+    if (!DEVICE_HASH_RE.test(deviceHash)) {
+      return json({ ok: false, reason: "invalid_device" }, 400);
+    }
+
     if (body.action === "trial") {
       const result = await callRpc("register_trial", { p_device_hash: deviceHash });
       const trial = result && typeof result === "object" ? result as Record<string, unknown> : {};

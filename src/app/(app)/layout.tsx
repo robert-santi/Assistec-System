@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ensureLicenseOnlineCheck } from "@/lib/license";
 import { maybeScheduledCloudBackup } from "@/lib/cloud-backup";
 import { maybeSyncTrackingOnOpen } from "@/lib/tracking-sync";
+import { maybeSyncOwnerOnOpen } from "@/lib/owner-sync";
 import { redirect } from "next/navigation";
 
 export default async function AppLayout({
@@ -29,6 +30,9 @@ export default async function AppLayout({
   // Acompanhar OS (Fase B): re-espelha as OS abertas na nuvem em segundo
   // plano (trava de 30 min; cobre mudanças feitas offline).
   maybeSyncTrackingOnOpen();
+  // Painel do dono: espelha o snapshot da loja (OS/caixa/estoque) e arma
+  // a repetição de 2 minutos com o programa aberto.
+  maybeSyncOwnerOnOpen();
   const [settings, users] = await Promise.all([
     prisma.settings.findUnique({
       where: { id: "main" },

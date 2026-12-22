@@ -1,0 +1,32 @@
+# Painel do dono — site estático, sem build (PWA instalável).
+# Publicar esta pasta como site no Netlify (plano grátis) e ligar o
+# subdomínio escolhido (ex.: painel.assistecsystem.com.br) nele.
+# A página chama a Edge Function `owner-panel` do projeto Supabase
+# Assistec-Nuvem; quem entra é o dono da loja, com a chave de licença.
+[build]
+  publish = "."
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"
+
+# O service worker precisa ser relido a cada visita para atualizar o PWA.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/manifest.json"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "no-cache"
