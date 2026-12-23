@@ -12,6 +12,7 @@ export default async function FollowUpPage() {
   const waiting = await prisma.workOrder.findMany({
     where: { status: "AGUARDANDO_APROVACAO" },
     orderBy: { updatedAt: "asc" },
+    take: 200,
     include: {
       customer: { select: { name: true, phone: true, whatsapp: true } },
       device: { select: { brand: true, model: true } },

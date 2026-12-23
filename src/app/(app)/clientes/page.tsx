@@ -21,6 +21,7 @@ export default async function ClientesPage({
         }
       : undefined,
     orderBy: { name: "asc" },
+    take: 300,
     include: { _count: { select: { workOrders: true, devices: true } } },
   });
   return (

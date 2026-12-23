@@ -3,6 +3,7 @@ import { CaixaPos, CaixaExtras } from "@/components/caixa-pos";
 import { prisma } from "@/lib/prisma";
 import { money, dateTime } from "@/lib/format";
 import { openCash } from "@/lib/actions/cash";
+import { issueSaleNfce, issueSaleNfe } from "@/lib/actions/fiscal";
 import { Field, Input } from "@/components/ui";
 import Link from "next/link";
 
@@ -47,7 +48,10 @@ export default async function CaixaPage({
       where: vendedor ? { userId: vendedor } : {},
       orderBy: { createdAt: "desc" },
       take: 50,
-      include: { user: { select: { name: true } } },
+      include: {
+        user: { select: { name: true } },
+        settledBy: { select: { name: true } },
+      },
     }),
     prisma.customer.findMany({ select: { id: true, name: true } }),
   ]);
@@ -110,7 +114,7 @@ export default async function CaixaPage({
                 <Th>Cliente</Th>
                 <Th>Forma</Th>
                 <Th>Status</Th>
-                <Th>Total</Th>
+                <Th>Total</Th><Th>Nota fiscal</Th>
               </tr>
             </thead>
             <tbody>
@@ -124,11 +128,21 @@ export default async function CaixaPage({
                 <tr key={sale.id}>
                   <Td className="font-medium">{sale.number}</Td>
                   <Td>{dateTime(sale.createdAt)}</Td>
-                  <Td>{sale.user?.name || "não registrado"}</Td>
+                  <Td>{sale.user?.name || "não registrado"}{sale.settledBy ? <span className="block text-xs text-muted">baixa: {sale.settledBy.name}</span> : null}</Td>
                   <Td>{(sale.customerId && customerName.get(sale.customerId)) || "—"}</Td>
                   <Td>{sale.paymentMethod}</Td>
                   <Td>{sale.status === "EM_ABERTO" ? "Em aberto" : "Paga"}</Td>
                   <Td className="font-medium">{money(sale.total)}</Td>
+                  <Td>
+                    <div className="flex gap-1">
+                      <form action={issueSaleNfce.bind(null, sale.id)}>
+                        <Button type="submit" variant="outline" size="sm">NFC-e</Button>
+                      </form>
+                      <form action={issueSaleNfe.bind(null, sale.id)}>
+                        <Button type="submit" variant="outline" size="sm">NF-e</Button>
+                      </form>
+                    </div>
+                  </Td>
                 </tr>
               ))}
             </tbody>

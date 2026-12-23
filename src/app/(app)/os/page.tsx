@@ -39,6 +39,8 @@ export default async function OsPage({
   const orders = await prisma.workOrder.findMany({
     where,
     orderBy: { createdAt: "desc" },
+    // Teto da lista: busca/filtro encontram o resto sem carregar tudo.
+    take: 300,
     include: {
       customer: { select: { name: true } },
       device: { select: { brand: true, model: true } },

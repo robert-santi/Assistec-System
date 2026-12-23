@@ -18,6 +18,7 @@ export default async function EstoquePage({
   const [products, suppliers, moves] = await Promise.all([
     prisma.product.findMany({
       orderBy: { name: "asc" },
+      take: 500,
       include: { supplier: { select: { name: true } } },
     }),
     prisma.supplier.findMany({

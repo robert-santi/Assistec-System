@@ -34,7 +34,7 @@ cpSync(join(root, "node_modules", "bcryptjs"), join(standalone, "node_modules", 
 // integral a árvore de dependências dos dois para node_modules do
 // standalone e substitui as pastas traced <pacote>-<hash>.
 {
-  const externals = ["nodemailer", "exceljs"];
+  const externals = ["nodemailer", "exceljs", "node-forge", "xml-crypto"];
   const closure = new Set();
   const queue = [...externals];
   while (queue.length) {

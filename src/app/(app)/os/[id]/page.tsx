@@ -18,6 +18,7 @@ import { dateTime, documentBr, money, phone, waLink } from "@/lib/format";
 import { OsPhotos } from "@/components/os-photos";
 import { NotifyCustomer } from "@/components/notify-customer";
 import { ShareOsLink } from "@/components/share-os";
+import { issueOsNfse, issueOsNfce } from "@/lib/actions/fiscal";
 import { ensurePublicToken } from "@/lib/actions/helpers";
 import {
   hasTrackingLicense,
@@ -273,6 +274,18 @@ export default async function OsDetailPage({
               shopName={shopDisplayName(settings?.tradeName, settings?.companyName)}
               hasLicense={hasTrackingLicense()}
             />
+          </Card>
+          <Card>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Nota fiscal</p>
+            <div className="flex flex-wrap gap-2">
+              <form action={issueOsNfse.bind(null, os.id)}>
+                <Button type="submit" variant="outline" size="sm">Emitir NFS-e (mão de obra)</Button>
+              </form>
+              <form action={issueOsNfce.bind(null, os.id)}>
+                <Button type="submit" variant="outline" size="sm">Emitir NFC-e (peças)</Button>
+              </form>
+            </div>
+            <p className="mt-2 text-xs text-muted">Com o módulo fiscal ligado em Configurações. Acompanhe em Notas fiscais.</p>
           </Card>
           <Card>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Cliente</p>

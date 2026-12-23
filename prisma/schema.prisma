@@ -34,6 +34,7 @@ model User {
   openedRegisters       CashRegister[]  @relation("OpenedRegisters")
   closedRegisters       CashRegister[]  @relation("ClosedRegisters")
   sales                 Sale[]
+  settledSales          Sale[]           @relation("SettledSales")
   cashMoves             CashMovement[]
 }
 
@@ -65,6 +66,9 @@ model Customer {
   quotes     Quote[]
   invoices   Invoice[]
   payments   Payment[]
+  @@index([name])
+  @@index([document])
+  @@index([phone])
 }
 
 model Device {
@@ -90,6 +94,9 @@ model Device {
   customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
   workOrders WorkOrder[]
   quotes     Quote[]
+  @@index([customerId])
+  @@index([imei])
+  @@index([serialNumber])
 }
 
 model WorkOrder {
@@ -139,6 +146,10 @@ model WorkOrder {
   payments   Payment[]
   stockMoves StockMovement[]
   photos     WorkOrderPhoto[]
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([technicianId, status])
+  @@index([paymentStatus, status])
 }
 
 model WorkOrderPhoto {
@@ -176,6 +187,7 @@ model WorkOrderEvent {
 
   workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
   user      User?     @relation(fields: [userId], references: [id])
+  @@index([workOrderId, createdAt])
 }
 
 model Product {
@@ -189,7 +201,15 @@ model Product {
   // Código do produto no fornecedor (cProd da NF-e), preenchido na importação
   // de XML para reconhecer o item nas próximas notas do mesmo fornecedor.
   supplierCode String?
-  tags       String?
+  // Campos fiscais (módulo fiscal opcional; vazios = usa padrão da loja)
+  cfop         String?
+  origin       Int     @default(0)
+  csosn        String?
+  unit         String  @default("UN")
+  pisCst       String?
+  cofinsCst    String?
+  cest         String?
+  tags         String?
   costPrice  Float    @default(0)
   salePrice  Float    @default(0)
   stock      Float    @default(0)
@@ -205,6 +225,9 @@ model Product {
   items      WorkOrderItem[]
   quoteItems QuoteItem[]
   saleItems  SaleItem[]
+  @@index([name])
+  @@index([barcode])
+  @@index([active, category])
 }
 
 model StockMovement {
@@ -220,6 +243,7 @@ model StockMovement {
   product   Product    @relation(fields: [productId], references: [id])
   workOrder WorkOrder? @relation(fields: [workOrderId], references: [id])
   user      User?      @relation(fields: [userId], references: [id])
+  @@index([productId, createdAt])
 }
 
 model Supplier {
@@ -268,6 +292,8 @@ model Quote {
   workOrder WorkOrder?  @relation(fields: [workOrderId], references: [id])
   user      User?       @relation(fields: [userId], references: [id])
   items     QuoteItem[]
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
 }
 
 model QuoteItem {
@@ -305,6 +331,8 @@ model Invoice {
   user      User?         @relation(fields: [userId], references: [id])
   items     InvoiceItem[]
   payments  Payment[]
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
 }
 
 model InvoiceItem {
@@ -335,6 +363,9 @@ model Payment {
   workOrder WorkOrder? @relation(fields: [workOrderId], references: [id])
   invoice   Invoice?   @relation(fields: [invoiceId], references: [id])
   user      User?      @relation(fields: [userId], references: [id])
+  @@index([paidAt])
+  @@index([workOrderId])
+  @@index([customerId, paidAt])
 }
 
 model Payable {
@@ -349,6 +380,7 @@ model Payable {
   createdAt   DateTime  @default(now())
 
   supplier Supplier? @relation(fields: [supplierId], references: [id])
+  @@index([status, dueDate])
 }
 
 model Settings {
@@ -381,6 +413,25 @@ model Settings {
   nextQuoteNumber     Int    @default(1)
   nextInvoiceNumber   Int    @default(1)
   nextSaleNumber      Int    @default(1)
+  // Módulo fiscal (opcional, desligado por padrão; homologação primeiro).
+  // Token Contora e senha do A1 NÃO ficam aqui: arquivo local protegido.
+  fiscalEnabled       Boolean @default(false)
+  fiscalEnv           String  @default("homologacao")
+  fiscalCrt           Int     @default(1)
+  fiscalCityCode      String  @default("")
+  fiscalNfeSeries     Int     @default(1)
+  fiscalNfceSeries    Int     @default(1)
+  fiscalDpsSeries     Int     @default(1)
+  nextNfeNumber       Int     @default(1)
+  nextNfceNumber      Int     @default(1)
+  nextDpsNumber       Int     @default(1)
+  fiscalCsosn         String  @default("102")
+  fiscalCfop          String  @default("5102")
+  fiscalPisCst        String  @default("49")
+  fiscalCofinsCst     String  @default("49")
+  fiscalServiceCode   String  @default("")
+  fiscalNbs           String  @default("")
+  fiscalIssRate       Float   @default(0)
 }
 
 model CashRegister {
@@ -400,6 +451,7 @@ model CashRegister {
   closedBy   User?           @relation("ClosedRegisters", fields: [closedById], references: [id])
   sales      Sale[]
   movements  CashMovement[]
+  @@index([status, openedAt])
 }
 
 model CashMovement {
@@ -428,11 +480,19 @@ model Sale {
   total         Float    @default(0)
   paymentMethod String
   notes         String?
+  // Quem deu baixa numa venda em aberto (nulo nas vendas antigas/pagas no ato).
+  settledById   String?
+  settledAt     DateTime?
   createdAt     DateTime @default(now())
 
-  register CashRegister @relation(fields: [registerId], references: [id])
-  user     User         @relation(fields: [userId], references: [id])
-  items    SaleItem[]
+  register  CashRegister @relation(fields: [registerId], references: [id])
+  user      User         @relation(fields: [userId], references: [id])
+  settledBy User?        @relation("SettledSales", fields: [settledById], references: [id])
+  items     SaleItem[]
+
+  @@index([status, createdAt])
+  @@index([registerId, status])
+  @@index([userId, createdAt])
 }
 
 model SaleItem {
@@ -462,4 +522,41 @@ model StockImport {
   totalValue     Float    @default(0)
   userId         String?
   createdAt      DateTime @default(now())
+}
+
+// Documento fiscal emitido (NF-e/NFC-e via provedor, NFS-e nacional).
+// Fila local: venda/OS nunca trava esperando SEFAZ/Sefin; status evolui
+// PENDENTE -> PROCESSANDO -> AUTORIZADA | REJEITADA | CANCELADA | ERRO.
+model FiscalDocument {
+  id             String    @id @default(cuid())
+  type           String // NFE | NFCE | NFSE
+  environment    String    @default("homologacao")
+  provider       String // contora | nfse-nacional
+  status         String    @default("PENDENTE")
+  series         Int       @default(1)
+  number         Int
+  accessKey      String?
+  protocol       String?
+  externalId     String?
+  idempotencyKey String    @unique
+  saleId         String?
+  workOrderId    String?
+  customerId     String?
+  total          Float     @default(0)
+  rejectionReason String?
+  xmlPath        String?
+  pdfPath        String?
+  eventXmlPath   String?
+  attempts       Int       @default(0)
+  nextRetryAt    DateTime?
+  createdById    String?
+  authorizedAt   DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([saleId])
+  @@index([workOrderId])
+  @@index([accessKey])
 }

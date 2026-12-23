@@ -96,6 +96,22 @@ export async function createBackupNow(): Promise<BackupInfo> {
   return { name, path: target, size: st.size, modifiedAt: st.mtime.toISOString() };
 }
 
+export const CURRENT_SCHEMA_VERSION = 3;
+
+// PRAGMA user_version fica no cabeçalho SQLite (offset 60, big-endian).
+export function backupSchemaVersion(filePath: string) {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const head = Buffer.alloc(64);
+    fs.readSync(fd, head, 0, 64, 0);
+    fs.closeSync(fd);
+    if (!head.toString("utf8", 0, 16).startsWith("SQLite format 3")) return null;
+    return head.readUInt32BE(60);
+  } catch {
+    return null;
+  }
+}
+
 export function isValidBackupFile(filePath: string) {
   try {
     const fd = fs.openSync(filePath, "r");
@@ -118,6 +134,12 @@ export function requestRestore(backupPath: string) {
   }
   if (!isValidBackupFile(resolved)) {
     throw new Error("Este arquivo não é um backup válido do Assistec System.");
+  }
+  const version = backupSchemaVersion(resolved);
+  if (version !== null && version > CURRENT_SCHEMA_VERSION) {
+    throw new Error(
+      "Este backup é de uma versão mais nova do Assistec System. Atualize o programa antes de restaurar."
+    );
   }
   fs.mkdirSync(dataDir(), { recursive: true });
   fs.writeFileSync(

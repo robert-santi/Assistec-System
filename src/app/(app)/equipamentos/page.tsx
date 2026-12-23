@@ -16,6 +16,7 @@ export default async function EquipamentosPage({
   const [devices, customers, editing] = await Promise.all([
     prisma.device.findMany({
       orderBy: { createdAt: "desc" },
+      take: 300,
       // Sem unlockCode na lista: senha de desbloqueio de todos os
       // aparelhos não vai para a tela; só o aparelho em edição (abaixo).
       select: {

@@ -74,41 +74,50 @@ export async function guardArea(href: string) {
   return me;
 }
 
-export async function nextNumber(kind: "os" | "quote" | "invoice" | "sale") {
-  // upsert abre transação, e o driver HTTP da Neon recusa isso.
-  let s = await prisma.settings.findUnique({ where: { id: "main" } });
-  if (!s) s = await prisma.settings.create({ data: { id: "main" } });
+type NumberClient = Pick<typeof prisma, "settings">;
+
+export async function nextNumber(
+  kind: "os" | "quote" | "invoice" | "sale",
+  client: NumberClient = prisma
+) {
+  // Incremento atômico no banco: duas gravações ao mesmo tempo nunca
+  // recebem o mesmo número (antes lia, somava e gravava em passos soltos).
+  await client.settings.upsert({
+    where: { id: "main" },
+    create: { id: "main" },
+    update: {},
+  });
   const year = new Date().getFullYear();
   if (kind === "os") {
-    const n = s.nextOsNumber;
-    await prisma.settings.update({
+    const s = await client.settings.update({
       where: { id: "main" },
-      data: { nextOsNumber: n + 1 },
+      data: { nextOsNumber: { increment: 1 } },
+      select: { nextOsNumber: true },
     });
-    return `OS-${String(n).padStart(3, "0")}`;
+    return `OS-${String(s.nextOsNumber - 1).padStart(3, "0")}`;
   }
   if (kind === "quote") {
-    const n = s.nextQuoteNumber;
-    await prisma.settings.update({
+    const s = await client.settings.update({
       where: { id: "main" },
-      data: { nextQuoteNumber: n + 1 },
+      data: { nextQuoteNumber: { increment: 1 } },
+      select: { nextQuoteNumber: true },
     });
-    return `ORC-${year}-${String(n).padStart(5, "0")}`;
+    return `ORC-${year}-${String(s.nextQuoteNumber - 1).padStart(5, "0")}`;
   }
   if (kind === "invoice") {
-    const n = s.nextInvoiceNumber;
-    await prisma.settings.update({
+    const s = await client.settings.update({
       where: { id: "main" },
-      data: { nextInvoiceNumber: n + 1 },
+      data: { nextInvoiceNumber: { increment: 1 } },
+      select: { nextInvoiceNumber: true },
     });
-    return `NF-${year}-${String(n).padStart(5, "0")}`;
+    return `NF-${year}-${String(s.nextInvoiceNumber - 1).padStart(5, "0")}`;
   }
-  const n = s.nextSaleNumber;
-  await prisma.settings.update({
+  const s = await client.settings.update({
     where: { id: "main" },
-    data: { nextSaleNumber: n + 1 },
+    data: { nextSaleNumber: { increment: 1 } },
+    select: { nextSaleNumber: true },
   });
-  return `VD-${year}-${String(n).padStart(5, "0")}`;
+  return `VD-${year}-${String(s.nextSaleNumber - 1).padStart(5, "0")}`;
 }
 
 export function formStr(fd: FormData, key: string) {

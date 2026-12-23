@@ -25,6 +25,9 @@ export async function upsertProduct(formData: FormData) {
       formStr(formData, "category") || "PECA"
     ),
     ncm: formOpt(formData, "ncm"),
+    cfop: formOpt(formData, "cfop"),
+    csosn: formOpt(formData, "csosn"),
+    unit: formStr(formData, "unit") || "UN",
     barcode: formOpt(formData, "barcode"),
     tags: formOpt(formData, "tags"),
     costPrice: parseOrThrow(moneyNonNegative("Custo"), formNum(formData, "costPrice")),

@@ -17,6 +17,7 @@ export const ADMIN_ROLES: Role[] = ["ADMIN"];
 
 const AREA_ROLES: Record<string, Role[]> = {
   "/notas": FINANCE_ROLES,
+  "/notas-fiscais": FINANCE_ROLES,
   "/financeiro": FINANCE_ROLES,
   "/fornecedores": FINANCE_ROLES,
   "/painel": FINANCE_ROLES,

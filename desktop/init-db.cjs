@@ -4,9 +4,89 @@
 const fs = require("fs");
 const path = require("path");
 
+// Versão do esquema gravada em PRAGMA user_version. Banco de versão maior
+// que esta (backup de programa mais novo) não é migrado nem restaurado:
+// abrir com código velho poderia corromper dado novo.
+const SCHEMA_VERSION = 3;
+
+const INDEXES = [
+  ["Customer_name_idx", "Customer", "name"],
+  ["Customer_document_idx", "Customer", "document"],
+  ["Customer_phone_idx", "Customer", "phone"],
+  ["Device_customerId_idx", "Device", "customerId"],
+  ["Device_imei_idx", "Device", "imei"],
+  ["Device_serialNumber_idx", "Device", "serialNumber"],
+  ["WorkOrder_status_createdAt_idx", "WorkOrder", "status, createdAt"],
+  ["WorkOrder_customerId_createdAt_idx", "WorkOrder", "customerId, createdAt"],
+  ["WorkOrder_technicianId_status_idx", "WorkOrder", "technicianId, status"],
+  ["WorkOrder_paymentStatus_status_idx", "WorkOrder", "paymentStatus, status"],
+  ["WorkOrderEvent_workOrderId_createdAt_idx", "WorkOrderEvent", "workOrderId, createdAt"],
+  ["Product_name_idx", "Product", "name"],
+  ["Product_barcode_idx", "Product", "barcode"],
+  ["Product_active_category_idx", "Product", "active, category"],
+  ["StockMovement_productId_createdAt_idx", "StockMovement", "productId, createdAt"],
+  ["Quote_status_createdAt_idx", "Quote", "status, createdAt"],
+  ["Quote_customerId_createdAt_idx", "Quote", "customerId, createdAt"],
+  ["Invoice_status_createdAt_idx", "Invoice", "status, createdAt"],
+  ["Invoice_customerId_createdAt_idx", "Invoice", "customerId, createdAt"],
+  ["Payment_paidAt_idx", "Payment", "paidAt"],
+  ["Payment_workOrderId_idx", "Payment", "workOrderId"],
+  ["Payment_customerId_paidAt_idx", "Payment", "customerId, paidAt"],
+  ["Payable_status_dueDate_idx", "Payable", "status, dueDate"],
+  ["CashRegister_status_openedAt_idx", "CashRegister", "status, openedAt"],
+  ["Sale_status_createdAt_idx", "Sale", "status, createdAt"],
+  ["Sale_registerId_status_idx", "Sale", "registerId, status"],
+  ["Sale_userId_createdAt_idx", "Sale", "userId, createdAt"],
+];
+
+function dbFilePath() {
+  const url = process.env.DATABASE_URL || "";
+  const m = url.match(/^file:(.+)$/);
+  return m ? m[1].split("?")[0] : null;
+}
+
+async function schemaVersion(prisma) {
+  const rows = await prisma.$queryRawUnsafe("PRAGMA user_version");
+  return Number(rows && rows[0] ? rows[0].user_version : 0) || 0;
+}
+
+// Cópia consistente antes de migrar banco existente. Falha aqui aborta a
+// migração: melhor não abrir do que migrar sem rede de segurança.
+async function backupBeforeMigration(prisma) {
+  const dbPath = dbFilePath();
+  if (!dbPath || !fs.existsSync(dbPath)) return;
+  const dir = path.join(path.dirname(dbPath), "backups");
+  fs.mkdirSync(dir, { recursive: true });
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const target = path.join(dir, `assistec-pre-migracao-${stamp}.db`);
+  await prisma.$executeRawUnsafe(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  console.log("Cópia pré-migração criada em", target);
+}
+
 // Migrações incrementais para bancos criados por versões anteriores.
 // Cada passo confere antes de aplicar (idempotente) e nunca apaga dados.
 async function migrate(prisma) {
+  const integrity = await prisma.$queryRawUnsafe("PRAGMA integrity_check");
+  const integrityResult =
+    integrity && integrity[0] ? Object.values(integrity[0])[0] : "";
+  if (integrityResult !== "ok") {
+    throw new Error(
+      `Banco de dados com problema de integridade (${integrityResult}). ` +
+        "Restaure um backup em Configurações ou fale com o suporte."
+    );
+  }
+  const version = await schemaVersion(prisma);
+  if (version > SCHEMA_VERSION) {
+    throw new Error(
+      "Este banco é de uma versão mais nova do Assistec System. " +
+        "Atualize o programa antes de abrir."
+    );
+  }
+  if (version < SCHEMA_VERSION) {
+    await backupBeforeMigration(prisma);
+  }
   const cols = await prisma.$queryRawUnsafe("PRAGMA table_info(WorkOrder)");
   const names = new Set((cols || []).map((c) => c.name));
   if (!names.has("notifiedAt")) {
@@ -88,6 +168,108 @@ async function migrate(prisma) {
     );
     console.log("Migração: Settings.businessHours adicionada.");
   }
+  // Autor da baixa de venda em aberto (vendas antigas ficam sem autor).
+  const saleCols = await prisma.$queryRawUnsafe("PRAGMA table_info(Sale)");
+  const saleNames = new Set((saleCols || []).map((c) => c.name));
+  if (!saleNames.has("settledById")) {
+    await prisma.$executeRawUnsafe("ALTER TABLE Sale ADD COLUMN settledById TEXT");
+    console.log("Migração: Sale.settledById adicionada.");
+  }
+  if (!saleNames.has("settledAt")) {
+    await prisma.$executeRawUnsafe("ALTER TABLE Sale ADD COLUMN settledAt DATETIME");
+    console.log("Migração: Sale.settledAt adicionada.");
+  }
+  // Índices das consultas quentes (idempotente, não apaga nada).
+  for (const [name, table, columns] of INDEXES) {
+    await prisma.$executeRawUnsafe(
+      `CREATE INDEX IF NOT EXISTS "${name}" ON "${table}"(${columns})`
+    );
+  }
+  // Módulo fiscal (opcional, desligado por padrão): colunas e tabela novas,
+  // tudo aditivo — quem não usa não percebe diferença.
+  const prodCols = await prisma.$queryRawUnsafe("PRAGMA table_info(Product)");
+  const prodNames = new Set((prodCols || []).map((c) => c.name));
+  for (const [col, type] of [
+    ["ncm", "TEXT"], ["cfop", "TEXT"], ["origin", "INTEGER NOT NULL DEFAULT 0"],
+    ["csosn", "TEXT"], ["unit", "TEXT NOT NULL DEFAULT 'UN'"],
+    ["pisCst", "TEXT"], ["cofinsCst", "TEXT"], ["cest", "TEXT"],
+  ]) {
+    if (!prodNames.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE Product ADD COLUMN ${col} ${type}`);
+    }
+  }
+  const setCols = await prisma.$queryRawUnsafe("PRAGMA table_info(Settings)");
+  const setNames = new Set((setCols || []).map((c) => c.name));
+  for (const [col, type] of [
+    ["fiscalEnabled", "BOOLEAN NOT NULL DEFAULT false"],
+    ["fiscalEnv", "TEXT NOT NULL DEFAULT 'homologacao'"],
+    ["fiscalCrt", "INTEGER NOT NULL DEFAULT 1"],
+    ["fiscalCityCode", "TEXT NOT NULL DEFAULT ''"],
+    ["fiscalNfeSeries", "INTEGER NOT NULL DEFAULT 1"],
+    ["fiscalNfceSeries", "INTEGER NOT NULL DEFAULT 1"],
+    ["fiscalDpsSeries", "INTEGER NOT NULL DEFAULT 1"],
+    ["nextNfeNumber", "INTEGER NOT NULL DEFAULT 1"],
+    ["nextNfceNumber", "INTEGER NOT NULL DEFAULT 1"],
+    ["nextDpsNumber", "INTEGER NOT NULL DEFAULT 1"],
+    ["fiscalCsosn", "TEXT NOT NULL DEFAULT '102'"],
+    ["fiscalCfop", "TEXT NOT NULL DEFAULT '5102'"],
+    ["fiscalPisCst", "TEXT NOT NULL DEFAULT '49'"],
+    ["fiscalCofinsCst", "TEXT NOT NULL DEFAULT '49'"],
+    ["fiscalServiceCode", "TEXT NOT NULL DEFAULT ''"],
+    ["fiscalNbs", "TEXT NOT NULL DEFAULT ''"],
+    ["fiscalIssRate", "REAL NOT NULL DEFAULT 0"],
+  ]) {
+    if (!setNames.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE Settings ADD COLUMN ${col} ${type}`);
+    }
+  }
+  await prisma.$executeRawUnsafe(
+    `CREATE TABLE IF NOT EXISTS "FiscalDocument" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "type" TEXT NOT NULL,
+      "environment" TEXT NOT NULL DEFAULT 'homologacao',
+      "provider" TEXT NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'PENDENTE',
+      "series" INTEGER NOT NULL DEFAULT 1,
+      "number" INTEGER NOT NULL,
+      "accessKey" TEXT,
+      "protocol" TEXT,
+      "externalId" TEXT,
+      "idempotencyKey" TEXT NOT NULL,
+      "saleId" TEXT,
+      "workOrderId" TEXT,
+      "customerId" TEXT,
+      "total" REAL NOT NULL DEFAULT 0,
+      "rejectionReason" TEXT,
+      "xmlPath" TEXT,
+      "pdfPath" TEXT,
+      "eventXmlPath" TEXT,
+      "attempts" INTEGER NOT NULL DEFAULT 0,
+      "nextRetryAt" DATETIME,
+      "createdById" TEXT,
+      "authorizedAt" DATETIME,
+      "cancelledAt" DATETIME,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`
+  );
+  await prisma.$executeRawUnsafe(
+    'CREATE UNIQUE INDEX IF NOT EXISTS "FiscalDocument_idempotencyKey_key" ON "FiscalDocument"("idempotencyKey")'
+  );
+  for (const [name, columns] of [
+    ["FiscalDocument_status_createdAt_idx", "status, createdAt"],
+    ["FiscalDocument_saleId_idx", "saleId"],
+    ["FiscalDocument_workOrderId_idx", "workOrderId"],
+    ["FiscalDocument_accessKey_idx", "accessKey"],
+  ]) {
+    await prisma.$executeRawUnsafe(
+      `CREATE INDEX IF NOT EXISTS "${name}" ON "FiscalDocument"(${columns})`
+    );
+  }
+  if (version < SCHEMA_VERSION) {
+    await prisma.$executeRawUnsafe(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    console.log(`Esquema atualizado para a versão ${SCHEMA_VERSION}.`);
+  }
 }
 
 async function main() {
@@ -116,6 +298,7 @@ async function main() {
   for (const stmt of statements) {
     await prisma.$executeRawUnsafe(stmt);
   }
+  await prisma.$executeRawUnsafe(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   console.log(`Banco inicializado (${statements.length} comandos).`);
   await prisma.$disconnect();
 }

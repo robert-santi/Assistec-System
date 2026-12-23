@@ -7,6 +7,8 @@ import { BackupCard, CloudBackupCard, EmailCard, LicenseCard } from "@/component
 import { cloudBackupStatus } from "@/lib/cloud-backup";
 import { BusinessHoursCard } from "@/components/business-hours";
 import { ShopLogoCard } from "@/components/shop-logo-card";
+import { FiscalCard } from "@/components/fiscal-card";
+import { fiscalSecretsForUi } from "@/lib/fiscal";
 import { ChangeOwnPasswordForm } from "@/components/password-forms";
 import { emailConfigForUi } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
@@ -40,7 +42,12 @@ function licenseText(status: LicenseStatus) {
   return `${status.message}${lastCheck}`;
 }
 
-export default async function ConfigPage() {
+export default async function ConfigPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ fiscal?: string; fiscalErro?: string }>;
+}) {
+  const sp = await searchParams;
   const session = await getSession();
   const me = session
     ? await prisma.user.findUnique({
@@ -113,6 +120,12 @@ export default async function ConfigPage() {
       <Card className="mt-4">
         <LicenseCard statusText={licenseText(licenseStatus)} />
       </Card>
+      <FiscalCard
+        s={s}
+        secrets={fiscalSecretsForUi()}
+        message={sp.fiscal === "salvo" ? "Configuração fiscal salva." : sp.fiscal}
+        error={sp.fiscalErro}
+      />
       </>
       )}
       <Card className="mt-4">

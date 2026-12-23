@@ -205,6 +205,9 @@ export function ProductForm({
     brand: string | null;
     category: string;
     ncm: string | null;
+    cfop?: string | null;
+    csosn?: string | null;
+    unit?: string;
     barcode: string | null;
     tags: string | null;
     costPrice: number;
@@ -239,6 +242,15 @@ export function ProductForm({
       </Field>
       <Field label="NCM">
         <Input name="ncm" defaultValue={product?.ncm || ""} />
+      </Field>
+      <Field label="CFOP (fiscal, opcional)">
+        <Input name="cfop" defaultValue={product?.cfop || ""} placeholder="5102" />
+      </Field>
+      <Field label="CSOSN (fiscal, opcional)">
+        <Input name="csosn" defaultValue={product?.csosn || ""} placeholder="102" />
+      </Field>
+      <Field label="Unidade (fiscal)">
+        <Input name="unit" defaultValue={product?.unit || "UN"} />
       </Field>
       <Field label="Código de barras (bipa na venda)">
         <Input name="barcode" defaultValue={product?.barcode || ""} placeholder="EAN / GTIN" />

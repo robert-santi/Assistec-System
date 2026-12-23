@@ -151,6 +151,13 @@ CREATE TABLE "Product" (
     "ncm" TEXT,
     "barcode" TEXT,
     "supplierCode" TEXT,
+    "cfop" TEXT,
+    "origin" INTEGER NOT NULL DEFAULT 0,
+    "csosn" TEXT,
+    "unit" TEXT NOT NULL DEFAULT 'UN',
+    "pisCst" TEXT,
+    "cofinsCst" TEXT,
+    "cest" TEXT,
     "tags" TEXT,
     "costPrice" REAL NOT NULL DEFAULT 0,
     "salePrice" REAL NOT NULL DEFAULT 0,
@@ -331,7 +338,24 @@ CREATE TABLE "Settings" (
     "nextOsNumber" INTEGER NOT NULL DEFAULT 1,
     "nextQuoteNumber" INTEGER NOT NULL DEFAULT 1,
     "nextInvoiceNumber" INTEGER NOT NULL DEFAULT 1,
-    "nextSaleNumber" INTEGER NOT NULL DEFAULT 1
+    "nextSaleNumber" INTEGER NOT NULL DEFAULT 1,
+    "fiscalEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "fiscalEnv" TEXT NOT NULL DEFAULT 'homologacao',
+    "fiscalCrt" INTEGER NOT NULL DEFAULT 1,
+    "fiscalCityCode" TEXT NOT NULL DEFAULT '',
+    "fiscalNfeSeries" INTEGER NOT NULL DEFAULT 1,
+    "fiscalNfceSeries" INTEGER NOT NULL DEFAULT 1,
+    "fiscalDpsSeries" INTEGER NOT NULL DEFAULT 1,
+    "nextNfeNumber" INTEGER NOT NULL DEFAULT 1,
+    "nextNfceNumber" INTEGER NOT NULL DEFAULT 1,
+    "nextDpsNumber" INTEGER NOT NULL DEFAULT 1,
+    "fiscalCsosn" TEXT NOT NULL DEFAULT '102',
+    "fiscalCfop" TEXT NOT NULL DEFAULT '5102',
+    "fiscalPisCst" TEXT NOT NULL DEFAULT '49',
+    "fiscalCofinsCst" TEXT NOT NULL DEFAULT '49',
+    "fiscalServiceCode" TEXT NOT NULL DEFAULT '',
+    "fiscalNbs" TEXT NOT NULL DEFAULT '',
+    "fiscalIssRate" REAL NOT NULL DEFAULT 0
 );
 
 -- CreateTable
@@ -378,9 +402,12 @@ CREATE TABLE "Sale" (
     "total" REAL NOT NULL DEFAULT 0,
     "paymentMethod" TEXT NOT NULL,
     "notes" TEXT,
+    "settledById" TEXT,
+    "settledAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Sale_registerId_fkey" FOREIGN KEY ("registerId") REFERENCES "CashRegister" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT "Sale_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+    CONSTRAINT "Sale_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "Sale_settledById_fkey" FOREIGN KEY ("settledById") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -411,8 +438,56 @@ CREATE TABLE "StockImport" (
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- CreateTable
+CREATE TABLE "FiscalDocument" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "type" TEXT NOT NULL,
+    "environment" TEXT NOT NULL DEFAULT 'homologacao',
+    "provider" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'PENDENTE',
+    "series" INTEGER NOT NULL DEFAULT 1,
+    "number" INTEGER NOT NULL,
+    "accessKey" TEXT,
+    "protocol" TEXT,
+    "externalId" TEXT,
+    "idempotencyKey" TEXT NOT NULL,
+    "saleId" TEXT,
+    "workOrderId" TEXT,
+    "customerId" TEXT,
+    "total" REAL NOT NULL DEFAULT 0,
+    "rejectionReason" TEXT,
+    "xmlPath" TEXT,
+    "pdfPath" TEXT,
+    "eventXmlPath" TEXT,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "nextRetryAt" DATETIME,
+    "createdById" TEXT,
+    "authorizedAt" DATETIME,
+    "cancelledAt" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+
+-- CreateIndex
+CREATE INDEX "Customer_name_idx" ON "Customer"("name");
+
+-- CreateIndex
+CREATE INDEX "Customer_document_idx" ON "Customer"("document");
+
+-- CreateIndex
+CREATE INDEX "Customer_phone_idx" ON "Customer"("phone");
+
+-- CreateIndex
+CREATE INDEX "Device_customerId_idx" ON "Device"("customerId");
+
+-- CreateIndex
+CREATE INDEX "Device_imei_idx" ON "Device"("imei");
+
+-- CreateIndex
+CREATE INDEX "Device_serialNumber_idx" ON "Device"("serialNumber");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "WorkOrder_number_key" ON "WorkOrder"("number");
@@ -421,17 +496,95 @@ CREATE UNIQUE INDEX "WorkOrder_number_key" ON "WorkOrder"("number");
 CREATE UNIQUE INDEX "WorkOrder_publicToken_key" ON "WorkOrder"("publicToken");
 
 -- CreateIndex
+CREATE INDEX "WorkOrder_status_createdAt_idx" ON "WorkOrder"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "WorkOrder_customerId_createdAt_idx" ON "WorkOrder"("customerId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "WorkOrder_technicianId_status_idx" ON "WorkOrder"("technicianId", "status");
+
+-- CreateIndex
+CREATE INDEX "WorkOrder_paymentStatus_status_idx" ON "WorkOrder"("paymentStatus", "status");
+
+-- CreateIndex
+CREATE INDEX "WorkOrderEvent_workOrderId_createdAt_idx" ON "WorkOrderEvent"("workOrderId", "createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Product_sku_key" ON "Product"("sku");
+
+-- CreateIndex
+CREATE INDEX "Product_name_idx" ON "Product"("name");
+
+-- CreateIndex
+CREATE INDEX "Product_barcode_idx" ON "Product"("barcode");
+
+-- CreateIndex
+CREATE INDEX "Product_active_category_idx" ON "Product"("active", "category");
+
+-- CreateIndex
+CREATE INDEX "StockMovement_productId_createdAt_idx" ON "StockMovement"("productId", "createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Quote_number_key" ON "Quote"("number");
 
 -- CreateIndex
+CREATE INDEX "Quote_status_createdAt_idx" ON "Quote"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "Quote_customerId_createdAt_idx" ON "Quote"("customerId", "createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Invoice_number_key" ON "Invoice"("number");
+
+-- CreateIndex
+CREATE INDEX "Invoice_status_createdAt_idx" ON "Invoice"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "Invoice_customerId_createdAt_idx" ON "Invoice"("customerId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "Payment_paidAt_idx" ON "Payment"("paidAt");
+
+-- CreateIndex
+CREATE INDEX "Payment_workOrderId_idx" ON "Payment"("workOrderId");
+
+-- CreateIndex
+CREATE INDEX "Payment_customerId_paidAt_idx" ON "Payment"("customerId", "paidAt");
+
+-- CreateIndex
+CREATE INDEX "Payable_status_dueDate_idx" ON "Payable"("status", "dueDate");
+
+-- CreateIndex
+CREATE INDEX "CashRegister_status_openedAt_idx" ON "CashRegister"("status", "openedAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Sale_number_key" ON "Sale"("number");
 
 -- CreateIndex
+CREATE INDEX "Sale_status_createdAt_idx" ON "Sale"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "Sale_registerId_status_idx" ON "Sale"("registerId", "status");
+
+-- CreateIndex
+CREATE INDEX "Sale_userId_createdAt_idx" ON "Sale"("userId", "createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "StockImport_nfeKey_key" ON "StockImport"("nfeKey");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FiscalDocument_idempotencyKey_key" ON "FiscalDocument"("idempotencyKey");
+
+-- CreateIndex
+CREATE INDEX "FiscalDocument_status_createdAt_idx" ON "FiscalDocument"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "FiscalDocument_saleId_idx" ON "FiscalDocument"("saleId");
+
+-- CreateIndex
+CREATE INDEX "FiscalDocument_workOrderId_idx" ON "FiscalDocument"("workOrderId");
+
+-- CreateIndex
+CREATE INDEX "FiscalDocument_accessKey_idx" ON "FiscalDocument"("accessKey");
 

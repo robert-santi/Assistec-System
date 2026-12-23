@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   // Sem isso o tracing do standalone arrasta dist/ (instaladores antigos)
   // para dentro do pacote.
   outputFileTracingExcludes: { "*": ["./dist/**", "./.git/**"] },
-  serverExternalPackages: ["@prisma/client", "bcryptjs", "pdf-lib", "nodemailer", "exceljs"],
+  serverExternalPackages: ["@prisma/client", "bcryptjs", "pdf-lib", "nodemailer", "exceljs", "node-forge", "xml-crypto"],
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
     serverActions: { bodySizeLimit: "4mb" },

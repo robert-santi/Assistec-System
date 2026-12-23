@@ -149,6 +149,7 @@ export const NAV = [
   { href: "/estoque", label: "Estoque", icon: "Package" },
   { href: "/orcamentos", label: "Orçamentos", icon: "FileSpreadsheet" },
   { href: "/notas", label: "Notas e recibos", icon: "FileText" },
+  { href: "/notas-fiscais", label: "Notas fiscais", icon: "FileText" },
   { href: "/financeiro", label: "Financeiro", icon: "Wallet" },
   { href: "/equipe", label: "Equipe", icon: "Wrench" },
   { href: "/fornecedores", label: "Fornecedores", icon: "Truck" },

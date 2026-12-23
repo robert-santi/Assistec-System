@@ -112,66 +112,72 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
       : rawItems;
     const items = parseOrThrow(saleItemsSchema, normalizedItems);
 
-    const products = await prisma.product.findMany({
-      where: { id: { in: items.map((i) => i.productId) } },
-    });
-    const lines = items.map((i) => {
-      const p = products.find((x) => x.id === i.productId);
-      if (!p) throw new Error("Produto não encontrado.");
-      if (p.stock < i.qty) throw new Error(`Estoque insuficiente: ${p.name}`);
-      return {
-        productId: p.id,
-        sku: p.sku,
-        description: p.name,
-        qty: i.qty,
-        unitPrice: p.salePrice,
-        cost: p.costPrice,
-      };
-    });
-    const subtotal = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
-    const total = Math.max(0, subtotal - discount);
-    const number = await nextNumber("sale");
-
-    // O driver HTTP da Neon recusa transação. Cada gravação vai sozinha.
-    const sale = await prisma.sale.create({
-      data: {
-        number,
-        registerId: reg.id,
-        userId: dbUser.id,
-        customerId,
-        status: method === "EM_ABERTO" ? "EM_ABERTO" : "PAGA",
-        subtotal,
-        discount,
-        total,
-        paymentMethod: method,
-      },
-    });
-    for (const line of lines) {
-      await prisma.saleItem.create({
-        data: {
-          saleId: sale.id,
-          productId: line.productId,
-          sku: line.sku,
-          description: line.description,
-          qty: line.qty,
-          unitPrice: line.unitPrice,
-          cost: line.cost,
-        },
+    // Venda, itens, baixa de estoque e movimentações numa transação só:
+    // falha no meio não deixa venda parcial nem estoque furado. O estoque
+    // é conferido de novo dentro da transação, com baixa condicional.
+    await prisma.$transaction(async (tx) => {
+      const products = await tx.product.findMany({
+        where: { id: { in: items.map((i) => i.productId) } },
       });
-      await prisma.product.update({
-        where: { id: line.productId },
-        data: { stock: { decrement: line.qty } },
+      const lines = items.map((i) => {
+        const p = products.find((x) => x.id === i.productId);
+        if (!p) throw new Error("Produto não encontrado.");
+        if (p.stock < i.qty) throw new Error(`Estoque insuficiente: ${p.name}`);
+        return {
+          productId: p.id,
+          sku: p.sku,
+          description: p.name,
+          qty: i.qty,
+          unitPrice: p.salePrice,
+          cost: p.costPrice,
+        };
       });
-      await prisma.stockMovement.create({
+      const subtotal = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+      const total = Math.max(0, subtotal - discount);
+      const number = await nextNumber("sale", tx);
+      const sale = await tx.sale.create({
         data: {
-          productId: line.productId,
-          type: "SAIDA",
-          qty: line.qty,
-          reason: `Venda ${number}`,
+          number,
+          registerId: reg.id,
           userId: dbUser.id,
+          customerId,
+          status: method === "EM_ABERTO" ? "EM_ABERTO" : "PAGA",
+          subtotal,
+          discount,
+          total,
+          paymentMethod: method,
         },
       });
-    }
+      for (const line of lines) {
+        await tx.saleItem.create({
+          data: {
+            saleId: sale.id,
+            productId: line.productId,
+            sku: line.sku,
+            description: line.description,
+            qty: line.qty,
+            unitPrice: line.unitPrice,
+            cost: line.cost,
+          },
+        });
+        const lowered = await tx.product.updateMany({
+          where: { id: line.productId, stock: { gte: line.qty } },
+          data: { stock: { decrement: line.qty } },
+        });
+        if (lowered.count !== 1) {
+          throw new Error(`Estoque insuficiente: ${line.description}`);
+        }
+        await tx.stockMovement.create({
+          data: {
+            productId: line.productId,
+            type: "SAIDA",
+            qty: line.qty,
+            reason: `Venda ${number}`,
+            userId: dbUser.id,
+          },
+        });
+      }
+    });
     revalidatePath("/caixa");
     revalidatePath("/estoque");
     return { ok: true };
@@ -194,29 +200,41 @@ export async function settleOpenSale(saleId: string, formData: FormData) {
   if (!sale) throw new Error("Venda não encontrada.");
   if (sale.status !== "EM_ABERTO") throw new Error("Esta venda não está em aberto.");
 
-  await prisma.sale.update({
-    where: { id: saleId },
-    data: { status: "PAGA", paymentMethod: method },
-  });
-
-  if (method === "DINHEIRO") {
-    const reg = await openRegister();
-    // Se a venda é do próprio caixa aberto, ela já entra no esperado como
-    // venda em dinheiro; o suprimento só é necessário para venda de outro
-    // caixa (senão contaria duas vezes).
-    if (reg && reg.id !== sale.registerId) {
-      await prisma.cashMovement.create({
-        data: {
-          registerId: reg.id,
-          userId: user.id,
-          type: "SUPRIMENTO",
-          method: "DINHEIRO",
-          amount: sale.total,
-          notes: `Baixa venda ${sale.number}`,
-        },
+  // Baixa atômica e com autor: a condição status=EM_ABERTO impede baixa
+  // dupla, e settledBy/settledAt registram quem recebeu e quando.
+  await prisma.$transaction(async (tx) => {
+    const settled = await tx.sale.updateMany({
+      where: { id: saleId, status: "EM_ABERTO" },
+      data: {
+        status: "PAGA",
+        paymentMethod: method,
+        settledById: user.id,
+        settledAt: new Date(),
+      },
+    });
+    if (settled.count !== 1) throw new Error("Esta venda não está em aberto.");
+    if (method === "DINHEIRO") {
+      const reg = await tx.cashRegister.findFirst({
+        where: { status: "ABERTO" },
+        orderBy: { openedAt: "desc" },
       });
+      // Se a venda é do próprio caixa aberto, ela já entra no esperado como
+      // venda em dinheiro; o suprimento só é necessário para venda de outro
+      // caixa (senão contaria duas vezes).
+      if (reg && reg.id !== sale.registerId) {
+        await tx.cashMovement.create({
+          data: {
+            registerId: reg.id,
+            userId: user.id,
+            type: "SUPRIMENTO",
+            method: "DINHEIRO",
+            amount: sale.total,
+            notes: `Baixa venda ${sale.number}`,
+          },
+        });
+      }
     }
-  }
+  });
 
   revalidatePath("/caixa");
   revalidatePath("/financeiro");

@@ -9,6 +9,7 @@ export default async function NotasPage() {
   await guardArea("/notas");
   const invoices = await prisma.invoice.findMany({
     orderBy: { createdAt: "desc" },
+    take: 200,
     include: {
       customer: { select: { name: true } },
       workOrder: { select: { number: true } },
