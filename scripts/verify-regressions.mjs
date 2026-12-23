@@ -82,6 +82,15 @@ check("fiscal homologação padrão", schema.includes('fiscalEnv           Strin
 check("Contora com idempotência", read("src/lib/fiscal.ts").includes("Idempotency-Key"));
 check("NFS-e grava DPS antes de enviar", read("src/lib/fiscal.ts").includes("dps.xml"));
 check("segredos fiscais fora do banco", read("src/lib/fiscal.ts").includes("fiscal-config.json"));
+// v0.1.14: conformidade fiscal do produto + CPF opcional na nota.
+check("schema fiscal completo do produto", schema.includes("gtinTax") && schema.includes("taxUnit") && schema.includes("benefitCode"));
+check("schema guarda CPF da nota", schema.includes("recipientDocument"));
+check("init.sql fiscal v4", read("prisma/init.sql").includes("recipientDocument"));
+check("migração v4 aditiva", initDb.includes("SCHEMA_VERSION = 4") && initDb.includes("recipientDocument"));
+check("CPF opcional validado", read("src/lib/fiscal-product.ts").includes("validRecipientDocument"));
+check("tela CPF na nota", read("src/components/fiscal-issue-button.tsx").includes("CPF na nota?"));
+check("NFC-e sem CPF omite destinatário", read("src/lib/fiscal.ts").includes("state_registration_indicator: 9"));
+check("produto incompleto barra emissão", read("src/lib/fiscal.ts").includes("incompleto para emitir"));
 
 if (failures) {
   console.error(`\n${failures} check(s) de regressão falharam.`);

@@ -8,6 +8,10 @@ export type NfeItem = {
   barcode: string;
   name: string;
   ncm: string;
+  cest: string;
+  gtinTax: string;
+  taxUnit: string;
+  origin: number;
   unit: string;
   qty: number;
   costPrice: number;
@@ -121,6 +125,10 @@ export function parseNfe(xmlRaw: string): NfeParseResult {
         barcode: validEan(tag(prod, "cEAN")) || validEan(tag(prod, "cEANTrib")),
         name: tag(prod, "xProd"),
         ncm: tag(prod, "NCM"),
+        cest: tag(prod, "CEST"),
+        gtinTax: validEan(tag(prod, "cEANTrib")),
+        taxUnit: tag(prod, "uTrib"),
+        origin: Math.min(8, Math.max(0, Math.trunc(num(tag(d, "orig"))))),
         unit: tag(prod, "uCom") || "UN",
         qty,
         costPrice,

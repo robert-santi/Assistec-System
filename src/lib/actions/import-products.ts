@@ -22,6 +22,10 @@ export type ImportPreviewItem = {
   supplierCode: string;
   barcode: string;
   ncm: string;
+  cest?: string;
+  gtinTax?: string;
+  taxUnit?: string;
+  origin?: number;
   unit: string;
   qty: number;
   costPrice: number;
@@ -94,6 +98,10 @@ function toPreviewItem(
     supplierCode: string;
     barcode: string;
     ncm: string;
+    cest?: string;
+    gtinTax?: string;
+    taxUnit?: string;
+    origin?: number;
     unit: string;
     qty: number;
     costPrice: number;
@@ -175,6 +183,11 @@ export type ConfirmNfeItem = {
   supplierCode: string;
   barcode: string;
   ncm: string;
+  cest?: string;
+  gtinTax?: string;
+  taxUnit?: string;
+  origin?: number;
+  unit?: string;
   qty: number;
   costPrice: number;
   salePrice: number;
@@ -260,6 +273,10 @@ export async function confirmNfeImport(input: {
               barcode: existing.barcode || validEan(item.barcode) || null,
               supplierCode: existing.supplierCode || item.supplierCode || null,
               ncm: existing.ncm || item.ncm || null,
+              cest: existing.cest || item.cest || null,
+              gtinTax: existing.gtinTax || validEan(item.gtinTax || "") || null,
+              taxUnit: existing.taxUnit || item.taxUnit || null,
+              origin: existing.origin ?? item.origin ?? 0,
               supplierId: existing.supplierId || supplierId,
               active: true,
             },
@@ -283,6 +300,11 @@ export async function confirmNfeImport(input: {
               name: item.name.trim().slice(0, 180),
               category: "PECA",
               ncm: item.ncm || null,
+              cest: item.cest || null,
+              gtinTax: validEan(item.gtinTax || "") || null,
+              taxUnit: item.taxUnit || null,
+              origin: item.origin ?? 0,
+              unit: item.unit || "UN",
               barcode: validEan(item.barcode) || null,
               supplierCode: item.supplierCode || null,
               costPrice: item.costPrice,

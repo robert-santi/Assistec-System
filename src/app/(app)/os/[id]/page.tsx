@@ -19,6 +19,7 @@ import { OsPhotos } from "@/components/os-photos";
 import { NotifyCustomer } from "@/components/notify-customer";
 import { ShareOsLink } from "@/components/share-os";
 import { issueOsNfse, issueOsNfce } from "@/lib/actions/fiscal";
+import { FiscalIssueButton } from "@/components/fiscal-issue-button";
 import { ensurePublicToken } from "@/lib/actions/helpers";
 import {
   hasTrackingLicense,
@@ -278,12 +279,18 @@ export default async function OsDetailPage({
           <Card>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Nota fiscal</p>
             <div className="flex flex-wrap gap-2">
-              <form action={issueOsNfse.bind(null, os.id)}>
-                <Button type="submit" variant="outline" size="sm">Emitir NFS-e (mão de obra)</Button>
-              </form>
-              <form action={issueOsNfce.bind(null, os.id)}>
-                <Button type="submit" variant="outline" size="sm">Emitir NFC-e (peças)</Button>
-              </form>
+              <FiscalIssueButton
+                label="Emitir NFS-e (mão de obra)"
+                action={issueOsNfse.bind(null, os.id)}
+                customerName={os.customer.name}
+                customerDocument={os.customer.document}
+              />
+              <FiscalIssueButton
+                label="Emitir NFC-e (peças)"
+                action={issueOsNfce.bind(null, os.id)}
+                customerName={os.customer.name}
+                customerDocument={os.customer.document}
+              />
             </div>
             <p className="mt-2 text-xs text-muted">Com o módulo fiscal ligado em Configurações. Acompanhe em Notas fiscais.</p>
           </Card>

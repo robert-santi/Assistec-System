@@ -8,6 +8,7 @@ import { PRODUCT_CATEGORIES, STOCK_MOVE_TYPES } from "@/lib/constants";
 import { deleteProduct, setProductActive } from "@/lib/actions/inventory";
 import { StockImport } from "@/components/stock-import";
 import Link from "next/link";
+import { productFiscalIssues } from "@/lib/fiscal-product";
 
 export default async function EstoquePage({
   searchParams,
@@ -15,7 +16,7 @@ export default async function EstoquePage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const [products, suppliers, moves] = await Promise.all([
+  const [products, suppliers, settings, moves] = await Promise.all([
     prisma.product.findMany({
       orderBy: { name: "asc" },
       take: 500,
@@ -25,6 +26,7 @@ export default async function EstoquePage({
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),
+    prisma.settings.findUnique({ where: { id: "main" } }),
     prisma.stockMovement.findMany({
       take: 12,
       orderBy: { createdAt: "desc" },
@@ -111,6 +113,9 @@ export default async function EstoquePage({
                       <p className="font-medium text-ink">
                         {p.name} {!p.active && <Badge color="zinc">Inativo</Badge>}
                         {low && <Badge color="rose">Estoque baixo</Badge>}
+                        {settings?.fiscalEnabled && productFiscalIssues(p, settings).length > 0 && (
+                          <Badge color="amber">Fiscal incompleto: {productFiscalIssues(p, settings).join(", ")}</Badge>
+                        )}
                       </p>
                       <p className="text-xs text-muted">
                         {p.brand} {p.supplier ? `· ${p.supplier.name}` : ""}

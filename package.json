@@ -86,7 +86,7 @@
     "verify": "node scripts/verify-regressions.mjs && tsc --noEmit",
     "smoke": "node scripts/smoke-standalone.mjs"
   },
-  "version": "0.1.13",
+  "version": "0.1.14",
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "26.6.12",

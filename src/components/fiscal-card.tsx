@@ -17,6 +17,17 @@ type FiscalSettings = {
   fiscalServiceCode: string;
   fiscalNbs: string;
   fiscalIssRate: number;
+  fiscalOrigin: number;
+  fiscalUnit: string;
+  fiscalTaxUnit: string;
+  fiscalIcmsCst: string;
+  fiscalIcmsRate: number;
+  fiscalPisRate: number;
+  fiscalCofinsRate: number;
+  fiscalIpiCst: string;
+  fiscalIpiRate: number;
+  fiscalCreditRate: number;
+  fiscalBaseReduction: number;
 };
 
 const inputCls =
@@ -118,8 +129,35 @@ export function FiscalCard({
           <span className={labelCls}>Alíquota ISS % (NFS-e)</span>
           <input name="fiscalIssRate" type="number" step="0.01" defaultValue={s.fiscalIssRate} className={inputCls} />
         </label>
-        <input type="hidden" name="fiscalPisCst" value={s.fiscalPisCst} />
-        <input type="hidden" name="fiscalCofinsCst" value={s.fiscalCofinsCst} />
+        <p className="text-xs font-semibold text-muted sm:col-span-3">
+          Padrões fiscais dos produtos (o cadastro do produto pode trocar item a item):
+        </p>
+        <label><span className={labelCls}>Origem padrão (0 = nacional)</span>
+          <input name="fiscalOrigin" type="number" min="0" max="8" defaultValue={s.fiscalOrigin} className={inputCls} /></label>
+        <label><span className={labelCls}>Unidade padrão</span>
+          <input name="fiscalUnit" defaultValue={s.fiscalUnit} className={inputCls} /></label>
+        <label><span className={labelCls}>Unidade tributável padrão</span>
+          <input name="fiscalTaxUnit" defaultValue={s.fiscalTaxUnit} className={inputCls} placeholder="igual à unidade" /></label>
+        <label><span className={labelCls}>CST ICMS padrão (regime normal)</span>
+          <input name="fiscalIcmsCst" defaultValue={s.fiscalIcmsCst} className={inputCls} /></label>
+        <label><span className={labelCls}>Alíquota ICMS % padrão</span>
+          <input name="fiscalIcmsRate" type="number" step="0.01" defaultValue={s.fiscalIcmsRate} className={inputCls} /></label>
+        <label><span className={labelCls}>CST PIS padrão</span>
+          <input name="fiscalPisCst" defaultValue={s.fiscalPisCst} className={inputCls} /></label>
+        <label><span className={labelCls}>Alíquota PIS % padrão</span>
+          <input name="fiscalPisRate" type="number" step="0.01" defaultValue={s.fiscalPisRate} className={inputCls} /></label>
+        <label><span className={labelCls}>CST COFINS padrão</span>
+          <input name="fiscalCofinsCst" defaultValue={s.fiscalCofinsCst} className={inputCls} /></label>
+        <label><span className={labelCls}>Alíquota COFINS % padrão</span>
+          <input name="fiscalCofinsRate" type="number" step="0.01" defaultValue={s.fiscalCofinsRate} className={inputCls} /></label>
+        <label><span className={labelCls}>CST IPI padrão (se houver)</span>
+          <input name="fiscalIpiCst" defaultValue={s.fiscalIpiCst} className={inputCls} /></label>
+        <label><span className={labelCls}>Alíquota IPI % padrão</span>
+          <input name="fiscalIpiRate" type="number" step="0.01" defaultValue={s.fiscalIpiRate} className={inputCls} /></label>
+        <label><span className={labelCls}>Crédito Simples % padrão (101/201)</span>
+          <input name="fiscalCreditRate" type="number" step="0.01" defaultValue={s.fiscalCreditRate} className={inputCls} /></label>
+        <label><span className={labelCls}>Redução de base ICMS % padrão</span>
+          <input name="fiscalBaseReduction" type="number" step="0.01" defaultValue={s.fiscalBaseReduction} className={inputCls} /></label>
         <input type="hidden" name="fiscalNbs" value={s.fiscalNbs} />
         <div className="flex flex-wrap gap-2 sm:col-span-3">
           <Button type="submit">Salvar fiscal</Button>

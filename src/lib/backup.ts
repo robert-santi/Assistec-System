@@ -96,7 +96,7 @@ export async function createBackupNow(): Promise<BackupInfo> {
   return { name, path: target, size: st.size, modifiedAt: st.mtime.toISOString() };
 }
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 // PRAGMA user_version fica no cabeçalho SQLite (offset 60, big-endian).
 export function backupSchemaVersion(filePath: string) {

@@ -14,6 +14,7 @@ import {
   refreshFiscalDocument,
   writeFiscalSecrets,
 } from "@/lib/fiscal";
+import { onlyDigits, validRecipientDocument } from "@/lib/fiscal-product";
 
 export async function saveFiscalConfig(formData: FormData) {
   await requireFinance();
@@ -44,6 +45,17 @@ export async function saveFiscalConfig(formData: FormData) {
       fiscalServiceCode: formStr(formData, "fiscalServiceCode").replace(/\D/g, ""),
       fiscalNbs: formStr(formData, "fiscalNbs").replace(/\D/g, ""),
       fiscalIssRate: formNum(formData, "fiscalIssRate"),
+      fiscalOrigin: Math.min(8, Math.max(0, Math.trunc(formNum(formData, "fiscalOrigin")))),
+      fiscalUnit: (formStr(formData, "fiscalUnit") || "UN").toUpperCase().slice(0, 6),
+      fiscalTaxUnit: formStr(formData, "fiscalTaxUnit").toUpperCase().slice(0, 6),
+      fiscalIcmsCst: formStr(formData, "fiscalIcmsCst") || "00",
+      fiscalIcmsRate: formNum(formData, "fiscalIcmsRate"),
+      fiscalPisRate: formNum(formData, "fiscalPisRate"),
+      fiscalCofinsRate: formNum(formData, "fiscalCofinsRate"),
+      fiscalIpiCst: formStr(formData, "fiscalIpiCst"),
+      fiscalIpiRate: formNum(formData, "fiscalIpiRate"),
+      fiscalCreditRate: formNum(formData, "fiscalCreditRate"),
+      fiscalBaseReduction: formNum(formData, "fiscalBaseReduction"),
     },
   });
   const token = formStr(formData, "contoraToken");
@@ -74,7 +86,7 @@ export async function testFiscalConnection(formData: FormData) {
   }
 }
 
-async function issue(type: "NFE" | "NFCE" | "NFSE", saleId?: string, workOrderId?: string) {
+async function issue(type: "NFE" | "NFCE" | "NFSE", saleId?: string, workOrderId?: string, formData?: FormData) {
   const user = await currentUser();
   const s = await fiscalSettings();
   if (!s.fiscalEnabled) {
@@ -91,11 +103,19 @@ async function issue(type: "NFE" | "NFCE" | "NFSE", saleId?: string, workOrderId
     total = type === "NFSE" ? os.laborTotal || os.total : os.partsTotal;
     customerId = os.customerId;
   }
+  // CPF na nota é opcional (igual mercado): vazio emite sem identificação.
+  const recipientDocument = onlyDigits(formData ? formStr(formData, "recipientDocument") : "");
+  const recipientName = formData ? formStr(formData, "recipientName") : "";
+  if (recipientDocument && !validRecipientDocument(recipientDocument)) {
+    redirect("/notas-fiscais?erro=" + encodeURIComponent("CPF/CNPJ inválido — confira os dígitos ou emita sem CPF."));
+  }
   const doc = await createFiscalDocument({
     type,
     saleId,
     workOrderId,
     customerId,
+    recipientDocument: recipientDocument || undefined,
+    recipientName: recipientName || undefined,
     total,
     createdById: user.id,
   });
@@ -106,17 +126,17 @@ async function issue(type: "NFE" | "NFCE" | "NFSE", saleId?: string, workOrderId
   redirect("/notas-fiscais");
 }
 
-export async function issueSaleNfce(saleId: string) {
-  await issue("NFCE", saleId);
+export async function issueSaleNfce(saleId: string, formData?: FormData) {
+  await issue("NFCE", saleId, undefined, formData);
 }
-export async function issueSaleNfe(saleId: string) {
-  await issue("NFE", saleId);
+export async function issueSaleNfe(saleId: string, formData?: FormData) {
+  await issue("NFE", saleId, undefined, formData);
 }
-export async function issueOsNfse(workOrderId: string) {
-  await issue("NFSE", undefined, workOrderId);
+export async function issueOsNfse(workOrderId: string, formData?: FormData) {
+  await issue("NFSE", undefined, workOrderId, formData);
 }
-export async function issueOsNfce(workOrderId: string) {
-  await issue("NFCE", undefined, workOrderId);
+export async function issueOsNfce(workOrderId: string, formData?: FormData) {
+  await issue("NFCE", undefined, workOrderId, formData);
 }
 
 export async function refreshFiscal(docId: string) {

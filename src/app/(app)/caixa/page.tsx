@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { money, dateTime } from "@/lib/format";
 import { openCash } from "@/lib/actions/cash";
 import { issueSaleNfce, issueSaleNfe } from "@/lib/actions/fiscal";
+import { FiscalIssueButton } from "@/components/fiscal-issue-button";
 import { Field, Input } from "@/components/ui";
 import Link from "next/link";
 
@@ -53,9 +54,10 @@ export default async function CaixaPage({
         settledBy: { select: { name: true } },
       },
     }),
-    prisma.customer.findMany({ select: { id: true, name: true } }),
+    prisma.customer.findMany({ select: { id: true, name: true, document: true } }),
   ]);
   const customerName = new Map(allCustomers.map((c) => [c.id, c.name]));
+  const customerDoc = new Map(allCustomers.map((c) => [c.id, c.document]));
 
   const salesTotal = open?.sales.reduce((s, x) => s + x.total, 0) || 0;
   const cashSales = open?.sales.filter((s) => s.paymentMethod === "DINHEIRO").reduce((s, x) => s + x.total, 0) || 0;
@@ -135,12 +137,19 @@ export default async function CaixaPage({
                   <Td className="font-medium">{money(sale.total)}</Td>
                   <Td>
                     <div className="flex gap-1">
-                      <form action={issueSaleNfce.bind(null, sale.id)}>
-                        <Button type="submit" variant="outline" size="sm">NFC-e</Button>
-                      </form>
-                      <form action={issueSaleNfe.bind(null, sale.id)}>
-                        <Button type="submit" variant="outline" size="sm">NF-e</Button>
-                      </form>
+                      <FiscalIssueButton
+                        label="NFC-e"
+                        action={issueSaleNfce.bind(null, sale.id)}
+                        customerName={sale.customerId ? customerName.get(sale.customerId) : undefined}
+                        customerDocument={sale.customerId ? customerDoc.get(sale.customerId) : undefined}
+                      />
+                      <FiscalIssueButton
+                        label="NF-e"
+                        action={issueSaleNfe.bind(null, sale.id)}
+                        requireDocument
+                        customerName={sale.customerId ? customerName.get(sale.customerId) : undefined}
+                        customerDocument={sale.customerId ? customerDoc.get(sale.customerId) : undefined}
+                      />
                     </div>
                   </Td>
                 </tr>

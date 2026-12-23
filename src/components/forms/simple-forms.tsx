@@ -207,7 +207,25 @@ export function ProductForm({
     ncm: string | null;
     cfop?: string | null;
     csosn?: string | null;
+    icmsCst?: string | null;
+    origin?: number;
+    cest?: string | null;
     unit?: string;
+    taxUnit?: string | null;
+    taxQtyFactor?: number;
+    gtinTax?: string | null;
+    pisCst?: string | null;
+    cofinsCst?: string | null;
+    ipiCst?: string | null;
+    benefitCode?: string | null;
+    exTipi?: string | null;
+    creditRate?: number | null;
+    baseReduction?: number | null;
+    icmsRate?: number | null;
+    fcpRate?: number | null;
+    ipiRate?: number | null;
+    pisRate?: number | null;
+    cofinsRate?: number | null;
     barcode: string | null;
     tags: string | null;
     costPrice: number;
@@ -240,21 +258,97 @@ export function ProductForm({
           ))}
         </Select>
       </Field>
-      <Field label="NCM">
-        <Input name="ncm" defaultValue={product?.ncm || ""} />
-      </Field>
-      <Field label="CFOP (fiscal, opcional)">
-        <Input name="cfop" defaultValue={product?.cfop || ""} placeholder="5102" />
-      </Field>
-      <Field label="CSOSN (fiscal, opcional)">
-        <Input name="csosn" defaultValue={product?.csosn || ""} placeholder="102" />
-      </Field>
-      <Field label="Unidade (fiscal)">
-        <Input name="unit" defaultValue={product?.unit || "UN"} />
-      </Field>
       <Field label="Código de barras (bipa na venda)">
-        <Input name="barcode" defaultValue={product?.barcode || ""} placeholder="EAN / GTIN" />
+        <Input name="barcode" defaultValue={product?.barcode || ""} placeholder="EAN / GTIN (vazio = SEM GTIN)" />
       </Field>
+      <div className="sm:col-span-2 rounded-xl border border-line/70 p-3">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+          Fiscal — NF-e / NFC-e
+        </p>
+        <p className="mb-3 mt-1 text-xs text-muted">
+          Para emitir nota, o item precisa destes dados. Campo vazio usa o
+          padrão da loja (Configurações → Fiscal) — só o NCM é sempre do
+          produto. Confira códigos e alíquotas com o contador.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="NCM (8 dígitos) *">
+            <Input name="ncm" defaultValue={product?.ncm || ""} placeholder="85176259" inputMode="numeric" />
+          </Field>
+          <Field label="CEST (se tiver ST)">
+            <Input name="cest" defaultValue={product?.cest || ""} placeholder="7 dígitos" inputMode="numeric" />
+          </Field>
+          <Field label="CFOP">
+            <Input name="cfop" defaultValue={product?.cfop || ""} placeholder="padrão da loja" inputMode="numeric" />
+          </Field>
+          <Field label="Origem da mercadoria">
+            <Select name="origin" defaultValue={String(product?.origin ?? 0)}>
+              <option value="0">0 — Nacional</option>
+              <option value="1">1 — Estrangeira (importação direta)</option>
+              <option value="2">2 — Estrangeira (mercado interno)</option>
+              <option value="3">3 — Nacional, conteúdo importado &gt;40%</option>
+              <option value="4">4 — Nacional (PPB)</option>
+              <option value="5">5 — Nacional, conteúdo importado ≤40%</option>
+              <option value="6">6 — Estrangeira sem similar nacional</option>
+              <option value="7">7 — Estrangeira no mercado interno sem similar</option>
+              <option value="8">8 — Nacional, conteúdo importado &gt;70%</option>
+            </Select>
+          </Field>
+          <Field label="CSOSN (Simples)">
+            <Input name="csosn" defaultValue={product?.csosn || ""} placeholder="padrão da loja" inputMode="numeric" />
+          </Field>
+          <Field label="CST ICMS (regime normal)">
+            <Input name="icmsCst" defaultValue={product?.icmsCst || ""} placeholder="padrão da loja" inputMode="numeric" />
+          </Field>
+          <Field label="Alíquota ICMS %">
+            <Input name="icmsRate" type="number" step="0.01" defaultValue={product?.icmsRate ?? ""} placeholder="padrão" />
+          </Field>
+          <Field label="FCP % (se houver)">
+            <Input name="fcpRate" type="number" step="0.01" defaultValue={product?.fcpRate ?? ""} />
+          </Field>
+          <Field label="Unidade comercial">
+            <Input name="unit" defaultValue={product?.unit || "UN"} placeholder="UN" />
+          </Field>
+          <Field label="Unidade tributável">
+            <Input name="taxUnit" defaultValue={product?.taxUnit || ""} placeholder="igual à comercial" />
+          </Field>
+          <Field label="Fator qtd. tributável">
+            <Input name="taxQtyFactor" type="number" step="0.0001" defaultValue={product?.taxQtyFactor ?? 1} />
+          </Field>
+          <Field label="GTIN tributável">
+            <Input name="gtinTax" defaultValue={product?.gtinTax || ""} placeholder="igual ao código de barras" />
+          </Field>
+          <Field label="CST PIS">
+            <Input name="pisCst" defaultValue={product?.pisCst || ""} placeholder="padrão da loja" inputMode="numeric" />
+          </Field>
+          <Field label="Alíquota PIS %">
+            <Input name="pisRate" type="number" step="0.01" defaultValue={product?.pisRate ?? ""} placeholder="padrão" />
+          </Field>
+          <Field label="CST COFINS">
+            <Input name="cofinsCst" defaultValue={product?.cofinsCst || ""} placeholder="padrão da loja" inputMode="numeric" />
+          </Field>
+          <Field label="Alíquota COFINS %">
+            <Input name="cofinsRate" type="number" step="0.01" defaultValue={product?.cofinsRate ?? ""} placeholder="padrão" />
+          </Field>
+          <Field label="CST IPI (se houver)">
+            <Input name="ipiCst" defaultValue={product?.ipiCst || ""} inputMode="numeric" />
+          </Field>
+          <Field label="Alíquota IPI %">
+            <Input name="ipiRate" type="number" step="0.01" defaultValue={product?.ipiRate ?? ""} />
+          </Field>
+          <Field label="Código de benefício (cBenef)">
+            <Input name="benefitCode" defaultValue={product?.benefitCode || ""} placeholder="se o estado exigir" />
+          </Field>
+          <Field label="Crédito Simples % (CSOSN 101/201)">
+            <Input name="creditRate" type="number" step="0.01" defaultValue={product?.creditRate ?? ""} placeholder="padrão" />
+          </Field>
+          <Field label="Redução de base ICMS %">
+            <Input name="baseReduction" type="number" step="0.01" defaultValue={product?.baseReduction ?? ""} placeholder="padrão" />
+          </Field>
+          <Field label="EX TIPI">
+            <Input name="exTipi" defaultValue={product?.exTipi || ""} inputMode="numeric" />
+          </Field>
+        </div>
+      </div>
       <Field label="Etiquetas / tags">
         <Input name="tags" defaultValue={product?.tags || ""} placeholder="película, iphone, vitrine" />
       </Field>

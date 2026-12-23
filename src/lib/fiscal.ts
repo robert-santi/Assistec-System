@@ -5,6 +5,7 @@ import zlib from "zlib";
 import { prisma } from "./prisma";
 import { dataDir } from "./license";
 import { writePrivateFileSync } from "./secure-file";
+import { productFiscalIssues, resolveFiscalItem, validRecipientDocument } from "./fiscal-product";
 
 // Módulo fiscal opcional (desligado por padrão, homologação primeiro).
 // NF-e/NFC-e de vendas via Fiscal Contora atrás de interface trocável;
@@ -359,7 +360,7 @@ export const contoraProvider: FiscalProvider = {
 };
 
 async function buildContoraPayload(
-  doc: { type: string; saleId: string | null; workOrderId: string | null },
+  doc: { type: string; saleId: string | null; workOrderId: string | null; recipientDocument?: string | null; recipientName?: string | null },
   s: Awaited<ReturnType<typeof fiscalSettings>>
 ) {
   let items: Record<string, unknown>[] = [];
@@ -367,30 +368,42 @@ async function buildContoraPayload(
   let paymentMethod = "PIX";
   let customer: { name: string; document: string; email: string | null; street: string | null; number: string | null; neighborhood: string | null; city: string | null; state: string | null; zip: string | null; ie: string | null } | null = null;
 
-  const itemFrom = (p: {
-    sku: string; name: string; ncm: string | null; cfop: string | null;
-    origin: number; csosn: string | null; unit: string; pisCst: string | null;
-    cofinsCst: string | null; cest: string | null;
-  } | null, description: string, qty: number, unitPrice: number) => {
-    const ncm = digits(p?.ncm);
-    if (!ncm) {
+  const itemFrom = (
+    p: Parameters<typeof resolveFiscalItem>[0] & { sku: string } | null,
+    description: string,
+    qty: number,
+    unitPrice: number
+  ) => {
+    const issues = productFiscalIssues(p, s);
+    if (issues.length) {
       throw new Error(
-        `Produto "${description}" sem NCM. Preencha o NCM no cadastro do produto antes de emitir.`
+        `Produto "${description}" incompleto para emitir: falta ${issues.join(", ")}. Complete no Estoque (seção Fiscal) ou nos padrões da loja.`
       );
     }
+    const f = resolveFiscalItem(p, s);
+    const simples = s.fiscalCrt === 1 || s.fiscalCrt === 2;
     return {
       code: p?.sku || "ITEM",
       name: description.slice(0, 120),
-      ncm,
-      ...(p?.cest ? { cest: digits(p.cest) } : {}),
-      cfop: digits(p?.cfop) || digits(s.fiscalCfop) || "5102",
-      unit: p?.unit || "UN",
+      ncm: f.ncm,
+      ...(f.cest ? { cest: f.cest } : {}),
+      ...(f.benefitCode ? { tax_benefit_code: f.benefitCode } : {}),
+      cfop: f.cfop,
+      unit: f.unit,
       quantity: qty,
       unit_price: money2(unitPrice),
       taxes: {
-        icms: { code: p?.csosn || s.fiscalCsosn || "102", origin: p?.origin ?? 0, aliquot: 0 },
-        pis: { code: p?.pisCst || s.fiscalPisCst || "49", aliquot: 0 },
-        cofins: { code: p?.cofinsCst || s.fiscalCofinsCst || "49", aliquot: 0 },
+        icms: {
+          code: f.icmsCode,
+          origin: f.origin,
+          aliquot: f.icmsRate,
+          ...(simples && f.creditRate > 0 ? { credit_rate: f.creditRate } : {}),
+          ...(f.baseReduction > 0 ? { base_reduction: f.baseReduction } : {}),
+          ...(!simples && f.fcpRate > 0 ? { fcp_aliquot: f.fcpRate } : {}),
+        },
+        pis: { code: f.pisCst, aliquot: f.pisRate },
+        cofins: { code: f.cofinsCst, aliquot: f.cofinsRate },
+        ...(f.ipiCst ? { ipi: { code: f.ipiCst, aliquot: f.ipiRate } } : {}),
       },
     };
   };
@@ -440,13 +453,19 @@ async function buildContoraPayload(
       },
     ],
   };
+  // CPF/CNPJ informado na tela de emissão manda; vazio = sem CPF na nota
+  // (NFC-e de consumidor não exige identificação, igual mercado).
+  const recipientDoc = digits(doc.recipientDocument);
+  if (recipientDoc && !validRecipientDocument(recipientDoc)) {
+    throw new Error("CPF/CNPJ informado na emissão é inválido — confira os dígitos ou emita sem CPF.");
+  }
   if (doc.type === "NFE") {
-    if (!customer || !digits(customer.document)) {
+    if (!customer || !(recipientDoc || digits(customer.document))) {
       throw new Error("NF-e exige cliente identificado com CPF/CNPJ e endereço.");
     }
     payload.recipient = {
-      name: customer.name,
-      document: digits(customer.document),
+      name: doc.recipientName || customer.name,
+      document: recipientDoc || digits(customer.document),
       state_registration_indicator: customer.ie ? 1 : 9,
       ...(customer.ie ? { state_registration: digits(customer.ie) } : {}),
       ...(customer.email ? { email: customer.email } : {}),
@@ -460,8 +479,12 @@ async function buildContoraPayload(
         postal_code: digits(customer.zip) || digits(s.zip),
       },
     };
-  } else if (customer && digits(customer.document)) {
-    payload.recipient = { name: customer.name, document: digits(customer.document) };
+  } else if (recipientDoc) {
+    payload.recipient = {
+      name: doc.recipientName || customer?.name || "Consumidor",
+      document: recipientDoc,
+      state_registration_indicator: 9,
+    };
   }
   return payload;
 }
@@ -510,7 +533,7 @@ export function buildDpsXml(input: {
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${input.layoutVersion}">` +
     `<infDPS Id="${id}">` +
     `<tpAmb>${tpAmb}</tpAmb><dhEmi>${dhEmi}</dhEmi>` +
-    `<verAplic>AssistecSystem-0.1.13</verAplic>` +
+    `<verAplic>AssistecSystem-0.1.14</verAplic>` +
     `<serie>${input.series}</serie><nDPS>${input.number}</nDPS>` +
     `<dCompet>${dCompet}</dCompet><tpEmit>1</tpEmit>` +
     `<cLocEmi>${input.cityCode}</cLocEmi>` +
@@ -658,8 +681,8 @@ export const nfseNacionalProvider: FiscalProvider = {
       });
       description = `Reparo ${os.device.brand} ${os.device.model} — OS ${os.number}: ${os.solution || os.reportedIssue}`;
       amount = os.laborTotal > 0 ? os.laborTotal : os.total;
-      takerDoc = os.customer.document;
-      takerName = os.customer.name;
+      takerDoc = digits(doc.recipientDocument) || os.customer.document;
+      takerName = doc.recipientName || os.customer.name;
     }
     const { xml, id } = buildDpsXml({
       env: s.fiscalEnv,
@@ -737,7 +760,7 @@ export const nfseNacionalProvider: FiscalProvider = {
     const now = new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, "-03:00");
     const xml =
       `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
-      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.13</verAplic>` +
+      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.14</verAplic>` +
       `<dhEvento>${now}</dhEvento>` +
       (docDigits.length === 14 ? `<CNPJAutor>${docDigits}</CNPJAutor>` : `<CPFAutor>${docDigits}</CPFAutor>`) +
       `<chNFSe>${doc.accessKey}</chNFSe>` +
@@ -804,6 +827,8 @@ export async function createFiscalDocument(input: {
   saleId?: string;
   workOrderId?: string;
   customerId?: string;
+  recipientDocument?: string;
+  recipientName?: string;
   total: number;
   createdById: string;
 }) {
@@ -840,6 +865,8 @@ export async function createFiscalDocument(input: {
       return tx.fiscalDocument.update({
         where: { id: existing.id },
         data: {
+          recipientDocument: input.recipientDocument || null,
+          recipientName: input.recipientName || null,
           status: "PENDENTE",
           series,
           number,
@@ -860,6 +887,8 @@ export async function createFiscalDocument(input: {
         saleId: input.saleId,
         workOrderId: input.workOrderId,
         customerId: input.customerId,
+        recipientDocument: input.recipientDocument || null,
+        recipientName: input.recipientName || null,
         total: input.total,
         createdById: input.createdById,
       },

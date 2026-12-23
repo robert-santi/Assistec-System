@@ -209,6 +209,20 @@ model Product {
   pisCst       String?
   cofinsCst    String?
   cest         String?
+  gtinTax      String?
+  taxUnit      String?
+  taxQtyFactor Float   @default(1)
+  icmsCst      String?
+  icmsRate     Float?
+  fcpRate      Float?
+  ipiCst       String?
+  ipiRate      Float?
+  pisRate      Float?
+  cofinsRate   Float?
+  benefitCode  String?
+  exTipi       String?
+  creditRate   Float?
+  baseReduction Float?
   tags         String?
   costPrice  Float    @default(0)
   salePrice  Float    @default(0)
@@ -432,6 +446,17 @@ model Settings {
   fiscalServiceCode   String  @default("")
   fiscalNbs           String  @default("")
   fiscalIssRate       Float   @default(0)
+  fiscalOrigin        Int     @default(0)
+  fiscalUnit          String  @default("UN")
+  fiscalTaxUnit       String  @default("")
+  fiscalIcmsCst       String  @default("00")
+  fiscalIcmsRate      Float   @default(0)
+  fiscalPisRate       Float   @default(0)
+  fiscalCofinsRate    Float   @default(0)
+  fiscalIpiCst        String  @default("")
+  fiscalIpiRate       Float   @default(0)
+  fiscalCreditRate    Float   @default(0)
+  fiscalBaseReduction Float   @default(0)
 }
 
 model CashRegister {
@@ -542,6 +567,8 @@ model FiscalDocument {
   saleId         String?
   workOrderId    String?
   customerId     String?
+  recipientDocument String?
+  recipientName     String?
   total          Float     @default(0)
   rejectionReason String?
   xmlPath        String?

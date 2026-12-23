@@ -7,7 +7,7 @@ const path = require("path");
 // Versão do esquema gravada em PRAGMA user_version. Banco de versão maior
 // que esta (backup de programa mais novo) não é migrado nem restaurado:
 // abrir com código velho poderia corromper dado novo.
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const INDEXES = [
   ["Customer_name_idx", "Customer", "name"],
@@ -265,6 +265,48 @@ async function migrate(prisma) {
     await prisma.$executeRawUnsafe(
       `CREATE INDEX IF NOT EXISTS "${name}" ON "FiscalDocument"(${columns})`
     );
+  }
+  // Conformidade fiscal do produto + CPF opcional na nota (v4, aditivo).
+  const prodCols4 = await prisma.$queryRawUnsafe("PRAGMA table_info(Product)");
+  const prodNames4 = new Set((prodCols4 || []).map((c) => c.name));
+  for (const [col, type] of [
+    ["gtinTax", "TEXT"], ["taxUnit", "TEXT"],
+    ["taxQtyFactor", "REAL NOT NULL DEFAULT 1"],
+    ["icmsCst", "TEXT"], ["icmsRate", "REAL"], ["fcpRate", "REAL"],
+    ["ipiCst", "TEXT"], ["ipiRate", "REAL"],
+    ["pisRate", "REAL"], ["cofinsRate", "REAL"],
+    ["benefitCode", "TEXT"], ["exTipi", "TEXT"],
+    ["creditRate", "REAL"], ["baseReduction", "REAL"],
+  ]) {
+    if (!prodNames4.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE Product ADD COLUMN ${col} ${type}`);
+    }
+  }
+  const setCols4 = await prisma.$queryRawUnsafe("PRAGMA table_info(Settings)");
+  const setNames4 = new Set((setCols4 || []).map((c) => c.name));
+  for (const [col, type] of [
+    ["fiscalOrigin", "INTEGER NOT NULL DEFAULT 0"],
+    ["fiscalUnit", "TEXT NOT NULL DEFAULT 'UN'"],
+    ["fiscalTaxUnit", "TEXT NOT NULL DEFAULT ''"],
+    ["fiscalIcmsCst", "TEXT NOT NULL DEFAULT '00'"],
+    ["fiscalIcmsRate", "REAL NOT NULL DEFAULT 0"],
+    ["fiscalPisRate", "REAL NOT NULL DEFAULT 0"],
+    ["fiscalCofinsRate", "REAL NOT NULL DEFAULT 0"],
+    ["fiscalIpiCst", "TEXT NOT NULL DEFAULT ''"],
+    ["fiscalIpiRate", "REAL NOT NULL DEFAULT 0"],
+    ["fiscalCreditRate", "REAL NOT NULL DEFAULT 0"],
+    ["fiscalBaseReduction", "REAL NOT NULL DEFAULT 0"],
+  ]) {
+    if (!setNames4.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE Settings ADD COLUMN ${col} ${type}`);
+    }
+  }
+  const fdCols = await prisma.$queryRawUnsafe("PRAGMA table_info(FiscalDocument)");
+  const fdNames = new Set((fdCols || []).map((c) => c.name));
+  for (const col of ["recipientDocument", "recipientName"]) {
+    if (!fdNames.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE FiscalDocument ADD COLUMN ${col} TEXT`);
+    }
   }
   if (version < SCHEMA_VERSION) {
     await prisma.$executeRawUnsafe(`PRAGMA user_version = ${SCHEMA_VERSION}`);

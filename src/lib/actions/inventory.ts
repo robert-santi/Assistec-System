@@ -12,6 +12,7 @@ import {
   qtyNonNegative,
   qtyPositive,
 } from "@/lib/validation";
+import { onlyDigits, validGtin } from "@/lib/fiscal-product";
 
 export async function upsertProduct(formData: FormData) {
   await currentUser();
@@ -27,8 +28,26 @@ export async function upsertProduct(formData: FormData) {
     ncm: formOpt(formData, "ncm"),
     cfop: formOpt(formData, "cfop"),
     csosn: formOpt(formData, "csosn"),
-    unit: formStr(formData, "unit") || "UN",
+    icmsCst: formOpt(formData, "icmsCst"),
+    origin: Math.min(8, Math.max(0, Math.trunc(formNum(formData, "origin")))),
+    cest: formOpt(formData, "cest"),
+    unit: (formStr(formData, "unit") || "UN").toUpperCase().slice(0, 6),
+    taxUnit: formOpt(formData, "taxUnit")?.toUpperCase().slice(0, 6) || null,
+    taxQtyFactor: formNum(formData, "taxQtyFactor") > 0 ? formNum(formData, "taxQtyFactor") : 1,
     barcode: formOpt(formData, "barcode"),
+    gtinTax: formOpt(formData, "gtinTax"),
+    pisCst: formOpt(formData, "pisCst"),
+    cofinsCst: formOpt(formData, "cofinsCst"),
+    ipiCst: formOpt(formData, "ipiCst"),
+    benefitCode: formOpt(formData, "benefitCode"),
+    exTipi: formOpt(formData, "exTipi"),
+    icmsRate: formStr(formData, "icmsRate") ? formNum(formData, "icmsRate") : null,
+    fcpRate: formStr(formData, "fcpRate") ? formNum(formData, "fcpRate") : null,
+    ipiRate: formStr(formData, "ipiRate") ? formNum(formData, "ipiRate") : null,
+    pisRate: formStr(formData, "pisRate") ? formNum(formData, "pisRate") : null,
+    cofinsRate: formStr(formData, "cofinsRate") ? formNum(formData, "cofinsRate") : null,
+    creditRate: formStr(formData, "creditRate") ? formNum(formData, "creditRate") : null,
+    baseReduction: formStr(formData, "baseReduction") ? formNum(formData, "baseReduction") : null,
     tags: formOpt(formData, "tags"),
     costPrice: parseOrThrow(moneyNonNegative("Custo"), formNum(formData, "costPrice")),
     salePrice: parseOrThrow(
@@ -44,6 +63,23 @@ export async function upsertProduct(formData: FormData) {
     active: formStr(formData, "active") !== "false",
   };
   if (!data.sku || !data.name) throw new Error("SKU e nome são obrigatórios.");
+  // Formato fiscal conferido no cadastro (vazio = usa padrão da loja).
+  const fiscalChecks: [string, string | null, number][] = [
+    ["NCM", data.ncm, 8], ["CEST", data.cest, 7], ["CFOP", data.cfop, 4],
+    ["CSOSN", data.csosn, 3], ["CST do ICMS", data.icmsCst, 2],
+    ["CST do PIS", data.pisCst, 2], ["CST da COFINS", data.cofinsCst, 2],
+    ["CST do IPI", data.ipiCst, 2],
+  ];
+  for (const [label, value, len] of fiscalChecks) {
+    if (value && onlyDigits(value).length !== len) {
+      throw new Error(`${label} precisa de ${len} dígitos (ou deixe vazio para usar o padrão da loja).`);
+    }
+  }
+  if (!validGtin(data.barcode)) throw new Error("GTIN/EAN inválido — confira o código de barras ou deixe vazio (SEM GTIN).");
+  if (!validGtin(data.gtinTax)) throw new Error("GTIN tributável inválido — confira ou deixe vazio.");
+  for (const [label, rate] of [["ICMS", data.icmsRate], ["FCP", data.fcpRate], ["IPI", data.ipiRate], ["PIS", data.pisRate], ["COFINS", data.cofinsRate], ["Crédito Simples", data.creditRate], ["Redução de base", data.baseReduction]] as const) {
+    if (rate !== null && (rate < 0 || rate > 100)) throw new Error(`Alíquota ${label} precisa ficar entre 0 e 100%.`);
+  }
   if (id) {
     await prisma.product.update({ where: { id }, data });
   } else {
