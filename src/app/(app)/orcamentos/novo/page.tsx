@@ -4,8 +4,13 @@ import { prisma } from "@/lib/prisma";
 
 export default async function NovoOrcamentoPage() {
   const [customers, devices] = await Promise.all([
-    prisma.customer.findMany({ orderBy: { name: "asc" } }),
-    prisma.device.findMany(),
+    prisma.customer.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.device.findMany({
+      select: { id: true, customerId: true, brand: true, model: true },
+    }),
   ]);
   return (
     <div>

@@ -13,14 +13,35 @@ export default async function EquipamentosPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
-  const [devices, customers] = await Promise.all([
+  const [devices, customers, editing] = await Promise.all([
     prisma.device.findMany({
       orderBy: { createdAt: "desc" },
-      include: { customer: true, _count: { select: { workOrders: true } } },
+      // Sem unlockCode na lista: senha de desbloqueio de todos os
+      // aparelhos não vai para a tela; só o aparelho em edição (abaixo).
+      select: {
+        id: true, customerId: true, type: true, brand: true, model: true,
+        color: true, imei: true, serialNumber: true, active: true,
+        customer: { select: { name: true } },
+        _count: { select: { workOrders: true } },
+      },
     }),
-    prisma.customer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.customer.findMany({
+      where: { active: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    edit
+      ? prisma.device.findUnique({
+          where: { id: edit },
+          select: {
+            id: true, customerId: true, type: true, brand: true, model: true,
+            color: true, imei: true, imei2: true, serialNumber: true,
+            storage: true, ram: true, osVersion: true, unlockCode: true,
+            accessories: true, notes: true,
+          },
+        })
+      : Promise.resolve(null),
   ]);
-  const editing = devices.find((d) => d.id === edit);
   return (
     <div>
       <PageHeader
@@ -92,7 +113,7 @@ export default async function EquipamentosPage({
               Cadastre um cliente antes. <Button href="/clientes/novo" size="sm">Cliente</Button>
             </p>
           ) : (
-            <DeviceForm customers={customers} device={editing} />
+            <DeviceForm customers={customers} device={editing ?? undefined} />
           )}
           {editing && (
             <Link href="/equipamentos" className="mt-2 inline-block text-xs text-brass underline">

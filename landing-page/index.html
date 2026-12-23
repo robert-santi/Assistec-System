@@ -4,56 +4,89 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Assistec System — Gestão para assistência técnica</title>
-<meta name="description" content="Sistema para assistência técnica: OS, caixa, estoque com XML da NF-e, etiquetas, backup na nuvem e acompanhamento por link. Windows e Linux, funciona offline. Teste 15 dias grátis.">
+<meta name="description" content="Sistema para assistência técnica: OS, caixa, estoque com XML da NF-e, etiquetas, backup automático na nuvem, acompanhar OS por link e painel do administrador. Windows e Linux. Teste 15 dias grátis.">
+<meta property="og:title" content="Assistec System — Gestão para assistência técnica">
+<meta property="og:description" content="OS, caixa, estoque, etiquetas, backup na nuvem e painel do administrador. Teste na tela ou baixe e use 15 dias grátis.">
+<meta property="og:image" content="https://assistecsystem.com.br/logo.png">
+<meta property="og:url" content="https://assistecsystem.com.br/">
 <link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0a0f1c;--bg2:#0e1628;--card:#121c33;--card2:#16223d;--line:#223258;--text:#f2f5fb;--muted:#9db0d3;--accent:#2b8fff;--accent2:#1f6fd6;--ok:#2fd68a;--warn:#ffb648;--bad:#ff6b6b}
+:root{--bg:#070c17;--bg2:#0b1322;--card:#101a2e;--card2:#14213a;--line:#213256;--text:#f2f5fb;--muted:#a5b6d4;--accent:#2b8fff;--accent2:#1f6fd6;--ok:#2fd68a;--warn:#ffb648;--bad:#ff6b6b}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
-body{font-family:Poppins,system-ui,sans-serif;background:radial-gradient(1100px 520px at 80% -10%,#173a6e55,transparent),var(--bg);color:var(--text);line-height:1.55}
+body{font-family:Poppins,system-ui,-apple-system,sans-serif;background:radial-gradient(1000px 520px at 85% -8%,#173a6e66,transparent),radial-gradient(800px 460px at -10% 22%,#12305c44,transparent),var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
-.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-header{position:sticky;top:0;z-index:50;background:#0a0f1cee;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.nav{display:flex;align-items:center;gap:14px;padding:12px 0}
-.nav img{width:40px;height:40px;border-radius:10px}
-.nav b{font-size:18px}
-.nav span{color:var(--muted);font-size:13px;display:block;line-height:1.1}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;z-index:50;background:#070c17e8;backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:14px;padding:11px 0}
+.nav img{width:42px;height:42px;border-radius:11px}
+.nav b{font-size:18px;letter-spacing:-.01em}
+.nav .tag{color:var(--muted);font-size:12.5px;display:block;line-height:1.15}
 .nav .sp{flex:1}
-.btn{display:inline-block;background:var(--accent);color:#fff;font-weight:600;padding:12px 22px;border-radius:12px;border:0;cursor:pointer;font-family:inherit;font-size:15px}
-.btn:hover{background:var(--accent2)}
-.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
-.btn.small{padding:9px 16px;font-size:14px}
-.hero{padding:64px 0 40px;text-align:center}
-.hero img.logo{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 18px 34px #2b8fff55)}
-.hero h1{font-size:clamp(30px,5.4vw,52px);line-height:1.12;margin:22px auto 14px;max-width:820px}
+.links{display:flex;gap:22px;font-size:14px;color:var(--muted)}
+.links a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(180deg,#3d9bff,var(--accent2));color:#fff;font-weight:600;padding:13px 24px;border-radius:13px;border:0;cursor:pointer;font-family:inherit;font-size:15px;box-shadow:0 10px 26px #2b8fff33;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 14px 30px #2b8fff44}
+.btn.ghost{background:#ffffff08;border:1px solid var(--line);color:var(--text);box-shadow:none}
+.btn.ghost:hover{border-color:#35507f}
+.btn.small{padding:9px 17px;font-size:14px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#2b8fff14;color:#8fc4ff;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;margin-bottom:20px}
+.eyebrow i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding:72px 0 56px}
+.hero h1{font-size:clamp(34px,4.6vw,54px);line-height:1.1;letter-spacing:-.02em;margin-bottom:18px}
 .hero h1 em{color:var(--accent);font-style:normal}
-.hero p{color:var(--muted);font-size:clamp(16px,2.4vw,19px);max-width:720px;margin:0 auto 28px}
-.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:22px}
-.badges span{border:1px solid var(--line);background:var(--card);color:var(--muted);padding:6px 12px;border-radius:999px;font-size:13px}
-section{padding:52px 0}
-h2{font-size:clamp(24px,4vw,36px);text-align:center;margin-bottom:10px}
-.sub{color:var(--muted);text-align:center;max-width:680px;margin:0 auto 34px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:22px}
-.card .ico{font-size:26px;margin-bottom:10px}
-.card h3{font-size:17px;margin-bottom:6px}
+.hero p.lead{color:var(--muted);font-size:clamp(16px,2vw,18.5px);max-width:560px;margin-bottom:30px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.micro{color:var(--muted);font-size:13px;margin-top:16px}
+.micro b{color:var(--ok);font-weight:600}
+.hero-visual{position:relative}
+.mock{background:linear-gradient(180deg,var(--card2),var(--bg2));border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 40px 90px #000a}
+.mock-head{display:flex;align-items:center;gap:10px;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.mock-head img{width:36px;height:36px;border-radius:9px}
+.mock-head b{font-size:15px;display:block;line-height:1.15}
+.mock-head span{font-size:12px;color:var(--ok)}
+.mock-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.mstat{background:#0b1426;border:1px solid var(--line);border-radius:14px;padding:14px}
+.mstat span{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;display:block}
+.mstat b{font-size:23px}
+.mrow{display:flex;justify-content:space-between;align-items:center;background:#0b1426;border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:13.5px;margin-bottom:9px}
+.mrow small{color:var(--muted);display:block;font-size:12px}
+.float{position:absolute;background:#0e1a30f2;border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-size:13px;box-shadow:0 20px 44px #0009;display:flex;gap:10px;align-items:center}
+.float b{display:block;font-size:13.5px}
+.float span{color:var(--muted);font-size:12px}
+.float.cloud{right:-14px;top:-22px}
+.float.panel{left:-18px;bottom:-20px}
+.trust{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#0a1120aa}
+.trust .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;padding-top:22px;padding-bottom:22px}
+.trust div{font-size:14px}
+.trust b{display:block;font-size:14.5px}
+.trust span{color:var(--muted);font-size:13px}
+section{padding:64px 0}
+.sec-head{text-align:center;max-width:720px;margin:0 auto 38px}
+h2{font-size:clamp(26px,4vw,38px);letter-spacing:-.015em;line-height:1.18;margin-bottom:12px}
+.sub{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:18px;padding:24px;transition:border-color .15s,transform .15s}
+.card:hover{border-color:#35507f;transform:translateY(-2px)}
+.card .ico{width:46px;height:46px;border-radius:13px;background:#2b8fff1c;border:1px solid #2b8fff38;display:grid;place-items:center;font-size:22px;margin-bottom:14px}
+.card h3{font-size:16.5px;margin-bottom:7px}
 .card p{color:var(--muted);font-size:14px}
-/* DEMO */
-.demo-shell{background:var(--bg2);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 30px 80px #0008}
-.demo-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:#0c1426;font-size:13px;color:var(--muted)}
+.card.feature{grid-column:span 1;border-color:#2b8fff55;background:linear-gradient(160deg,#173a6e,var(--card))}
+.demo-shell{background:var(--bg2);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 34px 90px #0009}
+.demo-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--line);background:#0a1220;font-size:13px;color:var(--muted)}
 .dot{width:11px;height:11px;border-radius:50%}
 .demo{display:flex;min-height:520px}
-.side{width:196px;flex:none;background:#0c1426;border-right:1px solid var(--line);padding:16px 12px}
+.side{width:200px;flex:none;background:#0a1220;border-right:1px solid var(--line);padding:16px 12px}
 .side .shop{display:flex;gap:10px;align-items:center;padding:4px 8px 16px}
 .side .shop img{width:34px;height:34px;border-radius:9px}
 .side .shop b{font-size:14px;display:block;line-height:1.15}
 .side .shop span{font-size:11px;color:var(--ok)}
 .side button{display:flex;width:100%;gap:10px;align-items:center;background:none;border:0;color:var(--muted);font-family:inherit;font-size:14px;padding:10px;border-radius:10px;cursor:pointer;text-align:left}
 .side button.on{background:#2b8fff22;color:var(--text);box-shadow:inset 2px 0 0 var(--accent)}
-.main{flex:1;padding:20px;min-width:0}
+.main{flex:1;padding:22px;min-width:0}
 .main h3{font-size:20px;margin-bottom:4px}
 .main .hint{color:var(--muted);font-size:13px;margin-bottom:16px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
@@ -61,7 +94,7 @@ h2{font-size:clamp(24px,4vw,36px);text-align:center;margin-bottom:10px}
 .stat span{color:var(--muted);font-size:12px;display:block}
 .stat b{font-size:24px}
 .kanban{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.col{background:#0c1426;border:1px solid var(--line);border-radius:14px;padding:10px;min-height:300px}
+.col{background:#0a1220;border:1px solid var(--line);border-radius:14px;padding:10px;min-height:300px}
 .col h4{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:10px}
 .col.over{outline:2px dashed var(--accent)}
 .os{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:11px;margin-bottom:9px;cursor:grab;font-size:13px}
@@ -74,49 +107,141 @@ th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
 th{color:var(--muted);font-size:12px;text-transform:uppercase}
 .pill{padding:2px 9px;border-radius:999px;font-size:12px;background:#2fd68a22;color:var(--ok)}
 .pill.low{background:#ffb64822;color:var(--warn)}
-input,select{background:#0c1426;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:14px;width:100%}
+input,select{background:#0a1220;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:14px;width:100%}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>*{flex:1;min-width:140px}
 .label-prev{background:#fff;color:#111;border-radius:8px;padding:16px;max-width:340px;margin-top:14px;text-align:center}
 .label-prev b{font-size:18px}
 .bars{font-family:monospace;letter-spacing:2px;font-size:22px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(80px);background:#12351f;border:1px solid var(--ok);color:#dff7ea;padding:12px 20px;border-radius:12px;transition:.3s;z-index:99;font-size:14px;max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(90px);background:#12351f;border:1px solid var(--ok);color:#dff7ea;padding:12px 20px;border-radius:12px;transition:.3s;z-index:99;font-size:14px;max-width:92vw;text-align:center}
 .toast.show{transform:translateX(-50%)}
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
-.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
-.step i{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;font-style:normal;font-weight:700;margin-bottom:12px}
+.split{display:grid;grid-template-columns:1fr 1.1fr;gap:44px;align-items:center}
+.split h2{text-align:left}
+.checks{list-style:none;margin:20px 0 26px}
+.checks li{padding:7px 0 7px 32px;position:relative;color:var(--muted);font-size:15px}
+.checks li b{color:var(--text)}
+.checks li::before{content:"✓";position:absolute;left:0;top:7px;width:21px;height:21px;border-radius:50%;background:#2fd68a22;color:var(--ok);display:grid;place-items:center;font-size:12px;font-weight:700}
+.shot{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 34px 80px #0009}
+.shot img{width:100%;display:block}
+.shot figcaption{background:#0a1220;color:var(--muted);font-size:12.5px;padding:10px 16px;border-top:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;position:relative}
+.step i{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:linear-gradient(180deg,#3d9bff,var(--accent2));color:#fff;font-style:normal;font-weight:700;margin-bottom:14px}
+.step h3{font-size:16px;margin-bottom:7px}
 .step p{color:var(--muted);font-size:14px}
-details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:10px}
+.step a{color:#8fc4ff}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:17px 21px;margin-bottom:10px}
 summary{cursor:pointer;font-weight:600}
-details p{color:var(--muted);margin-top:8px;font-size:14px}
-.final{text-align:center;background:linear-gradient(180deg,#14315e,var(--card));border:1px solid var(--line);border-radius:20px;padding:44px 24px}
-footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:13px;text-align:center}
-@media(max-width:760px){.demo{flex-direction:column}.side{width:100%;display:flex;overflow-x:auto;align-items:center;padding:10px}.side .shop{display:none}.side button{width:auto;white-space:nowrap}.kanban{grid-template-columns:1fr 1fr}.nav span{display:none}}
+details p{color:var(--muted);margin-top:9px;font-size:14px}
+details a{color:#8fc4ff}
+.final{text-align:center;background:radial-gradient(600px 300px at 50% -40%,#2b8fff44,transparent),linear-gradient(180deg,#14315e,var(--card));border:1px solid #2b8fff44;border-radius:24px;padding:54px 26px}
+.final .cta{justify-content:center}
+footer{border-top:1px solid var(--line);padding:34px 0;color:var(--muted);font-size:13.5px}
+.foot{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.foot .sp{flex:1}
+.foot a:hover{color:var(--text)}
+.foot b{color:var(--text)}
+.wa-float{position:fixed;right:18px;bottom:18px;z-index:60;background:#1faa55;color:#fff;font-weight:600;padding:13px 19px;border-radius:999px;box-shadow:0 16px 36px #000a;font-size:14.5px}
+.wa-float:hover{background:#178a44}
+@media(max-width:960px){.hero{grid-template-columns:1fr;padding:48px 0 44px}.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.trust .wrap{grid-template-columns:1fr 1fr}.links{display:none}.float.cloud{right:6px}.float.panel{left:6px}}
+@media(max-width:640px){.grid{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.demo{flex-direction:column}.side{width:100%;display:flex;overflow-x:auto;align-items:center;padding:10px}.side .shop{display:none}.side button{width:auto;white-space:nowrap}.kanban{grid-template-columns:1fr 1fr}.nav .tag{display:none}.nav .btn.ghost{display:none}.hero{padding-top:38px}.trust .wrap{grid-template-columns:1fr 1fr;gap:14px}section{padding:46px 0}.float{display:none}}
 </style>
 </head>
 <body>
 <header><div class="wrap nav">
-<img src="logo.png" alt="Assistec System">
-<div><b>Assistec System</b><span>Gestão para assistência técnica</span></div>
+<a href="#" style="display:flex;gap:12px;align-items:center"><img src="logo.png" alt="Assistec System"><span><b>Assistec System</b><span class="tag">Gestão para assistência técnica</span></span></a>
+<div class="sp"></div>
+<nav class="links">
+<a href="#recursos">Recursos</a>
+<a href="#demo">Demonstração</a>
+<a href="#painel">Painel do administrador</a>
+<a href="#como-comecar">Como começar</a>
+<a href="#perguntas">Perguntas</a>
+</nav>
 <div class="sp"></div>
 <a class="btn ghost small" href="#demo">Testar na tela</a>
 <a class="btn small" href="#baixar">Baixar grátis</a>
 </div></header>
 
 <div class="wrap hero">
-<img class="logo" src="logo.png" alt="Logo Assistec System">
+<div>
+<span class="eyebrow"><i></i> Novo: painel do administrador da loja</span>
 <h1>A rotina da sua bancada, <em>organizada num programa só</em></h1>
-<p>Ordens de serviço, caixa, estoque, etiquetas e avisos automáticos — instalado no computador da loja, funcionando mesmo sem internet. Feito por quem trabalha em assistência técnica.</p>
+<p class="lead">Ordens de serviço, caixa, estoque, etiquetas e avisos automáticos — instalado no computador da loja, funcionando mesmo sem internet, com backup automático na nuvem. Feito por quem trabalha em assistência técnica.</p>
 <div class="cta">
 <a class="btn" href="#demo">▶ Testar o programa aqui na tela</a>
 <a class="btn ghost" href="#baixar">Baixar e testar 15 dias grátis</a>
 </div>
-<div class="badges"><span>🪟 Windows e 🐧 Linux</span><span>📴 Funciona offline</span><span>☁️ Backup criptografado</span><span>🔗 Acompanhar OS por link</span></div>
+<p class="micro"><b>15 dias grátis</b> · Windows e Linux · sem compromisso</p>
+</div>
+<div class="hero-visual">
+<div class="mock" aria-hidden="true">
+<div class="mock-head"><img src="logo.png" alt=""><div><b>Sua loja</b><span>● Loja aberta · backup em dia</span></div></div>
+<div class="mock-stats">
+<div class="mstat"><span>OS em andamento</span><b>12</b></div>
+<div class="mstat"><span>Prontas p/ entrega</span><b>4</b></div>
+<div class="mstat"><span>Caixa de hoje</span><b>R$ 1.845</b></div>
+<div class="mstat"><span>A receber</span><b>R$ 640</b></div>
+</div>
+<div class="mrow"><div><b>OS-128 · Troca de tela</b><small>Cliente avisado automaticamente</small></div><span class="pill">Pronta</span></div>
+<div class="mrow"><div><b>OS-129 · Diagnóstico de placa</b><small>Cliente acompanhando pelo link</small></div><span class="pill low">Em reparo</span></div>
+<div class="mrow" style="margin-bottom:0"><div><b>Estoque</b><small>Entrada pelo XML da NF-e</small></div><span class="pill">Em dia</span></div>
+</div>
+<div class="float cloud"><span style="font-size:20px">☁️</span><div><b>Backup na nuvem</b><span>cópia criptografada todo dia</span></div></div>
+<div class="float panel"><span style="font-size:20px">📱</span><div><b>Painel do administrador</b><span>sua loja no celular, em tempo real</span></div></div>
+</div>
 </div>
 
+<div class="trust"><div class="wrap">
+<div><b>Seus dados, no seu PC</b><span>O dia a dia é local e funciona offline</span></div>
+<div><b>Backup criptografado</b><span>Cópia diária na nuvem, fotos fora dela</span></div>
+<div><b>Atualizações contínuas</b><span>O programa evolui e avisa quando há versão nova</span></div>
+<div><b>Suporte no WhatsApp</b><span>Fala direto com quem faz o programa</span></div>
+</div></div>
+
+<section class="wrap" id="recursos">
+<div class="sec-head"><h2>Tudo que a loja usa, sem tela complicada</h2>
+<p class="sub">As telas seguem a ordem do trabalho: entra o aparelho, abre a OS, fica pronto, avisa o cliente, entrega e passa no caixa.</p></div>
+<div class="grid">
+<div class="card"><div class="ico">🛠️</div><h3>OS com código curto e Kanban</h3><p>OS-001, OS-002… Quadro arrastável por status, PDF da OS com a identidade da sua loja e impressão em A4 ou cupom 80mm/58mm.</p></div>
+<div class="card"><div class="ico">🔗</div><h3>Cliente acompanha por link</h3><p>Um link bonito em <b>acompanhar.assistecsystem.com.br</b> mostra o andamento do reparo no celular do cliente — sem ele precisar ligar pra perguntar.</p></div>
+<div class="card"><div class="ico">✉️</div><h3>Aviso de OS pronta</h3><p>Marcou como pronta, o cliente recebe o aviso por email automaticamente. WhatsApp com texto pronto em 1 clique.</p></div>
+<div class="card"><div class="ico">🧾</div><h3>Caixa (PDV)</h3><p>Venda rápida, sangria, suprimento, fechamento do dia e venda em aberto virando conta a receber.</p></div>
+<div class="card"><div class="ico">📦</div><h3>Estoque pelo XML da NF-e</h3><p>Importe o XML da nota do fornecedor, confira item por item e defina o preço. Digitar peça por peça acabou.</p></div>
+<div class="card"><div class="ico">🏷️</div><h3>Etiquetas personalizáveis</h3><p>Qualquer rolo ou folha, modelos salvos e código de barras de verdade.</p></div>
+<div class="card feature"><div class="ico">☁️</div><h3>Backup automático na nuvem</h3><p>Seu banco salvo todo dia: cópia local ao abrir e cópia diária criptografada na nuvem. Deu problema no computador, você restaura e continua de onde parou. As fotos dos aparelhos ficam só no seu PC.</p></div>
+<div class="card"><div class="ico">👥</div><h3>Equipe com permissões</h3><p>Login pelo nome de cada pessoa. Atendente e técnico não precisam enxergar o financeiro.</p></div>
+<div class="card"><div class="ico">📱</div><h3>Painel do administrador</h3><p>OS, caixa e estoque da sua loja no celular ou em qualquer computador, atualizando em tempo real. Veja logo abaixo.</p></div>
+</div>
+</section>
+
+<section class="wrap" id="painel">
+<div class="split">
+<div>
+<span class="eyebrow"><i></i> painel.assistecsystem.com.br</span>
+<h2>Sua loja no bolso, onde você estiver</h2>
+<p class="sub" style="text-align:left">O <b style="color:var(--text)">painel do administrador</b> mostra a sua loja em tempo real: é só entrar com a chave de licença do programa, sem instalar nada.</p>
+<ul class="checks">
+<li><b>Ordens de serviço</b> por status, com busca por código, cliente ou aparelho</li>
+<li><b>Caixa do dia</b> e do período, por forma de pagamento</li>
+<li><b>Estoque</b> com alerta do que está acabando</li>
+<li><b>Só a sua loja:</b> cada licença enxerga apenas os próprios dados</li>
+</ul>
+<div class="cta">
+<a class="btn" href="https://painel.assistecsystem.com.br">Abrir o painel do administrador</a>
+</div>
+<p class="micro">Salve como atalho na tela inicial do celular e vira quase um app.</p>
+</div>
+<figure class="shot">
+<img src="painel-administrador.png" alt="Painel do administrador do Assistec System com ordens de serviço, caixa e estoque" loading="lazy">
+<figcaption>Painel do administrador com dados fictícios de demonstração.</figcaption>
+</figure>
+</div>
+</section>
+
 <section class="wrap" id="demo">
-<h2>Teste agora, sem instalar nada</h2>
-<p class="sub">Demonstração clicável com dados fictícios de uma loja de exemplo. Crie uma OS, arraste no quadro, venda no caixa, busque no estoque e gere uma etiqueta.</p>
+<div class="sec-head"><h2>Teste agora, sem instalar nada</h2>
+<p class="sub">Demonstração clicável com dados fictícios de uma loja de exemplo. Crie uma OS, arraste no quadro, venda no caixa, busque no estoque e gere uma etiqueta.</p></div>
 <div class="demo-shell">
 <div class="demo-bar"><span class="dot" style="background:#ff6b6b"></span><span class="dot" style="background:#ffb648"></span><span class="dot" style="background:#2fd68a"></span><span style="margin-left:8px">Assistec System — demonstração com dados fictícios</span></div>
 <div class="demo">
@@ -133,56 +258,55 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 </div>
 </section>
 
-<section class="wrap">
-<h2>Tudo que a loja usa, sem tela complicada</h2>
-<p class="sub">As telas seguem a ordem do trabalho: entra o aparelho, abre a OS, fica pronto, avisa o cliente, entrega e passa no caixa.</p>
-<div class="grid">
-<div class="card"><div class="ico">🛠️</div><h3>OS com código curto e Kanban</h3><p>OS-001, OS-002… Quadro arrastável por status, PDF da OS com a identidade da sua loja e impressão em A4 ou cupom 80mm/58mm.</p></div>
-<div class="card"><div class="ico">🔗</div><h3>Cliente acompanha por link</h3><p>Um link bonito mostra o andamento do reparo no celular do cliente — sem ele precisar ligar pra perguntar.</p></div>
-<div class="card"><div class="ico">✉️</div><h3>Aviso de OS pronta</h3><p>Marcou como pronta, o cliente recebe o aviso por email automaticamente. WhatsApp com texto pronto em 1 clique.</p></div>
-<div class="card"><div class="ico">🧾</div><h3>Caixa (PDV)</h3><p>Venda rápida, sangria, suprimento, fechamento do dia e venda em aberto virando conta a receber.</p></div>
-<div class="card"><div class="ico">📦</div><h3>Estoque pelo XML da NF-e</h3><p>Importe o XML da nota do fornecedor, confira item por item e defina o preço. Digitar peça por peça acabou.</p></div>
-<div class="card"><div class="ico">🏷️</div><h3>Etiquetas personalizáveis</h3><p>Qualquer rolo ou folha, modelos salvos e código de barras de verdade.</p></div>
-<div class="card"><div class="ico">☁️</div><h3>Backup todo dia</h3><p>Cópia automática diária e backup na nuvem criptografado. As fotos dos aparelhos ficam só no seu computador.</p></div>
-<div class="card"><div class="ico">👥</div><h3>Equipe com permissões</h3><p>Login pelo nome de cada pessoa. Atendente e técnico não precisam enxergar o financeiro.</p></div>
-<div class="card"><div class="ico">📴</div><h3>Funciona offline</h3><p>Os dados ficam no computador da loja. Sem internet, o dia a dia continua normal.</p></div>
+<section class="wrap" id="como-comecar">
+<div class="sec-head"><h2>Começando em poucos minutos</h2>
+<p class="sub">Instalação, ativação e primeiro uso — direto ao ponto.</p></div>
+<div class="steps">
+<div class="step"><i>1</i><h3>Baixe e instale</h3><p>Windows ou Linux, na <a href="https://github.com/robert-santi/Assistec-System/releases/latest">página oficial de download</a> (versão atual: v0.1.12). Abra o instalador e siga o assistente.</p></div>
+<div class="step"><i>2</i><h3>Crie sua loja</h3><p>Na primeira abertura, cadastre o usuário administrador, o nome fantasia e a logo — é a identidade que sai nas suas OS impressas.</p></div>
+<div class="step"><i>3</i><h3>Teste ou ative a licença</h3><p>Use 15 dias grátis ou ative com a chave de licença que você recebe no WhatsApp. A chave vale para 1 computador e libera o painel do administrador.</p></div>
+<div class="step"><i>4</i><h3>Trabalhe e acompanhe</h3><p>Abra OS, venda no caixa e importe o estoque pelo XML. De qualquer lugar, veja a loja em <a href="https://painel.assistecsystem.com.br">painel.assistecsystem.com.br</a>.</p></div>
 </div>
 </section>
 
 <section class="wrap" id="baixar">
-<h2>Como funciona o teste de 15 dias</h2>
-<p class="sub">Grátis, sem compromisso e com os seus dados de verdade.</p>
-<div class="steps">
-<div class="step"><i>1</i><h3>Baixe e instale</h3><p>Windows ou Linux, direto da página oficial de download. Leva poucos minutos.</p></div>
-<div class="step"><i>2</i><h3>Crie sua loja</h3><p>Usuário administrador, nome fantasia e logo — é a identidade que sai nas suas OS impressas.</p></div>
-<div class="step"><i>3</i><h3>Trabalhe 15 dias</h3><p>OS, caixa e estoque de verdade, com backup automático desde o primeiro dia.</p></div>
-<div class="step"><i>4</i><h3>Decida sem pressão</h3><p>Gostou, a gente ativa a licença no seu computador. Não gostou, seus dados continuam seus.</p></div>
+<div class="final">
+<h2>Pronto pra organizar a bancada?</h2>
+<p class="sub" style="margin-bottom:28px">Baixe agora e use 15 dias grátis na sua loja, com os seus dados de verdade.</p>
+<div class="cta">
+<a class="btn" href="https://github.com/robert-santi/Assistec-System/releases/latest">⬇ Baixar o Assistec System (v0.1.12)</a>
+<a class="btn ghost" href="https://wa.me/5551993508168?text=Ol%C3%A1!%20Quero%20testar%20o%20Assistec%20System%20na%20minha%20loja.">💬 WhatsApp (51) 99350-8168</a>
 </div>
-<div class="cta" style="margin-top:30px">
-<a class="btn" href="https://github.com/robert-santi/Assistec-System/releases/latest">⬇ Baixar o Assistec System</a>
-<a class="btn ghost" href="https://wa.me/[WHATSAPP]?text=Ol%C3%A1!%20Quero%20testar%20o%20Assistec%20System%20na%20minha%20loja.">💬 Falar no WhatsApp</a>
+<p class="micro">Windows e Linux na mesma página · gostou, a gente ativa a licença no seu computador · não gostou, seus dados continuam seus</p>
 </div>
 </section>
 
-<section class="wrap">
-<h2>Perguntas frequentes</h2>
-<p class="sub">Respostas diretas, sem letra miúda escondida.</p>
+<section class="wrap" id="perguntas">
+<div class="sec-head"><h2>Perguntas frequentes</h2>
+<p class="sub">Respostas diretas, sem letra miúda escondida.</p></div>
 <details><summary>Ele emite nota fiscal?</summary><p>Hoje o módulo de Notas é um registro interno organizado, sem validade fiscal. A emissão de verdade (NF-e/NFC-e) está em desenvolvimento como módulo opcional — preferimos falar isso agora a prometer o que ainda não está pronto.</p></details>
-<details><summary>E se eu ficar sem internet?</summary><p>O dia a dia é local: OS, caixa, estoque e financeiro funcionam sem internet. A conexão só é usada para atualização, backup na nuvem e conferência da licença de tempos em tempos — com folga de 15 dias offline.</p></details>
+<details><summary>O que é o painel do administrador?</summary><p>É a página <a href="https://painel.assistecsystem.com.br">painel.assistecsystem.com.br</a>: você entra com a chave de licença e acompanha OS, caixa e estoque da sua loja em tempo real, do celular ou de qualquer computador. Cada loja só enxerga os próprios dados.</p></details>
+<details><summary>Como o cliente acompanha o reparo?</summary><p>Na OS, o programa gera um link de acompanhamento em acompanhar.assistecsystem.com.br. Você manda pro cliente (WhatsApp em 1 clique) e ele vê o andamento no celular, sem preço nem dados internos.</p></details>
+<details><summary>E se eu ficar sem internet?</summary><p>O dia a dia é local: OS, caixa, estoque e financeiro funcionam sem internet. A conexão só é usada para atualização, backup na nuvem, painel do administrador e conferência da licença de tempos em tempos — com folga de 15 dias offline.</p></details>
 <details><summary>Meus dados ficam onde?</summary><p>No seu computador, com backup automático diário guardando os últimos 14 dias. Se ativar o backup na nuvem, a cópia sobe criptografada — e as fotos dos aparelhos não sobem.</p></details>
 <details><summary>Meu estoque está em outro sistema ou planilha.</summary><p>Importe a planilha (tem modelo pronto) e, daí em diante, cada compra entra pelo XML da nota do fornecedor, com conferência item por item. A mesma nota não entra duas vezes.</p></details>
-<details><summary>Quanto custa?</summary><p>O teste de 15 dias é grátis. Para valores e planos, chame no WhatsApp — a licença vale para 1 computador e, se trocar de PC, liberamos a vaga da chave.</p></details>
-<details><summary>Funciona no meu computador?</summary><p>Tem instalador para Windows e versões para Linux (AppImage/.deb), os dois na mesma página de download.</p></details>
+<details><summary>Quanto custa?</summary><p>O teste de 15 dias é grátis. Para valores e planos, chame no <a href="https://wa.me/5551993508168?text=Ol%C3%A1!%20Quero%20testar%20o%20Assistec%20System%20na%20minha%20loja.">WhatsApp (51) 99350-8168</a> — a licença vale para 1 computador e, se trocar de PC, liberamos a vaga da chave.</p></details>
+<details><summary>Funciona no meu computador?</summary><p>Tem instalador para Windows e versões para Linux (AppImage/.deb), os dois na mesma página de download. Em Chromebook, só nos modelos com processador Intel/AMD e ambiente Linux ativado, instalando o .deb — modelos ARM não rodam a versão atual. Fale com a gente antes de baixar para conferirmos o seu modelo.</p></details>
 </section>
 
-<section class="wrap"><div class="final">
-<h2>Pronto pra organizar a bancada?</h2>
-<p class="sub">Teste na tela aqui em cima ou baixe e use 15 dias grátis na sua loja.</p>
-<div class="cta"><a class="btn" href="https://github.com/robert-santi/Assistec-System/releases/latest">⬇ Baixar grátis</a>
-<a class="btn ghost" href="#demo">Testar na tela</a></div>
-</div></section>
-
-<footer><div class="wrap">Assistec System — Gestão para assistência técnica · Demonstração com dados fictícios · <a href="https://github.com/robert-santi/Assistec-System/releases/latest" style="color:var(--accent)">Downloads</a></div></footer>
+<footer><div class="wrap foot">
+<div><b>Assistec System</b><br>Gestão para assistência técnica<br><span>Demonstração com dados fictícios</span></div>
+<div class="sp"></div>
+<div><b>Acessos</b><br>
+<a href="https://github.com/robert-santi/Assistec-System/releases/latest">Baixar o programa</a><br>
+<a href="https://painel.assistecsystem.com.br">Painel do administrador</a><br>
+<a href="https://acompanhar.assistecsystem.com.br">Acompanhar OS</a></div>
+<div><b>Contato</b><br>
+<a href="https://wa.me/5551993508168?text=Ol%C3%A1!%20Quero%20testar%20o%20Assistec%20System%20na%20minha%20loja.">WhatsApp (51) 99350-8168</a><br>
+<a href="#demo">Demonstração clicável</a><br>
+<a href="#perguntas">Perguntas frequentes</a></div>
+</div></footer>
+<a class="wa-float" href="https://wa.me/5551993508168?text=Ol%C3%A1!%20Quero%20testar%20o%20Assistec%20System%20na%20minha%20loja.">💬 Falar no WhatsApp</a>
 <div class="toast" id="toast"></div>
 
 <script>

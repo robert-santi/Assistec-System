@@ -34,6 +34,15 @@ export async function proxy(req: NextRequest) {
         )
       );
       if (pathname === "/login" || pathname.startsWith("/login/")) {
+        // Sessão revogada/inativada: o servidor manda para cá com
+        // ?expirada=1 porque o JWT ainda é válido na assinatura, mas não
+        // vale mais no banco. Limpa o cookie e mostra o login — sem
+        // isso, /login devolveria para "/" em loop.
+        if (req.nextUrl.searchParams.has("expirada")) {
+          const res = NextResponse.next();
+          res.cookies.delete("ast_session");
+          return res;
+        }
         const url = req.nextUrl.clone();
         url.pathname = "/";
         return NextResponse.redirect(url);

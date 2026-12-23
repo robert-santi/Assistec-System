@@ -1,4 +1,4 @@
-# Painel do dono: página única. Qualquer caminho serve o index.html
+# Painel do administrador: página única. Qualquer caminho serve o index.html
 # (arquivos estáticos como manifest.json, sw.js e os ícones têm
 # prioridade e continuam sendo servidos normalmente).
 /*  /index.html  200

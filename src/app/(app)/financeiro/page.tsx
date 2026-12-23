@@ -14,12 +14,28 @@ export default async function FinanceiroPage() {
     prisma.payment.findMany({
       orderBy: { paidAt: "desc" },
       take: 20,
-      include: { customer: true, workOrder: true },
+      include: {
+        customer: { select: { name: true } },
+        workOrder: { select: { number: true } },
+        user: { select: { name: true } },
+      },
     }),
-    prisma.payable.findMany({ orderBy: { dueDate: "asc" }, include: { supplier: true } }),
-    prisma.customer.findMany({ orderBy: { name: "asc" } }),
-    prisma.supplier.findMany({ orderBy: { name: "asc" } }),
-    prisma.payment.findMany({ where: { status: "PAGO", paidAt: { gte: monthStart } } }),
+    prisma.payable.findMany({
+      orderBy: { dueDate: "asc" },
+      include: { supplier: { select: { name: true } } },
+    }),
+    prisma.customer.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.supplier.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.payment.findMany({
+      where: { status: "PAGO", paidAt: { gte: monthStart } },
+      select: { amount: true, method: true },
+    }),
   ]);
   const inMonth = monthPay.reduce((s, p) => s + p.amount, 0);
   const openPay = payables.filter((p) => p.status === "ABERTO").reduce((s, p) => s + p.amount, 0);
@@ -32,6 +48,7 @@ export default async function FinanceiroPage() {
   const openSales = await prisma.sale.findMany({
     where: { status: "EM_ABERTO" },
     orderBy: { createdAt: "asc" },
+    include: { user: { select: { name: true } } },
   });
   const openSalesTotal = openSales.reduce((s, x) => s + x.total, 0);
   const receiveOs = receive._sum.total || 0;
@@ -96,7 +113,7 @@ export default async function FinanceiroPage() {
                       {" "}· {(s.customerId && customerName.get(s.customerId)) || "Cliente não identificado"}
                     </span>
                   </p>
-                  <p className="text-xs text-muted">{dateTime(s.createdAt)}</p>
+                  <p className="text-xs text-muted">{dateTime(s.createdAt)} · vendido por {s.user?.name || "não registrado"}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="tnum font-semibold">{money(s.total)}</span>
@@ -131,6 +148,7 @@ export default async function FinanceiroPage() {
               <Th>Cliente</Th>
               <Th>OS</Th>
               <Th>Forma</Th>
+              <Th>Recebido por</Th>
               <Th>Valor</Th>
             </tr>
           </thead>
@@ -141,6 +159,7 @@ export default async function FinanceiroPage() {
                 <Td>{p.customer?.name || "—"}</Td>
                 <Td>{p.workOrder?.number || "—"}</Td>
                 <Td>{p.method}</Td>
+                <Td>{p.user?.name || "—"}</Td>
                 <Td className="font-medium">{money(p.amount)}</Td>
               </tr>
             ))}

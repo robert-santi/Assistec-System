@@ -3,6 +3,7 @@ import path from "path";
 import { dataDir, deviceHash, getActivatedLicense } from "./license";
 import { prisma } from "./prisma";
 import { shopDisplayName } from "./tracking-sync";
+import { writePrivateFileSync } from "./secure-file";
 
 // Painel do dono: espelha um snapshot resumido da loja na nuvem (Edge
 // Function `owner-panel` do projeto Assistec-Nuvem) para o dono consultar
@@ -62,7 +63,7 @@ export function readOwnerSyncState(): OwnerSyncState {
 function writeOwnerSyncState(patch: OwnerSyncState) {
   try {
     fs.mkdirSync(dataDir(), { recursive: true });
-    fs.writeFileSync(
+    writePrivateFileSync(
       statePath(),
       JSON.stringify({ ...readOwnerSyncState(), ...patch }, null, 2)
     );

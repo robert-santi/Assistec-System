@@ -3,7 +3,10 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, MIN_PASSWORD_LENGTH, normalizePassword } from "@/lib/auth";
+import { ROLES, DEVICE_TYPES } from "@/lib/constants";
+import { enumOf, moneyNonNegative, parseOrThrow } from "@/lib/validation";
+import { z } from "zod";
 import { currentUser, formNum, formOpt, formStr, requireAdmin, requireFinance } from "./helpers";
 import { maybeSyncTrackingOnOpen } from "@/lib/tracking-sync";
 
@@ -35,14 +38,32 @@ export async function upsertUser(formData: FormData) {
     commissionPercent: number;
     active: boolean;
     passwordHash?: string;
+    sessionVersion?: { increment: number };
   } = {
     name: formStr(formData, "name"),
     email: formStr(formData, "email").toLowerCase(),
-    role: formStr(formData, "role") || "ATENDENTE",
+    role: parseOrThrow(
+      enumOf(ROLES, "Perfil inválido."),
+      formStr(formData, "role") || "ATENDENTE"
+    ),
     phone: formOpt(formData, "phone"),
-    commissionPercent: formNum(formData, "commissionPercent"),
+    commissionPercent: parseOrThrow(
+      z
+        .number({ error: "Comissão inválida." })
+        .finite("Comissão inválida.")
+        .nonnegative("Comissão não pode ser negativa.")
+        .max(100, "Comissão não pode passar de 100%."),
+      formNum(formData, "commissionPercent")
+    ),
     active: formStr(formData, "active") !== "false",
   };
+  // Senha nova (criação ou troca pela Equipe): mínimo 4, pode ser PIN.
+  // Senha existente mais curta não é afetada — só vale ao definir outra.
+  if (password && normalizePassword(password).length < MIN_PASSWORD_LENGTH) {
+    throw new Error(
+      `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres. Pode ser só números, como um PIN.`
+    );
+  }
   if (!data.name || !data.email) throw new Error("Nome e e-mail obrigatórios.");
   if (!isAdmin) {
     // Edição do próprio cadastro: papel, comissão e ativo ficam como estão,
@@ -53,12 +74,22 @@ export async function upsertUser(formData: FormData) {
   }
   if (id && isAdmin) {
     // Não deixar a loja sem administrador ativo por edição de papel/ativo.
-    const target = await prisma.user.findUnique({ where: { id } });
+    const target = await prisma.user.findUnique({
+      where: { id },
+      select: { role: true, active: true },
+    });
     if (target?.role === "ADMIN" && (data.role !== "ADMIN" || !data.active)) {
       const admins = await prisma.user.count({
         where: { role: "ADMIN", active: true, NOT: { id } },
       });
       if (admins < 1) throw new Error("Não dá para rebaixar ou inativar o último administrador.");
+    }
+    // Mudou papel, ativo ou senha: sessões antigas desse usuário caem.
+    if (
+      target &&
+      (target.role !== data.role || target.active !== data.active || password)
+    ) {
+      data.sessionVersion = { increment: 1 };
     }
   }
   if (password) data.passwordHash = await hashPassword(password);
@@ -67,7 +98,8 @@ export async function upsertUser(formData: FormData) {
     await prisma.user.update({ where: { id }, data });
   } else {
     if (!password) throw new Error("Senha obrigatória para novo usuário.");
-    await prisma.user.create({ data: { ...data, passwordHash: data.passwordHash! } });
+    const { sessionVersion: _ignored, ...createData } = data;
+    await prisma.user.create({ data: { ...createData, passwordHash: data.passwordHash! } });
   }
   revalidatePath("/equipe");
   if (!id) redirect("/equipe");
@@ -82,7 +114,10 @@ export async function setUserActive(id: string, active: boolean, _form?: FormDat
     const target = await prisma.user.findUnique({ where: { id } });
     if (target?.role === "ADMIN" && admins < 1) throw new Error("Não dá para inativar o último administrador.");
   }
-  await prisma.user.update({ where: { id }, data: { active } });
+  await prisma.user.update({
+    where: { id },
+    data: { active, sessionVersion: { increment: 1 } },
+  });
   revalidatePath("/equipe");
 }
 
@@ -94,7 +129,10 @@ export async function deleteUser(id: string, _form?: FormData) {
     const admins = await prisma.user.count({ where: { role: "ADMIN", active: true, NOT: { id } } });
     if (admins < 1) throw new Error("Não dá para excluir o último administrador.");
   }
-  await prisma.user.update({ where: { id }, data: { active: false } });
+  await prisma.user.update({
+    where: { id },
+    data: { active: false, sessionVersion: { increment: 1 } },
+  });
   revalidatePath("/equipe");
 }
 
@@ -136,12 +174,26 @@ export async function deleteSupplier(id: string, _form?: FormData) {
 export async function upsertService(formData: FormData) {
   await currentUser();
   const id = formStr(formData, "id");
+  const deviceTypeRaw = formStr(formData, "deviceType") || "TODOS";
   const data = {
     name: formStr(formData, "name"),
     category: formStr(formData, "category") || "GERAL",
-    deviceType: formStr(formData, "deviceType") || "TODOS",
-    defaultPrice: formNum(formData, "defaultPrice"),
-    estimatedMinutes: formNum(formData, "estimatedMinutes") || 60,
+    deviceType:
+      deviceTypeRaw === "TODOS"
+        ? "TODOS"
+        : parseOrThrow(enumOf(DEVICE_TYPES, "Tipo de aparelho inválido."), deviceTypeRaw),
+    defaultPrice: parseOrThrow(
+      moneyNonNegative("Preço do serviço"),
+      formNum(formData, "defaultPrice")
+    ),
+    estimatedMinutes: parseOrThrow(
+      z
+        .number({ error: "Tempo estimado inválido." })
+        .finite("Tempo estimado inválido.")
+        .nonnegative("Tempo estimado não pode ser negativo.")
+        .max(100_000, "Tempo estimado muito alto."),
+      formNum(formData, "estimatedMinutes") || 60
+    ),
     active: formStr(formData, "active") !== "false",
   };
   if (!data.name) throw new Error("Nome obrigatório.");
@@ -185,7 +237,14 @@ export async function saveSettings(formData: FormData) {
       state: formStr(formData, "state"),
       pixKey: formStr(formData, "pixKey"),
       googleReviewUrl: formStr(formData, "googleReviewUrl"),
-      warrantyDefaultDays: formNum(formData, "warrantyDefaultDays") || 90,
+      warrantyDefaultDays: parseOrThrow(
+        z
+          .number({ error: "Garantia padrão inválida." })
+          .finite("Garantia padrão inválida.")
+          .nonnegative("Garantia padrão não pode ser negativa.")
+          .max(3650, "Garantia padrão muito alta."),
+        formNum(formData, "warrantyDefaultDays") || 90
+      ),
       osTerms: formStr(formData, "osTerms"),
     },
   });

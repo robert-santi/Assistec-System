@@ -5,7 +5,10 @@ import { guardArea } from "@/lib/actions/helpers";
 
 export default async function NovaNotaPage() {
   await guardArea("/notas");
-  const customers = await prisma.customer.findMany({ orderBy: { name: "asc" } });
+  const customers = await prisma.customer.findMany({
+    orderBy: { name: "asc" },
+    select: { id: true, name: true },
+  });
   return (
     <div>
       <PageHeader

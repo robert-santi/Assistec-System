@@ -1,6 +1,6 @@
-# Painel do dono — página (PWA)
+# Painel do administrador — página (PWA)
 
-Página única e genérica onde o dono da loja entra com a **chave de
+Página única e genérica onde o administrador da loja entra com a **chave de
 licença** e vê, do celular ou do computador: ordens de serviço (com
 filtro por status e busca), caixa (vendas/recebido de hoje, 7/30 dias,
 por forma de pagamento, vendas e movimentações recentes) e estoque
@@ -18,7 +18,7 @@ Ela chama `POST` na Edge Function `owner-panel` do projeto Supabase
 
 Quem alimenta os dados é o programa desktop, automaticamente. Se a loja
 ainda não sincronizou, o login responde `not_synced` e a página orienta
-o dono a abrir o Assistec atualizado no PC da loja com a licença ativada.
+o administrador a abrir o Assistec atualizado no PC da loja com a licença ativada.
 
 ## Deploy (uma vez só, custo zero)
 

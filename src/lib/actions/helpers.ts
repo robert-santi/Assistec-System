@@ -17,8 +17,12 @@ export async function ensurePublicToken(osId: string, current?: string | null) {
 }
 
 export async function currentUser() {
+  // getSession confere ativo/papel/versão no banco: sessão de usuário
+  // inativado ou revogada não passa daqui.
   const session = await getSession();
-  if (!session) redirect("/login");
+  // ?expirada=1 avisa o proxy para limpar o cookie em vez de devolver
+  // para "/" (senão sessão revogada entra em loop de redirecionamento).
+  if (!session) redirect("/login?expirada=1");
   return session;
 }
 
@@ -26,7 +30,21 @@ export async function currentUser() {
 // login vale na hora.
 export async function requireRole(roles: Role[], message?: string) {
   const session = await currentUser();
-  const me = await prisma.user.findUnique({ where: { id: session.id } });
+  const me = await prisma.user.findUnique({
+    where: { id: session.id },
+    // Select enxuto: passwordHash nunca sai do servidor.
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      phone: true,
+      active: true,
+      commissionPercent: true,
+      mustChangePassword: true,
+      sessionVersion: true,
+    },
+  });
   if (!me || !me.active || !roles.includes(me.role as Role)) {
     throw new Error(
       message || "Seu usuário não tem acesso a esta área. Fale com o administrador."

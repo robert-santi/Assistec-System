@@ -15,9 +15,22 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
   const c = await prisma.customer.findUnique({
     where: { id },
     include: {
-      devices: { orderBy: { createdAt: "desc" } },
-      workOrders: { orderBy: { createdAt: "desc" }, include: { device: true } },
-      payments: { orderBy: { paidAt: "desc" }, take: 8 },
+      devices: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true, type: true, brand: true, model: true, imei: true,
+          serialNumber: true, active: true,
+        },
+      },
+      workOrders: {
+        orderBy: { createdAt: "desc" },
+        select: { id: true, number: true, status: true },
+      },
+      payments: {
+        orderBy: { paidAt: "desc" },
+        take: 8,
+        select: { id: true, paidAt: true, method: true, amount: true },
+      },
     },
   });
   if (!c) notFound();

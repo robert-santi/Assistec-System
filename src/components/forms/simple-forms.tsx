@@ -518,8 +518,8 @@ export function UserForm({
             Robert) e digitar decimal na mão (ex.: 2,5) continua valendo. */}
         <Input name="commissionPercent" type="number" step="any" min={0} max={100} defaultValue={user?.commissionPercent ?? 0} />
       </Field>
-      <Field label={user ? "Nova senha (opcional)" : "Senha"}>
-        <Input name="password" type="password" required={!user} />
+      <Field label={user ? "Nova senha (opcional)" : "Senha (mínimo 4 — pode ser PIN)"}>
+        <Input name="password" type="password" required={!user} minLength={4} placeholder="mínimo 4 caracteres" />
       </Field>
       <div className="sm:col-span-2">
         <Button type="submit">Salvar colaborador</Button>

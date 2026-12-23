@@ -17,6 +17,7 @@ export default async function RelatoriosPage() {
     topServices,
     techs,
     avg,
+    salesByUser,
   ] = await Promise.all([
     prisma.workOrder.groupBy({ by: ["status"], _count: true }),
     prisma.payment.aggregate({ _sum: { amount: true }, where: { status: "PAGO", paidAt: { gte: m0 } } }),
@@ -34,15 +35,34 @@ export default async function RelatoriosPage() {
     }),
     prisma.user.findMany({
       where: { role: "TECNICO" },
-      include: {
-        workOrdersAsTech: true,
+      select: {
+        id: true,
+        name: true,
+        commissionPercent: true,
+        _count: { select: { workOrdersAsTech: true } },
       },
     }),
     prisma.workOrder.findMany({
       where: { finishedAt: { not: null }, startedAt: { not: null } },
       select: { startedAt: true, finishedAt: true, total: true },
     }),
+    // Auditoria: vendas pagas do mês por usuário que vendeu.
+    prisma.sale.groupBy({
+      by: ["userId"],
+      where: { status: "PAGA", createdAt: { gte: m0 } },
+      _count: true,
+      _sum: { total: true },
+      orderBy: { _sum: { total: "desc" } },
+    }),
   ]);
+  const sellerNames = new Map(
+    (
+      await prisma.user.findMany({
+        where: { id: { in: salesByUser.map((x) => x.userId) } },
+        select: { id: true, name: true },
+      })
+    ).map((u) => [u.id, u.name])
+  );
 
   const hours =
     avg.length === 0
@@ -108,6 +128,36 @@ export default async function RelatoriosPage() {
       </div>
       <Card pad={false} className="mt-4">
         <div className="px-5 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+          Vendas do mês por usuário
+        </div>
+        <TableWrap>
+          <thead>
+            <tr>
+              <Th>Vendedor</Th>
+              <Th>Vendas</Th>
+              <Th>Total</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {salesByUser.length === 0 && (
+              <tr>
+                <Td className="text-muted">Nenhuma venda paga neste mês.</Td>
+                <Td>—</Td>
+                <Td>—</Td>
+              </tr>
+            )}
+            {salesByUser.map((x) => (
+              <tr key={x.userId}>
+                <Td className="font-medium">{sellerNames.get(x.userId) || "não registrado"}</Td>
+                <Td>{x._count}</Td>
+                <Td>{money(x._sum.total || 0)}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </TableWrap>
+      </Card>
+      <Card pad={false} className="mt-4">
+        <div className="px-5 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
           Produtividade da bancada
         </div>
         <TableWrap>
@@ -122,7 +172,7 @@ export default async function RelatoriosPage() {
             {techs.map((t) => (
               <tr key={t.id}>
                 <Td className="font-medium">{t.name}</Td>
-                <Td>{t.workOrdersAsTech.length}</Td>
+                <Td>{t._count.workOrdersAsTech}</Td>
                 <Td>{t.commissionPercent}%</Td>
               </tr>
             ))}

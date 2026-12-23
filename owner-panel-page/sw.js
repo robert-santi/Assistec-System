@@ -1,8 +1,8 @@
-// Service worker do Painel do dono: cacheia só o "shell" da página
+// Service worker do Painel do administrador: cacheia só o "shell" da página
 // (HTML, manifesto e ícones) para o app instalado abrir rápido e
 // funcionar como PWA. Resposta da API NUNCA é cacheada: qualquer
 // requisição para fora desta origem (Supabase) passa direto para a rede.
-var CACHE = "assistec-owner-panel-v1";
+var CACHE = "assistec-owner-panel-v3";
 var SHELL = [
   "./",
   "./index.html",

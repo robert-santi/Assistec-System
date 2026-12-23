@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a0f1c">
-<meta name="description" content="Painel do dono da loja: ordens de serviço, caixa e estoque do Assistec System, de qualquer lugar.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://pvceewmmhnsjebdjfwlj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'">
-<title>Painel do dono · Assistec System</title>
+<meta name="description" content="Painel do administrador da loja: ordens de serviço, caixa e estoque do Assistec System, de qualquer lugar.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://pvceewmmhnsjebdjfwlj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<title>Painel do administrador · Assistec System</title>
 <link rel="icon" href="logo.png">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -243,7 +243,7 @@
 <!-- ===================== LOGIN ===================== -->
 <div id="view-login" class="login" hidden>
   <img class="logo" src="logo.png" alt="Assistec System">
-  <h1>Painel do <em>dono</em></h1>
+  <h1>Painel do <em>administrador</em></h1>
   <p class="sub">Veja as ordens de serviço, o caixa e o estoque da sua loja de qualquer lugar, direto do celular.</p>
 
   <form class="login-card" id="login-form" autocomplete="off">
@@ -369,7 +369,7 @@
 (function () {
   "use strict";
 
-  // Edge Function do painel do dono (projeto Assistec-Nuvem). A chave
+  // Edge Function do painel do administrador (projeto Assistec-Nuvem). A chave
   // abaixo é a publishable (pública, a mesma do backup/Acompanhar OS);
   // quem protege os dados é a chave de licença da loja, trocada por uma
   // sessão temporária no login. A chave de licença nunca é salva aqui.
@@ -469,16 +469,20 @@
   }
 
   // ---------- Sessão (só a sessão; a chave de licença nunca é salva) ----------
+  // sessionStorage, não localStorage: fechar a aba/app encerra a sessão
+  // no aparelho. Sessões antigas gravadas em localStorage são apagadas
+  // na leitura (não migradas) — entra de novo colando a licença.
   function saveSession(session, expiresAt, shopName) {
     try {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
         session: session, expiresAt: expiresAt || null, shopName: shopName || ""
       }));
     } catch (e) { /* sem storage: sessão vive só nesta aba */ }
   }
   function loadSession() {
+    try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
     try {
-      var raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      var raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
       if (!raw) return null;
       var s = JSON.parse(raw);
       if (!s || !s.session) return null;
@@ -718,7 +722,7 @@
     var node = $("synced-at");
     var d = parseDate(iso);
     if (!d) {
-      node.textContent = "Painel do dono";
+      node.textContent = "Painel do administrador";
       node.className = "";
       return;
     }

@@ -4,6 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentUser, formNum, formOpt, formStr, nextNumber } from "./helpers";
+import {
+  moneyNonNegative,
+  parseItemsJson,
+  parseOrThrow,
+  saleItemsSchema,
+} from "@/lib/validation";
+import { z } from "zod";
 
 async function openRegister() {
   return prisma.cashRegister.findFirst({
@@ -19,7 +26,10 @@ export async function openCash(formData: FormData) {
   await prisma.cashRegister.create({
     data: {
       openedById: user.id,
-      openingAmount: formNum(formData, "openingAmount"),
+      openingAmount: parseOrThrow(
+        moneyNonNegative("Valor de abertura"),
+        formNum(formData, "openingAmount")
+      ),
       notes: formOpt(formData, "notes"),
       status: "ABERTO",
     },
@@ -32,8 +42,11 @@ export async function cashMovement(formData: FormData) {
   const reg = await openRegister();
   if (!reg) throw new Error("Abra o caixa primeiro.");
   const amount = formNum(formData, "amount");
-  const type = formStr(formData, "type") || "SANGRIA";
-  if (amount <= 0) throw new Error("Informe o valor.");
+  const type = parseOrThrow(
+    z.enum(["SANGRIA", "SUPRIMENTO"], { error: "Tipo de movimento inválido." }),
+    formStr(formData, "type") || "SANGRIA"
+  );
+  if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Informe o valor.");
   await prisma.cashMovement.create({
     data: {
       registerId: reg.id,
@@ -74,16 +87,30 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
 
     const reg = await openRegister();
     if (!reg) return { ok: false, error: "Abra o caixa primeiro." };
-    const method = formStr(formData, "paymentMethod") || "PIX";
-    if (method === "GATEWAY") return { ok: false, error: "Gateway online ainda não está ativo." };
+    const methodRaw = formStr(formData, "paymentMethod") || "PIX";
+    if (methodRaw === "GATEWAY") return { ok: false, error: "Gateway online ainda não está ativo." };
+    const method = parseOrThrow(
+      z.enum(["DINHEIRO", "PIX", "CREDITO", "DEBITO", "EM_ABERTO"], {
+        error: "Forma de pagamento inválida.",
+      }),
+      methodRaw
+    );
     const customerId = formOpt(formData, "customerId");
-    const discount = formNum(formData, "discount");
-    const raw = formStr(formData, "itemsJson");
-    const parsed = raw ? (JSON.parse(raw) as { productId?: string; id?: string; qty: number }[]) : [];
-    const items = parsed
-      .map((item) => ({ productId: item.productId || item.id || "", qty: Number(item.qty) || 0 }))
-      .filter((item) => item.productId && item.qty > 0);
-    if (items.length === 0) return { ok: false, error: "Carrinho vazio." };
+    const discount = parseOrThrow(
+      moneyNonNegative("Desconto"),
+      formNum(formData, "discount")
+    );
+    const rawItems = parseItemsJson(formStr(formData, "itemsJson"), "Itens da venda");
+    const normalizedItems = Array.isArray(rawItems)
+      ? rawItems.map((item) => {
+          const i = (item || {}) as { productId?: unknown; id?: unknown; qty?: unknown };
+          return {
+            productId: String(i.productId || i.id || ""),
+            qty: Number(i.qty) || 0,
+          };
+        })
+      : rawItems;
+    const items = parseOrThrow(saleItemsSchema, normalizedItems);
 
     const products = await prisma.product.findMany({
       where: { id: { in: items.map((i) => i.productId) } },
@@ -207,7 +234,10 @@ export async function closeCash(formData: FormData) {
   const sangria = moves.filter((m) => m.type === "SANGRIA").reduce((s, x) => s + x.amount, 0);
   const suprimento = moves.filter((m) => m.type === "SUPRIMENTO").reduce((s, x) => s + x.amount, 0);
   const expected = reg.openingAmount + cashSales + suprimento - sangria;
-  const counted = formNum(formData, "countedAmount");
+  const counted = parseOrThrow(
+    moneyNonNegative("Valor contado"),
+    formNum(formData, "countedAmount")
+  );
   await prisma.cashRegister.update({
     where: { id: reg.id },
     data: {

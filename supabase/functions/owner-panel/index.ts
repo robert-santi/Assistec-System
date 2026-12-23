@@ -15,7 +15,7 @@
 //     Valida a chave no servidor de licenças (action panel_validate:
 //     assinatura + status, SEM deviceHash, sem criar ativação) e exige
 //     que a loja já tenha sincronizado alguma vez. Devolve sessão curta
-//     (12h) assinada com HMAC usando segredo do servidor; o payload da
+//     (4h) assinada com HMAC usando segredo do servidor; o payload da
 //     sessão só tem licenseId + expiração — a chave crua nunca é guardada
 //     nem volta para o navegador. Rate limit por hash da chave + IP e
 //     por IP (tabela owner_login_attempts).
@@ -50,7 +50,7 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_ORDERS = 500;
 const MAX_STOCK_ITEMS = 1000;
 const MAX_RECENT = 50;
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 // Login: no máximo 20 tentativas por chave+IP e 60 por IP a cada 15 min.
 const LOGIN_LIMIT_KEY_IP = 20;
 const LOGIN_LIMIT_IP = 60;
@@ -107,11 +107,39 @@ function json(body: unknown, status = 200): Response {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "apikey, authorization, content-type",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
     },
   });
+}
+
+// CORS restrito às origens reais do produto. Quem chama de navegador é
+// a página do painel do administrador (login/dashboard); o programa desktop e as chamadas servidor->servidor
+// não mandam Origin e não são afetados (CORS não é autenticação: quem
+// autentica é a assinatura da licença/sessão, conferida no servidor).
+const ALLOWED_ORIGINS = new Set([
+  "https://painel.assistecsystem.com.br",
+  "https://assistec-painel-dono.netlify.app",
+]);
+
+function withCors(req: Request, res: Response): Response {
+  const origin = req.headers.get("origin");
+  const headers = new Headers(res.headers);
+  if (origin) {
+    headers.set("Vary", "Origin");
+    if (ALLOWED_ORIGINS.has(origin)) {
+      headers.set("Access-Control-Allow-Origin", origin);
+      headers.set("Access-Control-Allow-Headers", "apikey, authorization, content-type");
+      headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+      headers.set("Access-Control-Max-Age", "86400");
+    }
+  }
+  return new Response(res.body, { status: res.status, headers });
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function envJsonDefault(name: string): string | null {
@@ -264,6 +292,30 @@ async function panelValidateLicense(
   }
   const reason = data && typeof data.reason === "string" ? data.reason : "server_error";
   return { ok: false, reason };
+}
+
+// Dashboard: reconfere o status da licença no servidor de licenças a
+// cada chamada, para licença revogada/vencida derrubar a sessão já
+// emitida sem esperar o TTL. "unknown" (servidor fora do ar, rate limit)
+// não derruba ninguém: o dashboard responde erro temporário e a página
+// tenta de novo na atualização seguinte.
+async function panelLicenseStatus(
+  licenseId: string,
+): Promise<"ok" | "revoked" | "unknown"> {
+  try {
+    const data = await callLicenseApi({
+      action: "panel_status",
+      license_id: licenseId,
+    });
+    if (data && data.ok === true) return "ok";
+    const reason = data && typeof data.reason === "string" ? data.reason : "";
+    if (reason === "revoked" || reason === "expired" || reason === "not_found") {
+      return "revoked";
+    }
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
 }
 
 // ---- Tabelas do painel (PostgREST, só com a chave secret) -------------------
@@ -545,6 +597,11 @@ function clientIp(req: Request): string {
   return first || req.headers.get("cf-connecting-ip") || "unknown";
 }
 
+async function ipRateKey(prefix: string, req: Request): Promise<string> {
+  // IP nunca vai cru para a tabela de rate limit: só o hash.
+  return `${prefix}:ip:${(await sha256Hex(`ip:${clientIp(req)}`)).slice(0, 32)}`;
+}
+
 async function rateCheck(attemptKey: string, limit: number): Promise<boolean> {
   const res = await restFetch("rpc/owner_login_rate_check", {
     method: "POST",
@@ -569,8 +626,38 @@ async function loginRateAllowed(req: Request, rawKey: string): Promise<boolean> 
   return byKeyIp && byIp;
 }
 
+// Rate limit persistente (tabela edge_rate_limits, migration
+// 20261223-assistec-nuvem-rate-limit.sql). Erro na checagem propaga e a
+// chamada é recusada (fail-closed): melhor recusar por minutos do que
+// liberar abuso sem teto. Limites generosos para o uso legítimo da loja.
+async function rateAllowed(
+  rateKey: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<boolean> {
+  const res = await restFetch("rpc/edge_rate_check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      p_rate_key: rateKey,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    }),
+  });
+  if (!res.ok) throw new Error(`rate check failed ${res.status}`);
+  return (await res.json().catch(() => false)) === true;
+}
+
+function rateLimited(): Response {
+  return json({ ok: false, reason: "rate_limited" }, 429);
+}
+
 // ---- Ações --------------------------------------------------------------------
-async function handleSync(body: Record<string, unknown>): Promise<Response> {
+async function handleSync(req: Request, body: Record<string, unknown>): Promise<Response> {
+  // Sync vem do programa da loja: teto por IP antes da autenticação.
+  if (!(await rateAllowed(await ipRateKey("owner_sync", req), 1200, 3600))) {
+    return rateLimited();
+  }
   const deviceHash = typeof body.deviceHash === "string"
     ? body.deviceHash.toLowerCase()
     : "";
@@ -587,6 +674,12 @@ async function handleSync(body: Record<string, unknown>): Promise<Response> {
   const active = await confirmLicenseActive(body.licenseKey, deviceHash);
   if (!active.ok) {
     return json({ ok: false, reason: active.reason }, 403);
+  }
+  // Loja sincroniza a cada 2 min (30/h) + debounce em mudança de OS:
+  // 300/h por loja é folga grande sem deixar abuso passar.
+  const syncLicenseId = (parsed.payload.id as string).toLowerCase();
+  if (!(await rateAllowed(`owner_sync:license:${syncLicenseId}`, 300, 3600))) {
+    return rateLimited();
   }
   const snapshot = sanitizeSnapshot(body.snapshot);
   if (!snapshot) {
@@ -673,6 +766,19 @@ async function handleDashboard(body: Record<string, unknown>): Promise<Response>
   if (!licenseId) {
     return json({ ok: false, reason: "session_expired" }, 401);
   }
+  // Página atualiza a cada 1 min por aparelho: 600/h por loja.
+  if (!(await rateAllowed(`owner_dashboard:license:${licenseId}`, 600, 3600))) {
+    return rateLimited();
+  }
+  // Licença revogada/vencida derruba a sessão na hora (a página limpa a
+  // sessão e volta para o login ao receber 401 session_expired).
+  const licenseStatus = await panelLicenseStatus(licenseId);
+  if (licenseStatus === "revoked") {
+    return json({ ok: false, reason: "session_expired" }, 401);
+  }
+  if (licenseStatus === "unknown") {
+    return json({ ok: false, reason: "server_error" }, 502);
+  }
   const res = await restFetch(
     `owner_shops?license_id=eq.${licenseId}&select=shop_name,shop_phone,snapshot,synced_at&limit=1`,
     { method: "GET" },
@@ -709,12 +815,18 @@ async function handleDashboard(body: Record<string, unknown>): Promise<Response>
   });
 }
 
-Deno.serve(async (req: Request) => {
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return json({ ok: true });
   if (req.method !== "POST") return json({ ok: false, reason: "method_not_allowed" }, 405);
 
+  // Fail-closed: se a publishable sumir do ambiente, recusa em vez de
+  // liberar a função para qualquer chamador. O programa trata 5xx como
+  // "não deu para conferir agora" e usa a folga offline, sem travar a loja.
   const expectedKey = expectedPublishableKey();
-  if (expectedKey && req.headers.get("apikey") !== expectedKey) {
+  if (!expectedKey) {
+    return json({ ok: false, reason: "server_misconfigured" }, 503);
+  }
+  if (!timingSafeEqual(req.headers.get("apikey") || "", expectedKey)) {
     return json({ ok: false, reason: "invalid_client" }, 401);
   }
 
@@ -731,7 +843,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    if (body.action === "sync") return await handleSync(body);
+    if (body.action === "sync") return await handleSync(req, body);
     if (body.action === "login") return await handleLogin(req, body);
     if (body.action === "dashboard") return await handleDashboard(body);
     return json({ ok: false, reason: "invalid_action" }, 400);
@@ -739,4 +851,6 @@ Deno.serve(async (req: Request) => {
     console.error("owner-panel function error", err);
     return json({ ok: false, reason: "server_error" }, 502);
   }
-});
+}
+
+Deno.serve(async (req: Request) => withCors(req, await handleRequest(req)));

@@ -7,7 +7,10 @@ import Link from "next/link";
 export default async function OrcamentosPage() {
   const quotes = await prisma.quote.findMany({
     orderBy: { createdAt: "desc" },
-    include: { customer: true, device: true },
+    include: {
+      customer: { select: { name: true } },
+      device: { select: { brand: true, model: true } },
+    },
   });
   return (
     <div>

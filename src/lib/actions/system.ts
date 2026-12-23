@@ -3,7 +3,9 @@
 import fs from "fs";
 import { revalidatePath } from "next/cache";
 import { currentUser, formStr, requireFinance } from "./helpers";
-import { activateLicense } from "@/lib/license";
+import { activateLicense, getActivatedLicense } from "@/lib/license";
+import { getSession } from "@/lib/auth";
+import { detectImageMime } from "@/lib/image-mime";
 import {
   createBackupNow,
   requestRestore,
@@ -30,12 +32,58 @@ import {
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
+// Erro técnico cru (caminho, código do sistema, SQL) não vai para a
+// tela: fica no log e o usuário vê uma mensagem clara. Mensagens já
+// escritas em pt-BR pelas libs de backup/nuvem passam como estão.
+function friendlySystemError(e: unknown, fallback: string): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error("system action:", e);
+  if (
+    msg.length > 240 ||
+    /prisma|sqlite|ENOENT|EACCES|EPERM|ENOSPC|node_modules|DATABASE_URL|AUTH_SECRET|\bat \w+ \(/i.test(msg)
+  ) {
+    return fallback;
+  }
+  return msg;
+}
+
+// Limite simples de tentativas de ativação (em memória): colar chave
+// errada algumas vezes é normal; martelar a tela, não.
+const activationAttempts: number[] = [];
+
 export async function activateLicenseAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
   const key = formStr(formData, "key");
   if (!key) return { error: "Cole a chave de licença." };
+  const now = Date.now();
+  while (activationAttempts.length && activationAttempts[0] < now - 10 * 60_000) {
+    activationAttempts.shift();
+  }
+  if (activationAttempts.length >= 20) {
+    return {
+      error: "Muitas tentativas de ativação. Aguarde alguns minutos e tente novamente.",
+    };
+  }
+  activationAttempts.push(now);
+  // Trocar a licença de uma loja em uso exige administrador logado:
+  // sem isso, qualquer pessoa no PC sobrescrevia a licença e ainda
+  // encadeava com a recuperação de senha do admin. Sem login, só na
+  // instalação inicial (nenhum usuário criado e nenhuma licença
+  // ativada ainda) — ex.: teste venceu antes do primeiro acesso.
+  const session = await getSession();
+  if (!session || session.role !== "ADMIN") {
+    const userCount = await prisma.user.count();
+    const initialSetup = userCount === 0 && !getActivatedLicense();
+    if (!initialSetup) {
+      return {
+        error: session
+          ? "Só o administrador pode ativar ou trocar a licença. Entre com o usuário administrador e tente novamente."
+          : "Para ativar a licença, entre primeiro com o usuário administrador (botão 'Entrar no programa') e depois cole a chave aqui ou nas Configurações.",
+      };
+    }
+  }
   const result = await activateLicense(key);
   if (!result.ok) return { error: result.error };
   revalidatePath("/configuracoes");
@@ -63,7 +111,12 @@ export async function backupNowAction(): Promise<ActionState> {
     } catch {
       /* ignore */
     }
-    return { error: `Não foi possível fazer o backup: ${msg}` };
+    return {
+      error: friendlySystemError(
+        e,
+        "Não foi possível fazer o backup agora. Confira a pasta de backup e o espaço em disco e tente novamente."
+      ),
+    };
   }
 }
 
@@ -79,8 +132,12 @@ export async function saveBackupDirAction(
     revalidatePath("/configuracoes");
     return { ok: true, message: dir ? `Pasta de backup: ${dir}` : "Pasta padrão restaurada." };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return { error: `Pasta inválida ou sem permissão: ${msg}` };
+    return {
+      error: friendlySystemError(
+        e,
+        "Pasta inválida ou sem permissão. Confira o caminho e tente novamente."
+      ),
+    };
   }
 }
 
@@ -97,18 +154,27 @@ export async function requestRestoreAction(
       message: "Restauração registrada. O programa vai reiniciar e trocar o banco.",
     };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return { error: msg };
+    return {
+      error: friendlySystemError(e, "Não foi possível registrar a restauração. Tente novamente."),
+    };
   }
 }
 
 export async function markNotifiedAction(formData: FormData) {
-  await currentUser();
+  const user = await currentUser();
   const id = formStr(formData, "id");
   if (!id) return;
   await prisma.workOrder.update({
     where: { id },
     data: { notifiedAt: new Date() },
+  });
+  await prisma.workOrderEvent.create({
+    data: {
+      workOrderId: id,
+      userId: user.id,
+      type: "AVISO",
+      message: "Cliente avisado de que o aparelho está pronto.",
+    },
   });
   revalidatePath("/painel");
   revalidatePath(`/os/${id}`);
@@ -220,7 +286,12 @@ export async function cloudBackupNowAction(): Promise<ActionState> {
     } catch {
       /* ignore */
     }
-    return { error: msg };
+    return {
+      error: friendlySystemError(
+        e,
+        "Não foi possível enviar o backup para a nuvem agora. Confira a internet e tente novamente."
+      ),
+    };
   }
 }
 
@@ -247,7 +318,13 @@ export async function listCloudBackupsAction(): Promise<
   try {
     return { ok: true, backups: await listCloudBackups() };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return {
+      ok: false,
+      error: friendlySystemError(
+        e,
+        "Não foi possível listar os backups da nuvem agora. Confira a internet e tente novamente."
+      ),
+    };
   }
 }
 
@@ -261,7 +338,12 @@ export async function restoreCloudBackupAction(
     const { message } = await restoreCloudBackup(name);
     return { ok: true, message };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
+    return {
+      error: friendlySystemError(
+        e,
+        "Não foi possível baixar o backup da nuvem agora. Confira a internet e tente novamente."
+      ),
+    };
   }
 }
 
@@ -309,13 +391,10 @@ export async function saveShopLogoAction(
       error: `Imagem muito grande (${Math.round(file.size / 1024)} KB). O limite é 512 KB — reduza a logo e tente de novo.`,
     };
   const bytes = Buffer.from(await file.arrayBuffer());
-  const isPng =
-    bytes.length > 8 &&
-    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-  const isJpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (!isPng && !isJpeg)
+  const mime = detectImageMime(bytes);
+  if (mime !== "image/png" && mime !== "image/jpeg")
     return { error: "Formato não aceito. Envie a logo em PNG ou JPG." };
-  const dataUrl = `data:image/${isPng ? "png" : "jpeg"};base64,${bytes.toString("base64")}`;
+  const dataUrl = `data:${mime};base64,${bytes.toString("base64")}`;
   await prisma.settings.upsert({
     where: { id: "main" },
     update: { shopLogo: dataUrl },

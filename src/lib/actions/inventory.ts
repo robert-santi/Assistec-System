@@ -4,6 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentUser, formNum, formOpt, formStr } from "./helpers";
+import { PRODUCT_CATEGORIES } from "@/lib/constants";
+import {
+  enumOf,
+  moneyNonNegative,
+  parseOrThrow,
+  qtyNonNegative,
+  qtyPositive,
+} from "@/lib/validation";
 
 export async function upsertProduct(formData: FormData) {
   await currentUser();
@@ -12,13 +20,22 @@ export async function upsertProduct(formData: FormData) {
     sku: formStr(formData, "sku"),
     name: formStr(formData, "name"),
     brand: formOpt(formData, "brand"),
-    category: formStr(formData, "category") || "PECA",
+    category: parseOrThrow(
+      enumOf(PRODUCT_CATEGORIES, "Categoria inválida."),
+      formStr(formData, "category") || "PECA"
+    ),
     ncm: formOpt(formData, "ncm"),
     barcode: formOpt(formData, "barcode"),
     tags: formOpt(formData, "tags"),
-    costPrice: formNum(formData, "costPrice"),
-    salePrice: formNum(formData, "salePrice"),
-    minStock: formNum(formData, "minStock") || 1,
+    costPrice: parseOrThrow(moneyNonNegative("Custo"), formNum(formData, "costPrice")),
+    salePrice: parseOrThrow(
+      moneyNonNegative("Preço de venda"),
+      formNum(formData, "salePrice")
+    ),
+    minStock: parseOrThrow(
+      qtyNonNegative("Estoque mínimo"),
+      formNum(formData, "minStock") || 1
+    ),
     location: formOpt(formData, "location"),
     supplierId: formOpt(formData, "supplierId"),
     active: formStr(formData, "active") !== "false",
@@ -28,7 +45,13 @@ export async function upsertProduct(formData: FormData) {
     await prisma.product.update({ where: { id }, data });
   } else {
     await prisma.product.create({
-      data: { ...data, stock: formNum(formData, "stock") },
+      data: {
+        ...data,
+        stock: parseOrThrow(
+          qtyNonNegative("Estoque inicial"),
+          formNum(formData, "stock")
+        ),
+      },
     });
   }
   revalidatePath("/estoque");
@@ -59,10 +82,13 @@ async function applyStockMove(formData: FormData) {
   const user = await currentUser();
   const productId = formStr(formData, "productId");
   const typeRaw = formStr(formData, "type") || "ENTRADA";
+  // Tipo fora da lista continua caindo em ENTRADA (comportamento atual
+  // da tela); quantidade negativa/zero é recusada — ajuste para menos
+  // é o tipo AJUSTE_MENOS/SAIDA com quantidade positiva.
   const type = (MOVE_TYPES as readonly string[]).includes(typeRaw) ? typeRaw : "ENTRADA";
-  const qty = formNum(formData, "qty");
+  const qty = parseOrThrow(qtyPositive(), formNum(formData, "qty"));
   const reason = formOpt(formData, "reason");
-  if (!productId || qty <= 0) throw new Error("Escolha o produto e uma quantidade maior que zero.");
+  if (!productId) throw new Error("Escolha o produto e uma quantidade maior que zero.");
   const delta = type === "SAIDA" || type === "AJUSTE_MENOS" ? -qty : qty;
   const p = await prisma.product.findUnique({ where: { id: productId } });
   if (!p) throw new Error("Produto não encontrado.");
@@ -97,6 +123,13 @@ export async function moveStockAction(
     const { productName, newStock } = await applyStockMove(formData);
     return { ok: true, message: `Movimento lançado. ${productName} agora tem ${newStock} em estoque.` };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Não foi possível lançar o movimento." };
+    const msg = e instanceof Error ? e.message : "";
+    console.error("moveStockAction", e);
+    return {
+      error:
+        msg && msg.length <= 240 && !/prisma|sqlite|ENOENT|DATABASE_URL/i.test(msg)
+          ? msg
+          : "Não foi possível lançar o movimento. Tente novamente.",
+    };
   }
 }

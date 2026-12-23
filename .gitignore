@@ -49,3 +49,24 @@ prisma/dev.db-journal
 
 # electron-builder output
 /dist/
+
+# segredos e dados locais (nunca versionar)
+.env*
+!.env.example
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.key
+*.pfx
+license.json
+device-id.json
+email-config.json
+backup-config.json
+cloud-backup-config.json
+restore-pending.json
+.assistec-data/
+
+# scripts temporários de teste
+scripts/.tmp-*
+.tmp-*

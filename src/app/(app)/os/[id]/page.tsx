@@ -47,25 +47,54 @@ export default async function OsDetailPage({
   const os = await prisma.workOrder.findUnique({
     where: { id },
     include: {
-      customer: true,
-      device: true,
-      technician: true,
-      attendant: true,
+      customer: {
+        select: { id: true, name: true, document: true, phone: true, whatsapp: true, email: true },
+      },
+      // unlockCode só deste aparelho: a tela do detalhe mostra Senha/PIN
+      // para o funcionário logado de propósito.
+      device: {
+        select: {
+          id: true, brand: true, model: true, type: true, color: true,
+          imei: true, serialNumber: true, unlockCode: true,
+        },
+      },
+      technician: { select: { id: true, name: true } },
+      attendant: { select: { id: true, name: true } },
       items: true,
-      events: { include: { user: true }, orderBy: { createdAt: "desc" } },
-      payments: { orderBy: { paidAt: "desc" } },
-      invoices: true,
-      quotes: true,
+      events: {
+        include: { user: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+      },
+      payments: {
+        orderBy: { paidAt: "desc" },
+        include: { user: { select: { id: true, name: true } } },
+      },
+      invoices: { select: { id: true, number: true } },
+      quotes: { select: { id: true, number: true } },
       photos: { select: { id: true, kind: true }, orderBy: { createdAt: "desc" } },
     },
   });
   if (!os) notFound();
 
   const [techs, products, services, settings] = await Promise.all([
-    prisma.user.findMany({ where: { role: "TECNICO", active: true } }),
-    prisma.product.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.service.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.settings.findUnique({ where: { id: "main" } }),
+    prisma.user.findMany({
+      where: { role: "TECNICO", active: true },
+      select: { id: true, name: true },
+    }),
+    prisma.product.findMany({
+      where: { active: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, salePrice: true, stock: true },
+    }),
+    prisma.service.findMany({
+      where: { active: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, defaultPrice: true },
+    }),
+    prisma.settings.findUnique({
+      where: { id: "main" },
+      select: { googleReviewUrl: true, tradeName: true, companyName: true },
+    }),
   ]);
 
   const paid = os.payments.filter((p) => p.status === "PAGO").reduce((s, p) => s + p.amount, 0);
@@ -152,7 +181,24 @@ export default async function OsDetailPage({
             <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
               Dados técnicos
             </p>
-            <OsMetaForm os={os} techs={techs} />
+            <OsMetaForm
+              os={{
+                id: os.id,
+                reportedIssue: os.reportedIssue,
+                diagnosis: os.diagnosis,
+                solution: os.solution,
+                internalNotes: os.internalNotes,
+                publicNotes: os.publicNotes,
+                accessoriesIn: os.accessoriesIn,
+                technicianId: os.technicianId,
+                priority: os.priority,
+                origin: os.origin,
+                warrantyDays: os.warrantyDays,
+                discount: os.discount,
+                estimatedReadyAt: os.estimatedReadyAt,
+              }}
+              techs={techs}
+            />
           </Card>
 
           <Card>
@@ -208,7 +254,7 @@ export default async function OsDetailPage({
                 <li key={e.id} className="border-l-2 border-brass/40 pl-3 text-sm">
                   <p className="font-medium">{e.message}</p>
                   <p className="text-xs text-muted">
-                    {e.user?.name || "Sistema"} · {dateTime(e.createdAt)}
+                    {e.user?.name || "não registrado"} · {dateTime(e.createdAt)}
                   </p>
                 </li>
               ))}
@@ -284,6 +330,7 @@ export default async function OsDetailPage({
               {os.payments.map((p) => (
                 <li key={p.id}>
                   {dateTime(p.paidAt)} · {p.method} · {money(p.amount)}
+                  {p.user ? ` · recebido por ${p.user.name}` : ""}
                 </li>
               ))}
             </ul>
@@ -300,7 +347,7 @@ export default async function OsDetailPage({
           </Card>
           <Card>
             <p className="text-xs text-muted">
-              Atendente {os.attendant?.name || "—"}
+              Aberta por {os.attendant?.name || "não registrado"}
               {os.estimatedReadyAt ? ` · previsão ${dateTime(os.estimatedReadyAt)}` : ""}
               {os.warrantyDays ? ` · garantia ${os.warrantyDays} dias` : ""}
             </p>

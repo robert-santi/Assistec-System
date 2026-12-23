@@ -9,10 +9,10 @@ import Link from "next/link";
 export default async function CaixaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; vendedor?: string }>;
 }) {
-  const { tab } = await searchParams;
-  const [open, history, products, settings, customers] = await Promise.all([
+  const { tab, vendedor } = await searchParams;
+  const [open, history, products, settings, customers, sellers, recentSales, allCustomers] = await Promise.all([
     prisma.cashRegister.findFirst({
       where: { status: "ABERTO" },
       include: {
@@ -38,7 +38,20 @@ export default async function CaixaPage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    // Auditoria: quem vendeu. Filtro por vendedor no histórico.
+    prisma.user.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.sale.findMany({
+      where: vendedor ? { userId: vendedor } : {},
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: { user: { select: { name: true } } },
+    }),
+    prisma.customer.findMany({ select: { id: true, name: true } }),
   ]);
+  const customerName = new Map(allCustomers.map((c) => [c.id, c.name]));
 
   const salesTotal = open?.sales.reduce((s, x) => s + x.total, 0) || 0;
   const cashSales = open?.sales.filter((s) => s.paymentMethod === "DINHEIRO").reduce((s, x) => s + x.total, 0) || 0;
@@ -65,6 +78,62 @@ export default async function CaixaPage({
       />
 
       {tab === "historico" ? (
+        <div className="space-y-4">
+        <Card pad={false}>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+              Vendas recentes — quem vendeu
+            </p>
+            <form method="get" className="flex items-center gap-2">
+              <input type="hidden" name="tab" value="historico" />
+              <label className="text-xs text-muted" htmlFor="vendedor">Vendedor</label>
+              <select
+                id="vendedor"
+                name="vendedor"
+                defaultValue={vendedor || ""}
+                className="h-9 rounded-xl border border-line bg-paper-2/80 px-2 text-sm outline-none"
+              >
+                <option value="">Todos</option>
+                {sellers.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+              </select>
+              <Button size="sm" type="submit" variant="outline">Filtrar</Button>
+            </form>
+          </div>
+          <TableWrap>
+            <thead>
+              <tr>
+                <Th>Venda</Th>
+                <Th>Quando</Th>
+                <Th>Vendedor</Th>
+                <Th>Cliente</Th>
+                <Th>Forma</Th>
+                <Th>Status</Th>
+                <Th>Total</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {recentSales.length === 0 && (
+                <tr>
+                  <Td className="text-muted">Nenhuma venda registrada.</Td>
+                  <Td>—</Td><Td>—</Td><Td>—</Td><Td>—</Td><Td>—</Td><Td>—</Td>
+                </tr>
+              )}
+              {recentSales.map((sale) => (
+                <tr key={sale.id}>
+                  <Td className="font-medium">{sale.number}</Td>
+                  <Td>{dateTime(sale.createdAt)}</Td>
+                  <Td>{sale.user?.name || "não registrado"}</Td>
+                  <Td>{(sale.customerId && customerName.get(sale.customerId)) || "—"}</Td>
+                  <Td>{sale.paymentMethod}</Td>
+                  <Td>{sale.status === "EM_ABERTO" ? "Em aberto" : "Paga"}</Td>
+                  <Td className="font-medium">{money(sale.total)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </TableWrap>
+        </Card>
         <Card pad={false}>
           <TableWrap>
             <thead>
@@ -101,6 +170,7 @@ export default async function CaixaPage({
             </tbody>
           </TableWrap>
         </Card>
+        </div>
       ) : !open ? (
         <div className="flex min-h-[calc(100dvh-16rem)] items-center justify-center">
           <Card className="w-full max-w-[480px]">

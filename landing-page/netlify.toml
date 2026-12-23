@@ -1,0 +1,17 @@
+# Landing pública do Assistec System — site estático, sem build.
+# Publicar esta pasta como site no Netlify (plano grátis); os domínios
+# assistecsystem.com.br e www apontam para ele. A demo clicável é
+# inline nesta página (script/estilo inline, sem chamada de API), por
+# isso a CSP libera 'unsafe-inline' só para script/estilo da própria
+# página e a fonte do Google Fonts.
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Content-Type-Options = "nosniff"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"

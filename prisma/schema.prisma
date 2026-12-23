@@ -17,6 +17,9 @@ model User {
   phone              String?
   active             Boolean  @default(true)
   mustChangePassword Boolean  @default(false)
+  // Versão da sessão: sobe ao inativar, rebaixar ou trocar a senha, e o
+  // JWT antigo (com a versão anterior) deixa de valer na hora.
+  sessionVersion     Int      @default(0)
   commissionPercent  Float    @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

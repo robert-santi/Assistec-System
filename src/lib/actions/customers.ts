@@ -4,12 +4,17 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentUser, formStr, formOpt } from "./helpers";
+import { parseOrThrow } from "@/lib/validation";
+import { z } from "zod";
 
 export async function upsertCustomer(formData: FormData) {
   await currentUser();
   const id = formStr(formData, "id");
   const data = {
-    type: formStr(formData, "type") || "PF",
+    type: parseOrThrow(
+      z.enum(["PF", "PJ"], { error: "Tipo de cliente inválido." }),
+      formStr(formData, "type") || "PF"
+    ),
     name: formStr(formData, "name"),
     tradeName: formOpt(formData, "tradeName"),
     document: formStr(formData, "document"),

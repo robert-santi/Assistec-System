@@ -39,7 +39,11 @@ export default async function OsPage({
   const orders = await prisma.workOrder.findMany({
     where,
     orderBy: { createdAt: "desc" },
-    include: { customer: true, device: true, technician: true },
+    include: {
+      customer: { select: { name: true } },
+      device: { select: { brand: true, model: true } },
+      technician: { select: { name: true } },
+    },
   });
 
   return (

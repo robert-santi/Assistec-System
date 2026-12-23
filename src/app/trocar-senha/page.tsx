@@ -11,12 +11,12 @@ export const dynamic = "force-dynamic";
 // usuário. Ele só entra no painel depois de definir a senha definitiva.
 export default async function TrocarSenhaPage() {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?expirada=1");
   const user = await prisma.user.findUnique({
     where: { id: session.id },
     select: { name: true, mustChangePassword: true },
   });
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?expirada=1");
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-paper-2 px-5 py-8">

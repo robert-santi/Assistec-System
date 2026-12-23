@@ -37,11 +37,39 @@ function json(body: unknown, status = 200): Response {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "apikey, authorization, content-type",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
     },
   });
+}
+
+// CORS restrito às origens reais do produto. Quem chama de navegador é
+// nenhum navegador (só o programa desktop e as funções do Assistec-Nuvem); as origens do painel ficam liberadas por precaução; o programa desktop e as chamadas servidor->servidor
+// não mandam Origin e não são afetados (CORS não é autenticação: quem
+// autentica é a assinatura da licença/sessão, conferida no servidor).
+const ALLOWED_ORIGINS = new Set([
+  "https://painel.assistecsystem.com.br",
+  "https://assistec-painel-dono.netlify.app",
+]);
+
+function withCors(req: Request, res: Response): Response {
+  const origin = req.headers.get("origin");
+  const headers = new Headers(res.headers);
+  if (origin) {
+    headers.set("Vary", "Origin");
+    if (ALLOWED_ORIGINS.has(origin)) {
+      headers.set("Access-Control-Allow-Origin", origin);
+      headers.set("Access-Control-Allow-Headers", "apikey, authorization, content-type");
+      headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+      headers.set("Access-Control-Max-Age", "86400");
+    }
+  }
+  return new Response(res.body, { status: res.status, headers });
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function envJsonDefault(name: string): string | null {
@@ -199,14 +227,54 @@ async function callRpc(name: string, params: Record<string, unknown>): Promise<u
   return text ? JSON.parse(text) : null;
 }
 
-Deno.serve(async (req: Request) => {
+// Rate limit persistente (tabela edge_rate_limits, migration
+// 20261223-assistec-licencas-rate-limit.sql). Erro na checagem propaga e
+// a chamada é recusada (fail-closed). Limites generosos: a loja sincroniza
+// o painel a cada 2 min e cada sync/backup/tracking reconfirma a licença
+// aqui, então validate é limitado por aparelho (nunca por IP: as chamadas
+// internas chegam pelo IP compartilhado das Edge Functions).
+async function rateAllowed(
+  rateKey: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<boolean> {
+  const result = await callRpc("edge_rate_check", {
+    p_rate_key: rateKey,
+    p_limit: limit,
+    p_window_seconds: windowSeconds,
+  });
+  return result === true;
+}
+
+function rateLimited(): Response {
+  return json({ ok: false, reason: "rate_limited" }, 429);
+}
+
+function clientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for") || "";
+  const first = forwarded.split(",")[0]?.trim();
+  return req.headers.get("cf-connecting-ip") || first || "unknown";
+}
+
+async function ipRateKey(prefix: string, req: Request): Promise<string> {
+  // IP nunca vai cru para a tabela de rate limit: só o hash.
+  return `${prefix}:ip:${(await sha256Hex(`ip:${clientIp(req)}`)).slice(0, 32)}`;
+}
+
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return json({ ok: true });
   if (req.method !== "POST") {
     return json({ ok: false, reason: "method_not_allowed" }, 405);
   }
 
+  // Fail-closed: se a publishable sumir do ambiente, recusa em vez de
+  // liberar a função para qualquer chamador. O programa trata 5xx como
+  // "não deu para conferir agora" e usa a folga offline, sem travar a loja.
   const expectedKey = expectedPublishableKey();
-  if (expectedKey && req.headers.get("apikey") !== expectedKey) {
+  if (!expectedKey) {
+    return json({ ok: false, reason: "server_misconfigured" }, 503);
+  }
+  if (!timingSafeEqual(req.headers.get("apikey") || "", expectedKey)) {
     return json({ ok: false, reason: "invalid_client" }, 401);
   }
 
@@ -226,6 +294,27 @@ Deno.serve(async (req: Request) => {
   const appVersion = cleanShortText(body.app_version, 40);
 
   try {
+    // Status mínimo pelo license_id, para o dashboard do painel do
+    // administrador reconferir a licença a cada atualização e derrubar a
+    // sessão se ela foi revogada/venceu. Sem nome/plano/validade na
+    // resposta; quem chama é a função owner-panel (servidor a servidor).
+    if (body.action === "panel_status") {
+      const licenseId = typeof body.license_id === "string"
+        ? body.license_id.toLowerCase()
+        : "";
+      if (!UUID_RE.test(licenseId)) {
+        return json({ ok: false, reason: "not_found" }, 400);
+      }
+      // Dashboard atualiza a cada 1 min por aparelho: 1200/h por loja.
+      if (!(await rateAllowed(`panel_status:license:${licenseId}`, 1200, 3600))) {
+        return rateLimited();
+      }
+      const result = await callRpc("panel_license_status", {
+        p_license_id: licenseId,
+      });
+      return json(result);
+    }
+
     // Login do Painel do dono (navegador/celular, sem o PC da loja):
     // confere assinatura + status no banco SEM deviceHash e sem criar
     // ativação. Quem chama é a Edge Function owner-panel (Assistec-Nuvem),
@@ -248,6 +337,11 @@ Deno.serve(async (req: Request) => {
         }
       }
       const keyHash = await sha256Hex(parsed.canonical);
+      // Login do painel: o owner-panel já limita por chave+IP; aqui é a
+      // segunda trava, por chave (120/h é muito acima do uso legítimo).
+      if (!(await rateAllowed(`panel_validate:key:${keyHash}`, 120, 3600))) {
+        return rateLimited();
+      }
       const result = await callRpc("panel_validate_license", {
         p_key_hash: keyHash,
       }) as Record<string, unknown> | null;
@@ -268,6 +362,18 @@ Deno.serve(async (req: Request) => {
     }
 
     if (body.action === "trial") {
+      // Trial cria linha no banco: teto por IP (30/h), por aparelho
+      // (60/h) e global (2000/dia) para a tabela não crescer sem limite
+      // com device_hash inventado. Uso legítimo é 1 aparelho por loja.
+      if (!(await rateAllowed(await ipRateKey("trial", req), 30, 3600))) {
+        return rateLimited();
+      }
+      if (!(await rateAllowed(`trial:device:${deviceHash}`, 60, 3600))) {
+        return rateLimited();
+      }
+      if (!(await rateAllowed("trial:global", 2000, 86400))) {
+        return rateLimited();
+      }
       const result = await callRpc("register_trial", { p_device_hash: deviceHash });
       const trial = result && typeof result === "object" ? result as Record<string, unknown> : {};
       return json({ ok: true, ...trial });
@@ -282,6 +388,11 @@ Deno.serve(async (req: Request) => {
         return json({ ok: false, reason: "invalid_key" }, 401);
       }
       const keyHash = await sha256Hex(parsed.canonical);
+      // 600/h por aparelho: painel sincroniza a cada 2 min (30/h) e cada
+      // mudança de OS/backup reconfirma aqui; folga grande para loja cheia.
+      if (!(await rateAllowed(`validate:device:${deviceHash}`, 600, 3600))) {
+        return rateLimited();
+      }
       const result = await callRpc("validate_license", {
         p_key_hash: keyHash,
         p_device_hash: deviceHash,
@@ -296,4 +407,6 @@ Deno.serve(async (req: Request) => {
     console.error("license function error", err);
     return json({ ok: false, reason: "server_error" }, 502);
   }
-});
+}
+
+Deno.serve(async (req: Request) => withCors(req, await handleRequest(req)));

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { writePrivateFileSync } from "./secure-file";
 
 // Licença: chaves assinadas com ed25519 (verificação local) + validação
 // online no servidor de licenças, que amarra a chave a 1 PC, permite
@@ -123,7 +124,7 @@ function readState(): LicenseState | null {
 function writeState(state: LicenseState) {
   try {
     fs.mkdirSync(dataDir(), { recursive: true });
-    fs.writeFileSync(statePath(), JSON.stringify(state, null, 2));
+    writePrivateFileSync(statePath(), JSON.stringify(state, null, 2));
   } catch {
     // Sem permissão de escrita não pode travar o programa.
   }
@@ -268,7 +269,7 @@ export function deviceHash(): string {
     id = crypto.randomUUID().toLowerCase();
     try {
       fs.mkdirSync(dataDir(), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify({ deviceId: id }, null, 2));
+      writePrivateFileSync(file, JSON.stringify({ deviceId: id }, null, 2));
     } catch {
       /* sem persistir, vale só para esta execução */
     }

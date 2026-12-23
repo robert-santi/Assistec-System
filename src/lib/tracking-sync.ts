@@ -3,6 +3,7 @@ import path from "path";
 import { dataDir, deviceHash, getActivatedLicense } from "./license";
 import { prisma } from "./prisma";
 import { ensurePublicToken } from "./actions/helpers";
+import { writePrivateFileSync } from "./secure-file";
 
 // Acompanhar OS (Fase B): espelha um resumo MÍNIMO de cada OS na nuvem
 // (Edge Function `tracking` do projeto Assistec-Nuvem) para o cliente
@@ -87,7 +88,7 @@ export function readTrackingSyncState(): TrackingSyncState {
 function writeTrackingSyncState(patch: TrackingSyncState) {
   try {
     fs.mkdirSync(dataDir(), { recursive: true });
-    fs.writeFileSync(
+    writePrivateFileSync(
       statePath(),
       JSON.stringify({ ...readTrackingSyncState(), ...patch }, null, 2)
     );

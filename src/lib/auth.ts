@@ -17,7 +17,15 @@ export type SessionUser = {
   name: string;
   email: string;
   role: Role;
+  // Versão da sessão no momento do login. Inativar, rebaixar ou trocar a
+  // senha sobe a versão no banco e este JWT deixa de valer na hora.
+  sessionVersion: number;
 };
+
+// Senha de funcionário pode ser curta (ex.: PIN de 4 dígitos, só números).
+// Vale só para senha nova/trocada — senha antiga mais curta continua
+// entrando normalmente.
+export const MIN_PASSWORD_LENGTH = 4;
 
 // Mesma normalização do login: senha criada/trocada precisa casar com a
 // digitada depois (espaço acidental, caracteres compostos).
@@ -34,7 +42,7 @@ export async function verifyPassword(password: string, hash: string) {
 }
 
 export async function createSession(user: SessionUser) {
-  const token = await new SignJWT(user)
+  const token = await new SignJWT({ ...user, sv: user.sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
@@ -55,6 +63,61 @@ export async function clearSession() {
   jar.delete(COOKIE);
 }
 
+type SessionPayload = {
+  id: string;
+  sessionVersion: number;
+};
+
+async function parseSessionToken(token: string): Promise<SessionPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, secret());
+    if (!payload.id) return null;
+    return {
+      id: String(payload.id),
+      // JWT de versão anterior do programa não tem o campo: vale como
+      // versão 0, que é o padrão do banco migrado. A sessão de quem já
+      // estava logado continua após atualizar — e cai na primeira
+      // revogação (inativar/rebaixar/trocar senha sobe a versão p/ 1+).
+      sessionVersion:
+        typeof payload.sv === "number" && Number.isInteger(payload.sv)
+          ? payload.sv
+          : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Confere a sessão no banco, não só a assinatura do JWT: usuário
+// inativado, excluído ou com sessão revogada (versão diferente) não
+// entra, e nome/e-mail/papel retornados são os atuais do banco —
+// rebaixamento depois do login vale na hora, sem esperar o JWT vencer.
+async function validateSession(
+  parsed: SessionPayload | null
+): Promise<SessionUser | null> {
+  if (!parsed) return null;
+  const user = await prisma.user.findUnique({
+    where: { id: parsed.id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      active: true,
+      sessionVersion: true,
+    },
+  });
+  if (!user || !user.active) return null;
+  if (user.sessionVersion !== parsed.sessionVersion) return null;
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role as Role,
+    sessionVersion: user.sessionVersion,
+  };
+}
+
 // Sem cache() do React: em route handlers (ex.: /api/pdf/*) o cache
 // roda fora do escopo da requisição e cookies() lança
 // "cookies was called outside a request scope" — imprimir quebrava.
@@ -62,17 +125,7 @@ export async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, secret());
-    return {
-      id: String(payload.id),
-      name: String(payload.name),
-      email: String(payload.email),
-      role: payload.role as Role,
-    };
-  } catch {
-    return null;
-  }
+  return validateSession(await parseSessionToken(token));
 }
 
 export async function requireSession() {
@@ -164,6 +217,7 @@ async function startSessionFor(
     name: user.name,
     email: user.email,
     role: user.role as Role,
+    sessionVersion: user.sessionVersion,
   });
   return { ok: true, mustChangePassword: user.mustChangePassword };
 }
@@ -194,15 +248,5 @@ export async function getSessionFromRequest(req: Request): Promise<SessionUser |
   const header = req.headers.get("cookie") || "";
   const match = header.match(/(?:^|;\s*)ast_session=([^;]+)/);
   if (!match) return null;
-  try {
-    const { payload } = await jwtVerify(decodeURIComponent(match[1]), secret());
-    return {
-      id: String(payload.id),
-      name: String(payload.name),
-      email: String(payload.email),
-      role: payload.role as Role,
-    };
-  } catch {
-    return null;
-  }
+  return validateSession(await parseSessionToken(decodeURIComponent(match[1])));
 }

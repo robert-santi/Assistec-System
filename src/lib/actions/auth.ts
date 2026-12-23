@@ -10,6 +10,7 @@ import {
   createSession,
   getSession,
   hashPassword,
+  MIN_PASSWORD_LENGTH,
   normalizePassword,
   verifyPassword,
 } from "@/lib/auth";
@@ -32,8 +33,8 @@ function validateNewPassword(
   password: string,
   confirmPassword: string
 ): string | null {
-  if (normalizePassword(password).length < 6) {
-    return "A senha precisa ter pelo menos 6 caracteres.";
+  if (normalizePassword(password).length < MIN_PASSWORD_LENGTH) {
+    return `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres. Pode ser só números, como um PIN.`;
   }
   if (password !== confirmPassword) {
     return "As senhas não coincidem.";
@@ -112,6 +113,7 @@ export async function setupAction(prev: { error?: string } | null, formData: For
     name: user.name,
     email: user.email,
     role: "ADMIN",
+    sessionVersion: user.sessionVersion,
   });
   redirect("/");
 }
@@ -147,12 +149,23 @@ export async function changeOwnPasswordAction(
   if (normalizePassword(newPassword) === normalizePassword(currentPassword)) {
     return { error: "A nova senha precisa ser diferente da atual." };
   }
-  await prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id: user.id },
     data: {
       passwordHash: await hashPassword(newPassword),
       mustChangePassword: false,
+      // Revoga sessões antigas (outro PC/navegador) e reemite a atual
+      // logo abaixo para não derrubar quem acabou de trocar.
+      sessionVersion: { increment: 1 },
     },
+    select: { id: true, name: true, email: true, role: true, sessionVersion: true },
+  });
+  await createSession({
+    id: updated.id,
+    name: updated.name,
+    email: updated.email,
+    role: updated.role as typeof session.role,
+    sessionVersion: updated.sessionVersion,
   });
   return { ok: true, message: "Senha alterada com sucesso." };
 }
@@ -167,7 +180,13 @@ export async function resetUserPasswordAction(
 ): Promise<PasswordActionState> {
   const session = await getSession();
   if (!session) return { error: "Sua sessão expirou. Faça login novamente." };
-  if (session.role !== "ADMIN") {
+  // Admin conferido no banco agora (não só no JWT): ex-admin rebaixado ou
+  // inativado depois do login não redefine senha de ninguém.
+  const me = await prisma.user.findUnique({
+    where: { id: session.id },
+    select: { role: true, active: true, sessionVersion: true },
+  });
+  if (!me || !me.active || me.role !== "ADMIN" || me.sessionVersion !== session.sessionVersion) {
     return { error: "Só o administrador pode redefinir senhas da equipe." };
   }
   const userId = String(formData.get("userId") || "");
@@ -177,13 +196,28 @@ export async function resetUserPasswordAction(
   if (!target) return { error: "Usuário não encontrado." };
   const passwordError = validateNewPassword(tempPassword, confirmPassword);
   if (passwordError) return { error: passwordError };
-  await prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id: target.id },
     data: {
       passwordHash: await hashPassword(tempPassword),
       mustChangePassword: true,
+      // Sessões antigas do funcionário caem na hora; ele entra com a
+      // temporária e troca.
+      sessionVersion: { increment: 1 },
     },
+    select: { id: true, name: true, email: true, role: true, sessionVersion: true },
   });
+  if (updated.id === session.id) {
+    // Admin redefiniu a própria senha: reemite a sessão para cair na
+    // troca obrigatória em vez de ser derrubado sem aviso.
+    await createSession({
+      id: updated.id,
+      name: updated.name,
+      email: updated.email,
+      role: updated.role as typeof session.role,
+      sessionVersion: updated.sessionVersion,
+    });
+  }
   revalidatePath("/equipe");
   return {
     ok: true,
@@ -290,6 +324,7 @@ export async function recoverPasswordAction(
     data: {
       passwordHash: await hashPassword(newPassword),
       mustChangePassword: false,
+      sessionVersion: { increment: 1 },
     },
   });
   recoveryAttempts.failures = 0;

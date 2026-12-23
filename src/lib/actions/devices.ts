@@ -4,13 +4,18 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentUser, formStr, formOpt } from "./helpers";
+import { DEVICE_TYPES } from "@/lib/constants";
+import { enumOf, parseOrThrow } from "@/lib/validation";
 
 export async function upsertDevice(formData: FormData) {
   await currentUser();
   const id = formStr(formData, "id");
   const data = {
     customerId: formStr(formData, "customerId"),
-    type: formStr(formData, "type") || "CELULAR",
+    type: parseOrThrow(
+      enumOf(DEVICE_TYPES, "Tipo de equipamento inválido."),
+      formStr(formData, "type") || "CELULAR"
+    ),
     brand: formStr(formData, "brand"),
     model: formStr(formData, "model"),
     color: formOpt(formData, "color"),

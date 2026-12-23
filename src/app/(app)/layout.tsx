@@ -14,7 +14,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/login?expirada=1");
   // Reconferência online quando devida (>1 dia, bloqueio, teste a
   // registrar); sem rede a cada render — ver src/lib/license.ts.
   if ((await ensureLicenseOnlineCheck()).kind === "expired") redirect("/ativacao");

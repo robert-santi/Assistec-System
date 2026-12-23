@@ -78,7 +78,7 @@ export function ChangeOwnPasswordForm({
       <Field label="Senha atual">
         <PasswordInput name="currentPassword" autoComplete="current-password" />
       </Field>
-      <Field label="Nova senha (mínimo 6 caracteres)">
+      <Field label="Nova senha (mínimo 4 caracteres — pode ser só números)">
         <PasswordInput name="newPassword" autoComplete="new-password" />
       </Field>
       <Field label="Repita a nova senha">
@@ -196,7 +196,7 @@ export function RecoveryForm() {
             ))}
           </Select>
         </Field>
-        <Field label="Nova senha (mínimo 6 caracteres)">
+        <Field label="Nova senha (mínimo 4 caracteres — pode ser só números)">
           <PasswordInput name="newPassword" autoComplete="new-password" />
         </Field>
         <Field label="Repita a nova senha">

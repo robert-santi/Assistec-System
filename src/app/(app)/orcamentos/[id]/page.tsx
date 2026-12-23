@@ -9,7 +9,12 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const q = await prisma.quote.findUnique({
     where: { id },
-    include: { customer: true, device: true, items: true, workOrder: true },
+    include: {
+      customer: { select: { name: true } },
+      device: { select: { brand: true, model: true } },
+      items: true,
+      workOrder: { select: { id: true, number: true } },
+    },
   });
   if (!q) notFound();
   return (

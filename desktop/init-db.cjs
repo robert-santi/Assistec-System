@@ -64,6 +64,15 @@ async function migrate(prisma) {
     );
     console.log("Migração: User.mustChangePassword adicionada.");
   }
+  // Revogação de sessão: versão sobe ao inativar/rebaixar/trocar senha.
+  // Coluna nova com padrão 0 — banco existente e JWT antigo (sem o campo,
+  // tratado como 0) continuam valendo até a primeira revogação.
+  if (!unames.has("sessionVersion")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE User ADD COLUMN sessionVersion INTEGER NOT NULL DEFAULT 0"
+    );
+    console.log("Migração: User.sessionVersion adicionada.");
+  }
   // Horário de funcionamento da loja (JSON em Settings).
   const scols = await prisma.$queryRawUnsafe("PRAGMA table_info(Settings)");
   const snames = new Set((scols || []).map((c) => c.name));

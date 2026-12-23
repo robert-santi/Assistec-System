@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { dataDir } from "./license";
+import { writePrivateFileSync } from "./secure-file";
 import { prisma } from "./prisma";
 
 // Backup do banco SQLite. A cópia manual usa VACUUM INTO (consistente mesmo
@@ -40,7 +41,7 @@ export function readBackupConfig(): BackupConfig {
 export function writeBackupConfig(patch: BackupConfig) {
   const next = { ...readBackupConfig(), ...patch };
   fs.mkdirSync(dataDir(), { recursive: true });
-  fs.writeFileSync(configPath(), JSON.stringify(next, null, 2));
+  writePrivateFileSync(configPath(), JSON.stringify(next, null, 2));
   return next;
 }
 

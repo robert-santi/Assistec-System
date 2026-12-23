@@ -39,12 +39,12 @@ export function SetupForm() {
             name="password"
             type={showPassword ? "text" : "password"}
             required
-            minLength={6}
+            minLength={4}
             autoComplete="new-password"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="mínimo 6 caracteres"
+            placeholder="mínimo 4 caracteres — pode ser só números"
             className="pr-16 text-base"
           />
           <button
@@ -61,7 +61,7 @@ export function SetupForm() {
           name="confirmPassword"
           type={showPassword ? "text" : "password"}
           required
-          minLength={6}
+          minLength={4}
           autoComplete="new-password"
           autoCapitalize="none"
           autoCorrect="off"

@@ -47,6 +47,7 @@ export function OsPhotos({
   photos: { id: string; kind: string }[];
 }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   return (
     <div className="space-y-4">
@@ -84,8 +85,12 @@ export function OsPhotos({
             fd.set("workOrderId", workOrderId);
             fd.set("kind", (form.elements.namedItem("kind") as HTMLSelectElement).value);
             fd.set("file", new File([blob], "foto.jpg", { type: "image/jpeg" }));
-            await addOsPhoto(fd);
+            const result = await addOsPhoto(fd);
+            if (!result.ok) { setError(result.error); return; }
+            setError("");
             form.reset();
+          } catch {
+            setError("Não foi possível ler essa imagem. Envie uma foto JPG ou PNG.");
           } finally {
             setBusy(false);
           }
@@ -104,7 +109,7 @@ export function OsPhotos({
           <input
             name="file"
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/gif"
             capture="environment"
             required
             className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brass file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white"
@@ -116,6 +121,7 @@ export function OsPhotos({
           </Button>
         </div>
       </form>
+      {error && <p className="text-sm text-danger">{error}</p>}
       <p className="text-xs text-muted">Use a câmera do celular. As fotos ficam só na oficina, o cliente não vê.</p>
     </div>
   );

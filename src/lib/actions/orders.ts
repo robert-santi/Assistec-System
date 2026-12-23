@@ -3,12 +3,28 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { OS_STATUS, PHOTO_KINDS, PRIORITY, ORIGIN, DEVICE_TYPES, type OsStatus } from "@/lib/constants";
+import { detectImageMime } from "@/lib/image-mime";
+import { enumOf, moneyNonNegative, parseOrThrow, qtyPositive } from "@/lib/validation";
+import { z } from "zod";
 import { currentUser, formNum, formOpt, formStr, nextNumber, newPublicToken } from "./helpers";
 import { recalcOrder } from "@/lib/order-totals";
 import { notifyReadyByEmail } from "@/lib/email";
 import { queueTrackingSync } from "@/lib/tracking-sync";
 import { queueOwnerSync } from "@/lib/owner-sync";
+
+const warrantyDaysSchema = z
+  .number({ error: "Garantia inválida." })
+  .finite("Garantia inválida.")
+  .nonnegative("Garantia não pode ser negativa.")
+  .max(3650, "Garantia muito alta. Confira os dias.");
+
+function optionalDate(raw: string, label: string): Date | null {
+  if (!raw) return null;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) throw new Error(`${label} inválida.`);
+  return d;
+}
 
 type ItemInput = {
   type: string;
@@ -33,7 +49,10 @@ export async function createWorkOrder(formData: FormData) {
     }
     const created = await prisma.customer.create({
       data: {
-        type: formStr(formData, "newCustomerType") || "PF",
+        type: parseOrThrow(
+          z.enum(["PF", "PJ"], { error: "Tipo de cliente inválido." }),
+          formStr(formData, "newCustomerType") || "PF"
+        ),
         name,
         document,
         phone: formOpt(formData, "newCustomerPhone"),
@@ -54,7 +73,10 @@ export async function createWorkOrder(formData: FormData) {
     const created = await prisma.device.create({
       data: {
         customerId,
-        type: formStr(formData, "newDeviceType") || "CELULAR",
+        type: parseOrThrow(
+          enumOf(DEVICE_TYPES, "Tipo de equipamento inválido."),
+          formStr(formData, "newDeviceType") || "CELULAR"
+        ),
         brand,
         model,
         color: formOpt(formData, "newDeviceColor"),
@@ -80,16 +102,23 @@ export async function createWorkOrder(formData: FormData) {
       technicianId: formOpt(formData, "technicianId"),
       attendantId: user.id,
       status: "ABERTA",
-      priority: formStr(formData, "priority") || "NORMAL",
-      origin: formStr(formData, "origin") || "BALCAO",
+      priority: parseOrThrow(
+        enumOf(PRIORITY, "Prioridade inválida."),
+        formStr(formData, "priority") || "NORMAL"
+      ),
+      origin: parseOrThrow(
+        enumOf(ORIGIN, "Origem inválida."),
+        formStr(formData, "origin") || "BALCAO"
+      ),
       reportedIssue,
       internalNotes: formOpt(formData, "internalNotes"),
       conditionChecklist: formOpt(formData, "conditionChecklist"),
       accessoriesIn: formOpt(formData, "accessoriesIn"),
-      warrantyDays: formNum(formData, "warrantyDays") || settings?.warrantyDefaultDays || 90,
-      estimatedReadyAt: formStr(formData, "estimatedReadyAt")
-        ? new Date(formStr(formData, "estimatedReadyAt"))
-        : null,
+      warrantyDays: parseOrThrow(
+        warrantyDaysSchema,
+        formNum(formData, "warrantyDays") || settings?.warrantyDefaultDays || 90
+      ),
+      estimatedReadyAt: optionalDate(formStr(formData, "estimatedReadyAt"), "Previsão"),
       events: {
         create: {
           userId: user.id,
@@ -116,19 +145,26 @@ export async function updateWorkOrderMeta(formData: FormData) {
     where: { id },
     data: {
       technicianId: formOpt(formData, "technicianId"),
-      priority: formStr(formData, "priority") || "NORMAL",
-      origin: formStr(formData, "origin") || "BALCAO",
+      priority: parseOrThrow(
+        enumOf(PRIORITY, "Prioridade inválida."),
+        formStr(formData, "priority") || "NORMAL"
+      ),
+      origin: parseOrThrow(
+        enumOf(ORIGIN, "Origem inválida."),
+        formStr(formData, "origin") || "BALCAO"
+      ),
       reportedIssue: formStr(formData, "reportedIssue"),
       diagnosis: formOpt(formData, "diagnosis"),
       solution: formOpt(formData, "solution"),
       internalNotes: formOpt(formData, "internalNotes"),
       publicNotes: formOpt(formData, "publicNotes"),
       accessoriesIn: formOpt(formData, "accessoriesIn"),
-      warrantyDays: formNum(formData, "warrantyDays") || 90,
-      discount: formNum(formData, "discount"),
-      estimatedReadyAt: formStr(formData, "estimatedReadyAt")
-        ? new Date(formStr(formData, "estimatedReadyAt"))
-        : null,
+      warrantyDays: parseOrThrow(
+        warrantyDaysSchema,
+        formNum(formData, "warrantyDays") || 90
+      ),
+      discount: parseOrThrow(moneyNonNegative("Desconto"), formNum(formData, "discount")),
+      estimatedReadyAt: optionalDate(formStr(formData, "estimatedReadyAt"), "Previsão"),
     },
   });
   await prisma.workOrderEvent.create({
@@ -238,12 +274,19 @@ export async function moveWorkOrderStatusAction(
 export async function addWorkOrderItem(formData: FormData) {
   const user = await currentUser();
   const workOrderId = formStr(formData, "workOrderId");
-  const type = formStr(formData, "type") || "SERVICO";
+  const type = parseOrThrow(
+    z.enum(["SERVICO", "PECA"], { error: "Tipo de item inválido." }),
+    formStr(formData, "type") || "SERVICO"
+  );
   const productId = formOpt(formData, "productId");
   let description = formStr(formData, "description");
-  let unitPrice = formNum(formData, "unitPrice");
-  let cost = formNum(formData, "cost");
-  const qty = formNum(formData, "qty") || 1;
+  let unitPrice = parseOrThrow(
+    moneyNonNegative("Preço do item"),
+    formNum(formData, "unitPrice")
+  );
+  let cost = parseOrThrow(moneyNonNegative("Custo do item"), formNum(formData, "cost"));
+  const qtyRaw = formNum(formData, "qty");
+  const qty = qtyRaw === 0 ? 1 : parseOrThrow(qtyPositive(), qtyRaw);
 
   if (productId) {
     const p = await prisma.product.findUnique({ where: { id: productId } });
@@ -307,41 +350,85 @@ export async function removeWorkOrderItem(itemId: string, _form?: FormData) {
     });
   }
   await prisma.workOrderItem.delete({ where: { id: itemId } });
+  await prisma.workOrderEvent.create({
+    data: {
+      workOrderId: item.workOrderId,
+      userId: user.id,
+      type: "ITEM",
+      message: `Item removido: ${item.description}`,
+    },
+  });
   await recalcOrder(item.workOrderId);
   revalidatePath(`/os/${item.workOrderId}`);
 }
 
-export async function addOsPhoto(formData: FormData) {
-  await currentUser();
+// Retorna { ok, error } em vez de lançar: em produção o Next mascara a
+// mensagem de erro lançado em server action, e a recusa da foto precisa
+// chegar clara na tela.
+export async function addOsPhoto(
+  formData: FormData
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await currentUser();
   const workOrderId = formStr(formData, "workOrderId");
-  const kind = formStr(formData, "kind") || "ENTRADA";
+  const kindParsed = enumOf(PHOTO_KINDS, "Tipo de foto inválido.").safeParse(
+    formStr(formData, "kind") || "ENTRADA"
+  );
+  if (!kindParsed.success) return { ok: false, error: "Tipo de foto inválido." };
+  const kind = kindParsed.data;
   const file = formData.get("file");
   if (!workOrderId || !(file instanceof File) || file.size === 0) {
-    throw new Error("Selecione uma foto.");
+    return { ok: false, error: "Selecione uma foto." };
   }
-  if (file.size > 3_500_000) throw new Error("Foto grande demais (máx. 3,5 MB).");
+  if (file.size > 3_500_000) {
+    return { ok: false, error: "Foto grande demais (máx. 3,5 MB)." };
+  }
   const count = await prisma.workOrderPhoto.count({ where: { workOrderId } });
-  if (count >= 16) throw new Error("Limite de 16 fotos nesta OS.");
+  if (count >= 16) return { ok: false, error: "Limite de 16 fotos nesta OS." };
   const data = Buffer.from(await file.arrayBuffer());
+  // Tipo conferido pelos magic bytes, igual à logo — nunca pelo
+  // Content-Type que o cliente declara. HTML/SVG disfarçado de foto é
+  // recusado aqui e nunca é servido depois (XSS armazenado).
+  const mime = detectImageMime(data);
+  if (!mime) {
+    return {
+      ok: false,
+      error:
+        "Arquivo recusado: isso não é uma foto válida. Envie uma imagem JPG, PNG, WebP ou GIF.",
+    };
+  }
   await prisma.workOrderPhoto.create({
     data: {
       workOrderId,
       kind,
-      mime: file.type || "image/jpeg",
+      mime,
       data,
     },
   });
   await prisma.workOrderEvent.create({
-    data: { workOrderId, type: "FOTO", message: "Foto adicionada à OS." },
+    data: {
+      workOrderId,
+      userId: user.id,
+      type: "FOTO",
+      message: "Foto adicionada à OS.",
+    },
   });
   revalidatePath(`/os/${workOrderId}`);
+  return { ok: true };
 }
 
 export async function deleteOsPhoto(id: string, _form?: FormData) {
-  await currentUser();
+  const user = await currentUser();
   const photo = await prisma.workOrderPhoto.findUnique({ where: { id } });
   if (!photo) return;
   await prisma.workOrderPhoto.delete({ where: { id } });
+  await prisma.workOrderEvent.create({
+    data: {
+      workOrderId: photo.workOrderId,
+      userId: user.id,
+      type: "FOTO",
+      message: "Foto excluída da OS.",
+    },
+  });
   revalidatePath(`/os/${photo.workOrderId}`);
 }
 

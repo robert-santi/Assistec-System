@@ -87,11 +87,39 @@ function json(body: unknown, status = 200): Response {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "apikey, authorization, content-type",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
     },
   });
+}
+
+// CORS restrito às origens reais do produto. Quem chama de navegador é
+// a página do Acompanhar OS (action get); o programa desktop e as chamadas servidor->servidor
+// não mandam Origin e não são afetados (CORS não é autenticação: quem
+// autentica é a assinatura da licença/sessão, conferida no servidor).
+const ALLOWED_ORIGINS = new Set([
+  "https://acompanhar.assistecsystem.com.br",
+  "https://acompanhar-assistec.netlify.app",
+]);
+
+function withCors(req: Request, res: Response): Response {
+  const origin = req.headers.get("origin");
+  const headers = new Headers(res.headers);
+  if (origin) {
+    headers.set("Vary", "Origin");
+    if (ALLOWED_ORIGINS.has(origin)) {
+      headers.set("Access-Control-Allow-Origin", origin);
+      headers.set("Access-Control-Allow-Headers", "apikey, authorization, content-type");
+      headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+      headers.set("Access-Control-Max-Age", "86400");
+    }
+  }
+  return new Response(res.body, { status: res.status, headers });
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function envJsonDefault(name: string): string | null {
@@ -274,6 +302,48 @@ function sanitizeOrder(
   };
 }
 
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function clientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for") || "";
+  const first = forwarded.split(",")[0]?.trim();
+  return req.headers.get("cf-connecting-ip") || first || "unknown";
+}
+
+async function ipRateKey(prefix: string, req: Request): Promise<string> {
+  // IP nunca vai cru para a tabela de rate limit: só o hash.
+  return `${prefix}:ip:${(await sha256Hex(`ip:${clientIp(req)}`)).slice(0, 32)}`;
+}
+
+// Rate limit persistente (tabela edge_rate_limits, migration
+// 20261223-assistec-nuvem-rate-limit.sql). Erro na checagem propaga e a
+// chamada é recusada (fail-closed): melhor recusar por minutos do que
+// liberar abuso sem teto. Limites generosos para o uso legítimo da loja.
+async function rateAllowed(
+  rateKey: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<boolean> {
+  const res = await restFetch("rpc/edge_rate_check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      p_rate_key: rateKey,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    }),
+  });
+  if (!res.ok) throw new Error(`rate check failed ${res.status}`);
+  return (await res.json().catch(() => false)) === true;
+}
+
+function rateLimited(): Response {
+  return json({ ok: false, reason: "rate_limited" }, 429);
+}
+
 async function authenticate(
   body: Record<string, unknown>,
 ): Promise<
@@ -300,12 +370,18 @@ async function authenticate(
   return { ok: true, licenseId: (parsed.payload.id as string).toLowerCase() };
 }
 
-Deno.serve(async (req: Request) => {
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return json({ ok: true });
   if (req.method !== "POST") return json({ ok: false, reason: "method_not_allowed" }, 405);
 
+  // Fail-closed: se a publishable sumir do ambiente, recusa em vez de
+  // liberar a função para qualquer chamador. O programa trata 5xx como
+  // "não deu para conferir agora" e usa a folga offline, sem travar a loja.
   const expectedKey = expectedPublishableKey();
-  if (expectedKey && req.headers.get("apikey") !== expectedKey) {
+  if (!expectedKey) {
+    return json({ ok: false, reason: "server_misconfigured" }, 503);
+  }
+  if (!timingSafeEqual(req.headers.get("apikey") || "", expectedKey)) {
     return json({ ok: false, reason: "invalid_client" }, 401);
   }
 
@@ -327,6 +403,11 @@ Deno.serve(async (req: Request) => {
     // Leitura pública pelo token (link do cliente). Sem licença: o token
     // aleatório é a credencial, e a resposta é só o payload mínimo.
     if (action === "get") {
+      // Leitura pública pelo token: 300/h por IP (cliente abre o link e
+      // atualiza algumas vezes; NAT de loja/shopping continua folgado).
+      if (!(await rateAllowed(await ipRateKey("tracking_get", req), 300, 3600))) {
+        return rateLimited();
+      }
       const token = typeof body.token === "string" ? body.token.trim() : "";
       if (!TOKEN_RE.test(token)) {
         return json({ ok: false, reason: "not_found" }, 404);
@@ -348,9 +429,17 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "upsert" || action === "delete") {
+      // Escrita vem do programa da loja: teto por IP antes da autenticação
+      // e por loja depois (mudança de OS espelha na hora; 600/h é folga).
+      if (!(await rateAllowed(await ipRateKey("tracking_write", req), 1200, 3600))) {
+        return rateLimited();
+      }
       const auth = await authenticate(body);
       if (!auth.ok) return auth.response;
       const licenseId = auth.licenseId;
+      if (!(await rateAllowed(`tracking_write:license:${licenseId}`, 600, 3600))) {
+        return rateLimited();
+      }
 
       if (action === "delete") {
         const tokens = (Array.isArray(body.tokens) ? body.tokens : [])
@@ -427,4 +516,6 @@ Deno.serve(async (req: Request) => {
     console.error("tracking function error", err);
     return json({ ok: false, reason: "server_error" }, 502);
   }
-});
+}
+
+Deno.serve(async (req: Request) => withCors(req, await handleRequest(req)));

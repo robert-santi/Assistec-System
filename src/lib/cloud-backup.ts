@@ -4,6 +4,7 @@ import path from "path";
 import { dataDir, deviceHash, deviceLabel, getActivatedLicense } from "./license";
 import { prisma } from "./prisma";
 import { backupDir, isValidBackupFile, requestRestore } from "./backup";
+import { writePrivateFileSync } from "./secure-file";
 
 // Backup na nuvem (Fase A do desenho em
 // ~/workspace/proactivity/assistec-nuvem/arquitetura-nuvem-supabase.md).
@@ -66,7 +67,7 @@ export function readCloudBackupConfig(): CloudBackupConfig {
 export function writeCloudBackupConfig(patch: CloudBackupConfig) {
   const next = { ...readCloudBackupConfig(), ...patch };
   fs.mkdirSync(dataDir(), { recursive: true });
-  fs.writeFileSync(configPath(), JSON.stringify(next, null, 2));
+  writePrivateFileSync(configPath(), JSON.stringify(next, null, 2));
   return next;
 }
 

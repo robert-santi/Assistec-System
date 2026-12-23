@@ -147,6 +147,19 @@ function readUpdateConfig() {
   }
 }
 
+// Arquivo com segredo (authSecret, id do dispositivo) com permissão
+// restrita ao dono onde o sistema suporta (0600). No Windows o chmod do
+// Node é praticamente ignorado e a pasta do usuário já é privada —
+// nunca quebra a abertura do programa.
+function writePrivateFile(file, content) {
+  fs.writeFileSync(file, content, { mode: 0o600 });
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* permissão é reforço, não pode travar a gravação */
+  }
+}
+
 function loadUserConfig() {
   const userData = app.getPath("userData");
   fs.mkdirSync(userData, { recursive: true });
@@ -159,7 +172,7 @@ function loadUserConfig() {
   }
   if (!cfg.authSecret) {
     cfg.authSecret = crypto.randomBytes(32).toString("hex");
-    fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2));
+    writePrivateFile(configPath, JSON.stringify(cfg, null, 2));
   }
   return { userData, dbPath: path.join(userData, "assistec.db"), authSecret: cfg.authSecret };
 }
@@ -219,7 +232,7 @@ function fallbackDeviceId(userData) {
   const id = crypto.randomUUID().toLowerCase();
   try {
     fs.mkdirSync(userData, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ deviceId: id }, null, 2));
+    writePrivateFile(file, JSON.stringify({ deviceId: id }, null, 2));
   } catch (err) {
     // Sem persistir, a identidade muda na próxima abertura — ruim para a
     // licença, mas abrir o programa vem primeiro.
@@ -273,7 +286,7 @@ function readBackupConfig(userData) {
 function writeBackupConfig(userData, patch) {
   try {
     const next = { ...readBackupConfig(userData), ...patch };
-    fs.writeFileSync(path.join(userData, "backup-config.json"), JSON.stringify(next, null, 2));
+    writePrivateFile(path.join(userData, "backup-config.json"), JSON.stringify(next, null, 2));
   } catch (err) {
     log.error("backup-config:", err);
   }

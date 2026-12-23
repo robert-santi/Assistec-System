@@ -4,22 +4,42 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentUser, formNum, formOpt, formStr, nextNumber, newPublicToken } from "./helpers";
+import { QUOTE_STATUS } from "@/lib/constants";
+import {
+  enumOf,
+  moneyNonNegative,
+  parseItemsJson,
+  parseOrThrow,
+  quoteItemsSchema,
+} from "@/lib/validation";
 
 export async function createQuote(formData: FormData) {
   const user = await currentUser();
   const customerId = formStr(formData, "customerId");
   if (!customerId) throw new Error("Cliente obrigatório.");
-  const itemsRaw = formStr(formData, "itemsJson");
-  const items = itemsRaw
-    ? (JSON.parse(itemsRaw) as {
-        type: string;
-        description: string;
-        qty: number;
-        unitPrice: number;
-        productId?: string | null;
-      }[])
-    : [];
-  const discount = formNum(formData, "discount");
+  // Itens validados campo a campo (zod): tipo fechado, quantidade e
+  // preço nunca negativos, chave extra no JSON é descartada — nada de
+  // mass assignment direto para o banco. Linha em branco do formulário
+  // é ignorada, como antes.
+  const rawItems = parseItemsJson(formStr(formData, "itemsJson"), "Itens do orçamento");
+  const filledItems = Array.isArray(rawItems)
+    ? rawItems.filter(
+        (i) =>
+          i && typeof i === "object" &&
+          String((i as { description?: unknown }).description || "").trim()
+      )
+    : rawItems;
+  const items = parseOrThrow(quoteItemsSchema, filledItems).map((i) => ({
+    type: i.type,
+    description: i.description,
+    qty: i.qty,
+    unitPrice: i.unitPrice,
+    productId: i.productId || null,
+  }));
+  const discount = parseOrThrow(
+    moneyNonNegative("Desconto"),
+    formNum(formData, "discount")
+  );
   const total = Math.max(
     0,
     items.reduce((s, i) => s + i.qty * i.unitPrice, 0) - discount
@@ -36,9 +56,13 @@ export async function createQuote(formData: FormData) {
       notes: formOpt(formData, "notes"),
       discount,
       total,
-      validUntil: formStr(formData, "validUntil")
-        ? new Date(formStr(formData, "validUntil"))
-        : new Date(Date.now() + 7 * 86400000),
+      validUntil: (() => {
+        const raw = formStr(formData, "validUntil");
+        if (!raw) return new Date(Date.now() + 7 * 86400000);
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) throw new Error("Validade inválida.");
+        return d;
+      })(),
       items: { create: items },
     },
   });
@@ -46,8 +70,12 @@ export async function createQuote(formData: FormData) {
   redirect(`/orcamentos/${q.id}`);
 }
 
-export async function setQuoteStatus(id: string, status: string, _form?: FormData) {
+export async function setQuoteStatus(id: string, statusRaw: string, _form?: FormData) {
   const user = await currentUser();
+  const status = parseOrThrow(
+    enumOf(QUOTE_STATUS, "Status do orçamento inválido."),
+    statusRaw
+  );
   const q = await prisma.quote.update({ where: { id }, data: { status } });
   if (status === "APROVADO" && q.workOrderId) {
     await prisma.workOrder.update({

@@ -16,12 +16,21 @@ export default async function EstoquePage({
 }) {
   const { edit } = await searchParams;
   const [products, suppliers, moves] = await Promise.all([
-    prisma.product.findMany({ orderBy: { name: "asc" }, include: { supplier: true } }),
-    prisma.supplier.findMany({ orderBy: { name: "asc" } }),
+    prisma.product.findMany({
+      orderBy: { name: "asc" },
+      include: { supplier: { select: { name: true } } },
+    }),
+    prisma.supplier.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
     prisma.stockMovement.findMany({
       take: 12,
       orderBy: { createdAt: "desc" },
-      include: { product: true, user: true },
+      include: {
+        product: { select: { name: true } },
+        user: { select: { name: true } },
+      },
     }),
   ]);
   const active = products.filter((p) => p.active);

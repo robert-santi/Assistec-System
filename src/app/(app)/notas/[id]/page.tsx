@@ -12,7 +12,12 @@ export default async function NotaPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const n = await prisma.invoice.findUnique({
     where: { id },
-    include: { customer: true, items: true, workOrder: true, payments: true },
+    include: {
+      customer: { select: { name: true, document: true } },
+      items: true,
+      workOrder: { select: { number: true } },
+      payments: { select: { id: true } },
+    },
   });
   if (!n) notFound();
   return (

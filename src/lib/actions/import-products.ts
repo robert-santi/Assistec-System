@@ -10,6 +10,13 @@ import { dateTime } from "@/lib/format";
 // Erros voltam como { ok: false, error } (não throw): em produção o Next
 // mascara a mensagem de erros lançados em server actions.
 
+// Tetos de importação: planilha de loja tem centenas/milhares de linhas;
+// arquivo gigante ou xlsx que descompacta sem fim (zip bomb) é recusado
+// antes de travar o programa.
+const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_IMPORT_ROWS = 5000;
+const MAX_IMPORT_ITEMS = 5000;
+
 export type ImportPreviewItem = {
   name: string;
   supplierCode: string;
@@ -112,6 +119,9 @@ export async function previewNfeImport(formData: FormData) {
   if (!(file instanceof File) || file.size === 0) {
     return { ok: false as const, error: "Selecione o arquivo XML da NF-e." };
   }
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    return { ok: false as const, error: "Arquivo grande demais (máx. 10 MB). Confira se é o XML da NF-e." };
+  }
   if (/\.pdf$/i.test(file.name) || file.type.includes("pdf")) {
     return {
       ok: false as const,
@@ -183,6 +193,9 @@ export async function confirmNfeImport(input: {
   const user = await currentUser();
   const items = (input.items || []).filter((i) => i.name?.trim());
   if (items.length === 0) return { ok: false as const, error: "Nenhum item para importar." };
+  if (items.length > MAX_IMPORT_ITEMS) {
+    return { ok: false as const, error: `Itens demais para importar de uma vez (máx. ${MAX_IMPORT_ITEMS}). Divida a importação.` };
+  }
   for (const i of items) {
     if (!(i.qty >= 0) || !(i.costPrice >= 0) || !(i.salePrice >= 0)) {
       return { ok: false as const, error: `Valores inválidos no item "${i.name}".` };
@@ -336,6 +349,12 @@ export async function previewSpreadsheetImport(formData: FormData) {
   if (!(file instanceof File) || file.size === 0) {
     return { ok: false as const, error: "Selecione a planilha (.xlsx ou .csv)." };
   }
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    return {
+      ok: false as const,
+      error: "Planilha grande demais (máx. 10 MB). Divida em arquivos menores e importe um por vez.",
+    };
+  }
   const buf = Buffer.from(await file.arrayBuffer());
   let rawRows: unknown[][];
   try {
@@ -345,6 +364,14 @@ export async function previewSpreadsheetImport(formData: FormData) {
       await wb.xlsx.load(buf as unknown as ArrayBuffer);
       const ws = wb.worksheets[0];
       if (!ws) return { ok: false as const, error: "A planilha não tem nenhuma aba com dados." };
+      // Teto de linhas antes de materializar: xlsx pequeno pode
+      // descompactar para milhões de linhas e travar o programa.
+      if (ws.rowCount > MAX_IMPORT_ROWS + 1) {
+        return {
+          ok: false as const,
+          error: `Planilha com linhas demais (máx. ${MAX_IMPORT_ROWS} produtos por importação). Divida em arquivos menores.`,
+        };
+      }
       rawRows = [];
       ws.eachRow({ includeEmpty: true }, (row) => {
         const values = Array.isArray(row.values) ? row.values.slice(1) : [];
@@ -380,6 +407,12 @@ export async function previewSpreadsheetImport(formData: FormData) {
     };
   }
 
+  if (rawRows.length > MAX_IMPORT_ROWS + 1) {
+    return {
+      ok: false as const,
+      error: `Planilha com linhas demais (máx. ${MAX_IMPORT_ROWS} produtos por importação). Divida em arquivos menores.`,
+    };
+  }
   const parsed = rowsToSheetRows(rawRows);
   if (!parsed.ok) return { ok: false as const, error: parsed.error };
 
@@ -425,6 +458,9 @@ export async function confirmSpreadsheetImport(itemsInput: ConfirmSheetItem[]) {
   const user = await currentUser();
   const items = (itemsInput || []).filter((i) => i.name?.trim());
   if (items.length === 0) return { ok: false as const, error: "Nenhum item válido para importar." };
+  if (items.length > MAX_IMPORT_ITEMS) {
+    return { ok: false as const, error: `Itens demais para importar de uma vez (máx. ${MAX_IMPORT_ITEMS}). Divida a planilha.` };
+  }
   for (const i of items) {
     if (!(i.qty >= 0) || (i.costPrice !== null && !(i.costPrice >= 0)) || (i.salePrice !== null && !(i.salePrice >= 0))) {
       return { ok: false as const, error: `Valores inválidos no item "${i.name}".` };
