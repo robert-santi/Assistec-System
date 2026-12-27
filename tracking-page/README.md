@@ -1,39 +1,50 @@
-# Acompanhar OS — página pública (Fase B)
+# Acompanhar OS — página pública (v2, 27/12/2026)
 
-Página única e genérica que o cliente abre pelo link
+Página única e genérica que o cliente abre pelo link privado
 `https://acompanhar.assistecsystem.com.br/os/<token>`. HTML/CSS/JS
-estático, sem build. Ela lê o token da URL, chama
+estático, sem build e sem CDN. Ela lê o token da URL, chama
 `POST {action:"get", token}` na Edge Function `tracking` do projeto
-Supabase **Assistec-Nuvem** e mostra só dados mínimos: loja, código da
-OS, aparelho, status (linha do tempo), previsão e telefone/WhatsApp da
-loja. Sem preço, sem dados do cliente, sem defeito, sem foto.
+Supabase **Assistec-Nuvem** e mostra o payload v2: loja
+(nome/logo/telefone/endereço/horário com "aberta agora"), código da
+OS, saudação com o primeiro nome, título do status em linguagem
+simples, as 8 etapas (Aberta → Pronta), cartão Aparelho
+(modelo/tipo/cor/IMEI mascarado/acessórios/previsão) e cartão
+Serviço (defeito informado), com botão verde de WhatsApp da loja.
+
+**Nunca aparece:** preço, senha do aparelho, foto, CPF/CNPJ nem
+telefone/email do cliente — a whitelist fica em
+`src/lib/tracking-payload.ts` e é repetida na sanitização da Edge
+Function, com travas no `npm run verify`.
+
+## Regras do link
+
+- O token aleatório é a senha do link. **Código sozinho (OS-042)
+  não consulta** — é adivinhável entre lojas. "Consultar outro
+  código" só procura OS da mesma loja do link já aberto
+  (`action:"getByCode"` com o token atual); sem link, a consulta
+  pede para colar o link que a loja enviou.
+- **Expiração:** 90 dias após a entrega ou o cancelamento. Depois
+  disso a função responde 410, apaga a linha do espelho e a página
+  explica que o link venceu.
+- Plano: acompanhar OS é recurso do **Completo** (app e servidor
+  recusam chave Essencial; apagar continua liberado).
+- Transição: página nova lê payload antigo (campos novos opcionais)
+  e página antiga lê payload novo (ignora o que não conhece), então
+  o deploy em pacote não quebra link já enviado.
 
 Quem alimenta os dados é o programa desktop
 (`src/lib/tracking-sync.ts`), automaticamente, na criação da OS, na
-mudança de status e no lote ao abrir o programa. A loja não cria link
-nem mexe em hospedagem; o botão **Acompanhar OS** no detalhe da OS já
-mostra o link pronto para copiar/enviar no WhatsApp.
+mudança de status e no lote ao abrir o programa (OS abertas +
+entregues/canceladas dentro dos 90 dias). A loja não cria link nem
+mexe em hospedagem.
 
-## Deploy (uma vez só, custo zero)
+## Deploy (pacote, custo zero — NÃO fazer isolado)
 
-1. Criar um site no Netlify (plano grátis) a partir desta pasta
-   (`tracking-page/`), sem comando de build, publish = `.`
-   (o `netlify.toml` e o `_redirects` já estão prontos:
-   `/os/* → /index.html 200`).
-2. No Netlify, adicionar o domínio personalizado
-   `acompanhar.assistecsystem.com.br` ao site.
-3. Na KingHost, na zona DNS de `assistecsystem.com.br`, criar **só**
-   este registro (não trocar nameservers, para não quebrar o email
-   `contato@assistecsystem.com.br`):
-
-   | Tipo  | Nome        | Valor                     |
-   |-------|-------------|---------------------------|
-   | CNAME | `acompanhar` | `<site>.netlify.app`     |
-
-   (`<site>` é o nome que o Netlify der ao site no deploy, ex.:
-   `assistec-acompanhar.netlify.app`.)
-4. Aguardar o Netlify emitir o SSL do subdomínio (automático) e testar
-   um link real gerado pelo programa.
-
-Depois disso, nada mais é manual: OS novas e mudanças de status
-aparecem no link sozinhas.
+Deploy só junto do pacote aprovado: Edge Function `tracking`
+atualizada no Supabase Assistec-Nuvem + esta pasta no site Netlify
+existente (`acompanhar-assistec.netlify.app` /
+`acompanhar.assistecsystem.com.br`), sem comando de build,
+publish = `.` (`netlify.toml`/`_redirects` já prontos:
+`/os/* → /index.html 200`). Ordem segura: função primeiro, página
+depois, app por último — qualquer ordem funciona pela
+compatibilidade acima, mas essa evita campo novo sem servidor.

@@ -21,6 +21,9 @@ model User {
   // JWT antigo (com a versão anterior) deixa de valer na hora.
   sessionVersion     Int      @default(0)
   commissionPercent  Float    @default(0)
+  // Apresentação escolhida pelo funcionário: GERAL (completo) ou SIMPLES
+  // (enxuto, vidro fosco). Mesmo banco/permissões — só muda a tela.
+  uiMode             String   @default("GERAL")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -132,6 +135,10 @@ model WorkOrder {
   emailNotifiedAt    DateTime?
   emailNotifyStatus  String?
   emailNotifyError   String?
+  // Email com o link de acompanhamento ao entrar na bancada (uma vez/OS).
+  trackingEmailSentAt DateTime?
+  trackingEmailStatus String?
+  trackingEmailError  String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -172,6 +179,13 @@ model WorkOrderItem {
   qty         Float   @default(1)
   unitPrice   Float   @default(0)
   cost        Float   @default(0)
+  // Peça interna (type PECA_INTERNA): só baixa/custo, fora da nota, dos
+  // impressos do cliente e do total da OS. stockDeducted marca a baixa
+  // já feita (concluir/entregar) para estornar ao cancelar/reabrir sem
+  // duplicar. isWarranty: peça trocada em garantia (nova baixa, sem
+  // serviço faturável novo).
+  stockDeducted Boolean @default(false)
+  isWarranty    Boolean @default(false)
 
   workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
   product   Product?  @relation(fields: [productId], references: [id])
@@ -457,6 +471,10 @@ model Settings {
   fiscalIpiRate       Float   @default(0)
   fiscalCreditRate    Float   @default(0)
   fiscalBaseReduction Float   @default(0)
+  // Preset do ramo (Área Fiscal → Padrões): respostas do assistente em
+  // JSON (ramo, regime, vende peças/serviço/outro estado/ST, código de
+  // serviço escolhido). Vazio = preset ainda não aplicado.
+  fiscalBranchPreset  String  @default("")
 }
 
 model CashRegister {

@@ -9,7 +9,7 @@ import { enumOf, moneyNonNegative, parseOrThrow, qtyPositive } from "@/lib/valid
 import { z } from "zod";
 import { currentUser, formNum, formOpt, formStr, nextNumber, newPublicToken } from "./helpers";
 import { recalcOrder } from "@/lib/order-totals";
-import { notifyReadyByEmail } from "@/lib/email";
+import { notifyReadyByEmail, notifyTrackingByEmail } from "@/lib/email";
 import { queueTrackingSync } from "@/lib/tracking-sync";
 import { queueOwnerSync } from "@/lib/owner-sync";
 
@@ -44,8 +44,16 @@ export async function createWorkOrder(formData: FormData) {
   if (customerId === "__new__" || !customerId) {
     const name = formStr(formData, "newCustomerName");
     const document = formStr(formData, "newCustomerDocument");
-    if (!name || !document) {
-      throw new Error("Para novo cliente, informe nome e CPF/CNPJ.");
+    // Cadastro rápido do modo Simples: nome + telefone bastam; CPF/CNPJ
+    // completa depois na ficha (documento vazio não quebra nota: CPF na
+    // nota é opcional e NF-e continua exigindo documento na emissão).
+    const quick = formStr(formData, "quickCustomer") === "1";
+    if (!name || (!document && !(quick && formStr(formData, "newCustomerPhone")))) {
+      throw new Error(
+        quick
+          ? "Para novo cliente, informe nome e telefone."
+          : "Para novo cliente, informe nome e CPF/CNPJ."
+      );
     }
     const created = await prisma.customer.create({
       data: {
@@ -82,10 +90,20 @@ export async function createWorkOrder(formData: FormData) {
         color: formOpt(formData, "newDeviceColor"),
         imei: formOpt(formData, "newDeviceImei"),
         serialNumber: formOpt(formData, "newDeviceSerial"),
-        unlockCode: formOpt(formData, "newDeviceUnlock"),
+        unlockCode: formOpt(formData, "newDeviceUnlock") || formOpt(formData, "deviceUnlock"),
       },
     });
     deviceId = created.id;
+  }
+
+  // Senha informada na abertura (numérica ou padrão de bolinhas) fica só
+  // no aparelho, interna: nunca imprime nem sobe para a nuvem.
+  const deviceUnlock = formOpt(formData, "deviceUnlock");
+  if (deviceUnlock && deviceId && deviceId !== "__new__") {
+    await prisma.device.update({
+      where: { id: deviceId },
+      data: { unlockCode: deviceUnlock },
+    });
   }
 
   if (!customerId || !deviceId || !reportedIssue) {
@@ -132,9 +150,21 @@ export async function createWorkOrder(formData: FormData) {
   // bloqueia a criação; sem licença ou sem internet, só não sobe agora).
   queueTrackingSync(os.id);
   queueOwnerSync();
+  // Email com o link de acompanhamento ao entrar na bancada (plano
+  // Completo, cliente com email): segundo plano, nunca trava a criação.
+  void notifyTrackingByEmail(os.id).catch(() => {});
   revalidatePath("/os");
   revalidatePath("/clientes");
   revalidatePath("/equipamentos");
+  // Assistente do Simples: "Salvar e imprimir" abre a OS já imprimindo
+  // no formato escolhido (A4/80/58mm).
+  const printFormat = formStr(formData, "printFormat");
+  if (
+    formStr(formData, "afterCreate") === "print" &&
+    ["a4", "80", "58"].includes(printFormat)
+  ) {
+    redirect(`/os/${os.id}?imprimir=${printFormat}`);
+  }
   redirect(`/os/${os.id}`);
 }
 
@@ -186,6 +216,65 @@ export async function updateWorkOrderMeta(formData: FormData) {
 // (email automático ao ficar PRONTA, limpeza dos avisos ao voltar para a
 // bancada, histórico). A tela da OS e o Kanban (arrastar e soltar) chamam
 // este mesmo caminho, então o comportamento é idêntico.
+// Peça interna da OS: baixa ao concluir/entregar, estorno ao cancelar
+// ou reabrir. Idempotente pelo flag stockDeducted — repetir o status
+// não baixa nem estorna duas vezes. Roda na mesma transação do status.
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+async function syncInternalParts(
+  tx: Tx,
+  workOrderId: string,
+  userId: string,
+  action: "baixa" | "estorno"
+) {
+  const items = await tx.workOrderItem.findMany({
+    where: {
+      workOrderId,
+      type: "PECA_INTERNA",
+      stockDeducted: action === "estorno",
+    },
+  });
+  for (const item of items) {
+    if (!item.productId) continue;
+    await tx.product.update({
+      where: { id: item.productId },
+      data: {
+        stock:
+          action === "baixa"
+            ? { decrement: item.qty }
+            : { increment: item.qty },
+      },
+    });
+    await tx.stockMovement.create({
+      data: {
+        productId: item.productId,
+        type: action === "baixa" ? "SAIDA" : "ENTRADA",
+        qty: item.qty,
+        reason:
+          action === "baixa"
+            ? `Baixa de peça interna da OS${item.isWarranty ? " (garantia)" : ""}`
+            : "Estorno de peça interna da OS",
+        workOrderId,
+        userId,
+      },
+    });
+    await tx.workOrderItem.update({
+      where: { id: item.id },
+      data: { stockDeducted: action === "baixa" },
+    });
+  }
+  return items.length;
+}
+
+const WORKING_STATUSES = [
+  "ABERTA",
+  "TRIAGEM",
+  "DIAGNOSTICO",
+  "AGUARDANDO_APROVACAO",
+  "AGUARDANDO_PECA",
+  "EM_REPARO",
+  "CONTROLE_QUALIDADE",
+];
+
 async function applyWorkOrderStatus(id: string, status: OsStatus) {
   const user = await currentUser();
   if (!(status in OS_STATUS)) throw new Error("Status inválido.");
@@ -218,13 +307,34 @@ async function applyWorkOrderStatus(id: string, status: OsStatus) {
     data.emailNotifyError = null;
   }
 
-  await prisma.workOrder.update({ where: { id }, data });
+  await prisma.$transaction(async (tx) => {
+    await tx.workOrder.update({ where: { id }, data });
+    // Peça interna acompanha o status: concluiu/entregou baixa;
+    // cancelou ou reabriu (voltou para a bancada) estorna. Garantia não
+    // estorna a peça original — a peça da garantia baixa à parte.
+    if (status === "PRONTA" || status === "ENTREGUE") {
+      await syncInternalParts(tx, id, user.id, "baixa");
+    } else if (
+      status === "CANCELADA" ||
+      (WORKING_STATUSES.includes(status) &&
+        (previous?.status === "PRONTA" || previous?.status === "ENTREGUE"))
+    ) {
+      await syncInternalParts(tx, id, user.id, "estorno");
+    }
+  });
+  revalidatePath("/estoque");
 
   // Ficou pronta agora: avisa o cliente por email automaticamente.
   // notifyReadyByEmail nunca lança erro — email fora do ar não trava
   // nem desfaz a mudança de status; o resultado fica gravado na OS.
   if (status === "PRONTA" && previous?.status !== "PRONTA") {
     await notifyReadyByEmail(id);
+  }
+  // Entrou na bancada e o email do link ainda não saiu (ex.: falhou na
+  // criação ou o cliente ganhou email depois): tenta agora, uma vez só —
+  // o registro na OS impede repetir a cada mudança de status.
+  if (status === "TRIAGEM" || status === "EM_REPARO") {
+    void notifyTrackingByEmail(id).catch(() => {});
   }
   await prisma.workOrderEvent.create({
     data: {
@@ -329,21 +439,111 @@ export async function addWorkOrderItem(formData: FormData) {
   revalidatePath("/estoque");
 }
 
+// Peça interna escondida: vinculada à OS só para baixa/custo. Nunca
+// entra no total, na nota nem nos impressos do cliente — a OS fatura o
+// serviço inteiro (ex.: "Troca de tela Samsung Xxx"). Baixa ao
+// concluir/entregar; se a OS já está pronta/entregue/em garantia, a
+// peça já foi usada e a baixa é imediata (garantia = nova baixa, sem
+// serviço faturável novo).
+export async function addInternalPart(formData: FormData) {
+  const user = await currentUser();
+  const workOrderId = formStr(formData, "workOrderId");
+  const productId = formStr(formData, "productId");
+  const qtyRaw = formNum(formData, "qty");
+  const qty = qtyRaw === 0 ? 1 : parseOrThrow(qtyPositive(), qtyRaw);
+  const isWarranty = formStr(formData, "isWarranty") === "on";
+  if (!workOrderId || !productId) throw new Error("Escolha a peça do estoque.");
+  await prisma.$transaction(async (tx) => {
+    const os = await tx.workOrder.findUnique({
+      where: { id: workOrderId },
+      select: { status: true },
+    });
+    if (!os) throw new Error("OS não encontrada.");
+    if (os.status === "CANCELADA")
+      throw new Error("OS cancelada não recebe peça interna.");
+    const p = await tx.product.findUnique({ where: { id: productId } });
+    if (!p) throw new Error("Peça não encontrada.");
+    // Reserva: peças internas aguardando conclusão já contam contra o
+    // estoque, para duas OS não prometerem a mesma peça.
+    const reserved = await tx.workOrderItem.aggregate({
+      where: { productId, type: "PECA_INTERNA", stockDeducted: false },
+      _sum: { qty: true },
+    });
+    const available = p.stock - (reserved._sum.qty || 0);
+    if (available < qty)
+      throw new Error(
+        `Estoque insuficiente de ${p.name}: ${available} disponível(is) (${p.stock} em prateleira, ${reserved._sum.qty || 0} reservada(s) em OS).`
+      );
+    const deductNow = ["PRONTA", "ENTREGUE", "GARANTIA"].includes(os.status);
+    const item = await tx.workOrderItem.create({
+      data: {
+        workOrderId,
+        type: "PECA_INTERNA",
+        description: p.name,
+        productId,
+        qty,
+        unitPrice: 0,
+        cost: p.costPrice,
+        isWarranty: isWarranty || os.status === "GARANTIA",
+        stockDeducted: false,
+      },
+    });
+    if (deductNow) {
+      await tx.product.update({
+        where: { id: productId },
+        data: { stock: { decrement: qty } },
+      });
+      await tx.stockMovement.create({
+        data: {
+          productId,
+          type: "SAIDA",
+          qty,
+          reason: `Baixa de peça interna da OS${item.isWarranty ? " (garantia)" : ""}`,
+          workOrderId,
+          userId: user.id,
+        },
+      });
+      await tx.workOrderItem.update({
+        where: { id: item.id },
+        data: { stockDeducted: true },
+      });
+    }
+    await tx.workOrderEvent.create({
+      data: {
+        workOrderId,
+        userId: user.id,
+        type: "ITEM",
+        message: `Peça interna vinculada (só baixa/custo): ${p.name} × ${qty}${item.isWarranty ? " — garantia" : ""}`,
+      },
+    });
+  });
+  await recalcOrder(workOrderId);
+  revalidatePath(`/os/${workOrderId}`);
+  revalidatePath("/estoque");
+}
+
 export async function removeWorkOrderItem(itemId: string, _form?: FormData) {
   const user = await currentUser();
   const item = await prisma.workOrderItem.findUnique({ where: { id: itemId } });
   if (!item) return;
-  if (item.productId) {
+  // Peça interna aguardando conclusão ainda não baixou: remover não
+  // mexe no estoque. Já baixada (ou peça legada) estorna.
+  const restore =
+    item.productId && (item.type !== "PECA_INTERNA" || item.stockDeducted);
+  if (restore) {
     await prisma.product.update({
-      where: { id: item.productId },
+      where: { id: item.productId! },
       data: { stock: { increment: item.qty } },
     });
     await prisma.stockMovement.create({
       data: {
-        productId: item.productId,
+        productId: item.productId!,
         type: "ENTRADA",
         qty: item.qty,
-        reason: "Estorno de item da OS",
+        reason:
+          item.type === "PECA_INTERNA"
+            ? "Estorno de peça interna da OS"
+            : "Estorno de item da OS",
         workOrderId: item.workOrderId,
         userId: user.id,
       },
@@ -434,4 +634,40 @@ export async function deleteOsPhoto(id: string, _form?: FormData) {
 
 export async function approveQuoteOnOrder(id: string) {
   await setWorkOrderStatus(id, "EM_REPARO");
+}
+
+// Reenviar o email com o link de acompanhamento (cliente perdeu o email,
+// trocou de endereço...). Força novo envio mesmo já tendo enviado uma vez.
+export async function resendTrackingEmailAction(
+  id: string
+): Promise<{ ok: boolean; message: string }> {
+  const user = await currentUser();
+  const result = await notifyTrackingByEmail(id, { force: true });
+  const messages: Record<string, string> = {
+    ENVIADO: "Email com o link de acompanhamento enviado para o cliente.",
+    SEM_EMAIL: "Este cliente não tem email válido cadastrado. Cadastre o email e tente de novo.",
+    DESATIVADO: "Os avisos por email estão desativados em Configurações → Email.",
+    PLANO_ESSENCIAL:
+      "O link de acompanhamento faz parte do plano Completo (R$ 79,90/mês).",
+    SEM_LICENCA:
+      "Ative a chave de licença para o link de acompanhamento funcionar na nuvem.",
+  };
+  if (result.status === "ENVIADO") {
+    await prisma.workOrderEvent.create({
+      data: {
+        workOrderId: id,
+        userId: user.id,
+        type: "AVISO",
+        message: "Link de acompanhamento reenviado por email.",
+      },
+    });
+  }
+  revalidatePath(`/os/${id}`);
+  return {
+    ok: result.status === "ENVIADO",
+    message:
+      result.status === "FALHOU"
+        ? `Não foi possível enviar: ${result.error}`
+        : messages[result.status],
+  };
 }

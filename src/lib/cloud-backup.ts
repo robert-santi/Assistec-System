@@ -1,7 +1,14 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { dataDir, deviceHash, deviceLabel, getActivatedLicense } from "./license";
+import {
+  dataDir,
+  deviceHash,
+  deviceLabel,
+  getActivatedLicense,
+  hasCompletoPlan,
+  PLAN_LOCKED_MESSAGE,
+} from "./license";
 import { prisma } from "./prisma";
 import { backupDir, isValidBackupFile, requestRestore } from "./backup";
 import { writePrivateFileSync } from "./secure-file";
@@ -90,6 +97,7 @@ export function cloudBackupStatus() {
     configured: isCloudConfigured(),
     enabled: cfg.enabled !== false,
     hasLicense: Boolean(license),
+    planLocked: Boolean(license) && !hasCompletoPlan(),
     lastUploadAt: cfg.lastUploadAt ?? null,
     lastError: cfg.lastError || null,
     lastSize: cfg.lastSize ?? null,
@@ -267,6 +275,7 @@ function friendlyCloudError(reason: string, status: number): string {
 
 // ---- Operações ---------------------------------------------------------------
 export async function uploadCloudBackupNow(): Promise<{ name: string; size: number }> {
+  if (!hasCompletoPlan()) throw new Error(PLAN_LOCKED_MESSAGE);
   const { name, blob } = await buildCloudPayload();
   const prepared = await callCloudApi({ action: "prepare-upload", name, size: blob.length });
   const uploadUrl = String(prepared.upload_url || "");
@@ -366,7 +375,7 @@ export function maybeScheduledCloudBackup() {
   if (scheduledInFlight || !isCloudConfigured()) return;
   const cfg = readCloudBackupConfig();
   if (cfg.enabled === false) return;
-  if (!getActivatedLicense()) return;
+  if (!getActivatedLicense() || !hasCompletoPlan()) return;
   const now = Date.now();
   const last = cfg.lastUploadAt ? new Date(cfg.lastUploadAt).getTime() : 0;
   if (now - last < 20 * 60 * 60 * 1000) return;

@@ -2,7 +2,7 @@
 
 import fs from "fs";
 import { revalidatePath } from "next/cache";
-import { currentUser, formStr, requireFinance } from "./helpers";
+import { currentUser, formStr, requireAdmin, requireFinance } from "./helpers";
 import { activateLicense, getActivatedLicense } from "@/lib/license";
 import { getSession } from "@/lib/auth";
 import { detectImageMime } from "@/lib/image-mime";
@@ -29,6 +29,12 @@ import {
   type EmailConfig,
   type EmailPreset,
 } from "@/lib/email";
+import {
+  isValidOwnerEmail,
+  normalizeOwnerEmail,
+  registerOwnerPanelAccount,
+  revokeOwnerPanelSessions,
+} from "@/lib/owner-account";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -197,7 +203,10 @@ function emailConfigFromForm(formData: FormData): EmailConfig {
           secure: formData.get("secure") === "on",
         }
       : EMAIL_PRESETS[preset];
-  const pass = formStr(formData, "pass");
+  // Senha de app do Gmail vem em 4 blocos de 4 letras com espaços:
+  // aceita colar do jeito que o Google mostra e guarda sem espaços.
+  const passRaw = formStr(formData, "pass");
+  const pass = preset === "gmail" ? passRaw.replace(/\s+/g, "") : passRaw;
   return {
     enabled: formData.get("enabled") === "on",
     preset,
@@ -223,12 +232,22 @@ function validateEmailConfig(cfg: EmailConfig): string | null {
   return null;
 }
 
+function gmailAppPasswordError(formData: FormData, cfg: EmailConfig): string | null {
+  const typed = formStr(formData, "pass").replace(/\s+/g, "");
+  if (cfg.preset === "gmail" && typed && !/^[a-zA-Z]{16}$/.test(typed)) {
+    return "A senha de app do Gmail tem 16 letras. Confira se copiou a senha de app inteira (não é a senha normal da conta) — o passo a passo está aqui na tela.";
+  }
+  return null;
+}
+
 export async function saveEmailConfigAction(
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
   await requireFinance();
   const cfg = emailConfigFromForm(formData);
+  const gmailError = gmailAppPasswordError(formData, cfg);
+  if (gmailError) return { error: gmailError };
   const error = validateEmailConfig(cfg);
   if (error) return { error };
   writeEmailConfig(cfg);
@@ -237,7 +256,7 @@ export async function saveEmailConfigAction(
   return {
     ok: true,
     message: cfg.enabled
-      ? "Avisos por email ativados. Quando uma OS ficar pronta, o cliente recebe o email automaticamente."
+      ? "Avisos por email ativados: link de acompanhamento ao entrar na bancada (Completo) e aviso quando a OS ficar pronta."
       : "Configuração de email salva (avisos desativados).",
   };
 }
@@ -248,6 +267,8 @@ export async function sendTestEmailAction(
 ): Promise<ActionState> {
   await requireFinance();
   const cfg = emailConfigFromForm(formData);
+  const gmailError = gmailAppPasswordError(formData, cfg);
+  if (gmailError) return { error: gmailError };
   if (!isValidEmail(cfg.from))
     return { error: "Informe um email remetente válido para enviar o teste." };
   if (!cfg.host || !cfg.user || !cfg.pass)
@@ -412,4 +433,47 @@ export async function removeShopLogoAction(
   await prisma.settings.updateMany({ where: { id: "main" }, data: { shopLogo: "" } });
   revalidatePath("/configuracoes");
   return { ok: true, message: "Logo removida. Os impressos voltam a sair só com o nome da loja." };
+}
+
+// ---- Painel do administrador: conta do dono (Fase 1) ----------------------
+// Só ADMIN local cria/troca o acesso. A senha é própria do painel (hash
+// forte no servidor); a senha/hash local de funcionário nunca sobe.
+export async function saveOwnerPanelAccountAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await requireAdmin();
+  const email = normalizeOwnerEmail(formStr(formData, "email"));
+  const password = formStr(formData, "password");
+  const confirm = formStr(formData, "confirmPassword");
+  if (!isValidOwnerEmail(email)) {
+    return { error: "Confira o email do dono: ele parece incompleto." };
+  }
+  if (password.length < 10 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return {
+      error:
+        "Crie uma senha do painel com pelo menos 10 caracteres, com letras e números. Não precisa ser a mesma senha do programa.",
+    };
+  }
+  if (password !== confirm) {
+    return { error: "As senhas não conferem. Digite a mesma senha nos dois campos." };
+  }
+  const result = await registerOwnerPanelAccount(email, password);
+  if (!result.ok) return { error: result.error };
+  revalidatePath("/configuracoes");
+  return {
+    ok: true,
+    message: `Acesso do painel pronto para ${result.email}. Entre em painel.assistecsystem.com.br com esse email e a senha que você acabou de criar. As sessões abertas do painel foram encerradas por segurança.`,
+  };
+}
+
+export async function revokeOwnerPanelSessionsAction(): Promise<ActionState> {
+  await requireAdmin();
+  const result = await revokeOwnerPanelSessions();
+  if (!result.ok) return { error: result.error };
+  return {
+    ok: true,
+    message:
+      "Todas as sessões do painel foram encerradas. Quem estava dentro vai precisar entrar de novo.",
+  };
 }

@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
 import nodemailer from "nodemailer";
-import { dataDir } from "./license";
+import { randomBytes } from "crypto";
+import { dataDir, getActivatedLicense, hasCompletoPlan } from "./license";
 import { prisma } from "./prisma";
 import { money } from "./format";
 
@@ -143,9 +144,10 @@ export async function sendTestEmail(cfg: EmailConfig, to: string) {
   const text =
     "Este é um email de teste do Assistec System.\n\n" +
     "Se você recebeu esta mensagem, os avisos por email estão funcionando: " +
-    "quando uma OS for marcada como pronta, o cliente recebe o aviso automaticamente neste endereço de envio.";
+    "quando uma OS entrar na bancada, o cliente recebe o link de acompanhamento, " +
+    "e quando ficar pronta, recebe o aviso de retirada — tudo neste endereço de envio.";
   const html = `<p>Este é um <strong>email de teste</strong> do Assistec System.</p>
-<p>Se você recebeu esta mensagem, os avisos por email estão funcionando: quando uma OS for marcada como pronta, o cliente recebe o aviso automaticamente neste endereço de envio.</p>`;
+<p>Se você recebeu esta mensagem, os avisos por email estão funcionando: quando uma OS entrar na bancada, o cliente recebe o link de acompanhamento, e quando ficar pronta, recebe o aviso de retirada — tudo neste endereço de envio.</p>`;
   await send(cfg, to, subject, text, html);
 }
 
@@ -243,4 +245,125 @@ function escapeHtml(s: string) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+
+// ---- Email de acompanhamento (link da OS ao entrar na bancada) ------------
+// Recurso do plano Completo (acompanhar OS é nuvem). Uma vez por OS:
+// trackingEmailSentAt marca o envio e o gatilho não repete a cada mudança
+// de status; "Reenviar link" no detalhe da OS força um novo envio.
+// Sem preço, defeito, senha ou IMEI — só loja, código, aparelho e link.
+// Nunca lança: falha fica registrada na OS e não trava criação/status.
+export type TrackingEmailResult =
+  | { status: "ENVIADO" }
+  | { status: "FALHOU"; error: string }
+  | { status: "SEM_EMAIL" }
+  | { status: "DESATIVADO" }
+  | { status: "PLANO_ESSENCIAL" }
+  | { status: "SEM_LICENCA" };
+
+function trackingLink(token: string): string {
+  const base = (
+    process.env.ASSISTEC_TRACKING_BASE_URL?.trim() ||
+    "https://acompanhar.assistecsystem.com.br"
+  ).replace(/\/+$/, "");
+  return `${base}/os/${token}`;
+}
+
+export async function notifyTrackingByEmail(
+  osId: string,
+  opts: { force?: boolean } = {}
+): Promise<TrackingEmailResult> {
+  try {
+    const cfg = readEmailConfig();
+    if (!cfg.enabled) return { status: "DESATIVADO" };
+    if (!hasCompletoPlan()) {
+      await prisma.workOrder.updateMany({
+        where: { id: osId },
+        data: { trackingEmailStatus: "PLANO_ESSENCIAL", trackingEmailError: null },
+      });
+      return { status: "PLANO_ESSENCIAL" };
+    }
+    // Sem chave ativada o link não sobe para a nuvem: não manda link morto.
+    if (!getActivatedLicense()) return { status: "SEM_LICENCA" };
+
+    const os = await prisma.workOrder.findUnique({
+      where: { id: osId },
+      include: {
+        customer: { select: { name: true, email: true } },
+        device: { select: { brand: true, model: true } },
+      },
+    });
+    if (!os) return { status: "DESATIVADO" };
+    if (os.trackingEmailSentAt && !opts.force) return { status: "ENVIADO" };
+
+    if (!isValidEmail(os.customer.email)) {
+      await prisma.workOrder.update({
+        where: { id: osId },
+        data: { trackingEmailStatus: "SEM_EMAIL", trackingEmailError: null },
+      });
+      return { status: "SEM_EMAIL" };
+    }
+
+    let token = os.publicToken;
+    if (!token) {
+      token = randomBytes(18).toString("base64url");
+      await prisma.workOrder.update({ where: { id: osId }, data: { publicToken: token } });
+    }
+    const link = trackingLink(token);
+
+    const settings = await prisma.settings.findUnique({
+      where: { id: "main" },
+      select: { tradeName: true, companyName: true, phone: true },
+    });
+    const realName = (v?: string | null) => {
+      const c = (v || "").trim();
+      return !c || c.toLowerCase() === "assistec system" ? "" : c;
+    };
+    const loja = realName(settings?.tradeName) || realName(settings?.companyName);
+    const aparelho = `${os.device.brand} ${os.device.model}`.trim();
+    const contato = settings?.phone?.trim()
+      ? `\n\nQualquer dúvida, responda este email ou chame no telefone/WhatsApp ${settings.phone.trim()}.`
+      : "\n\nQualquer dúvida, é só responder este email.";
+
+    const subject = loja
+      ? `Acompanhe seu reparo — ${os.number} (${loja})`
+      : `Acompanhe seu reparo — ${os.number}`;
+    const abertura = loja
+      ? `Aqui é da ${loja}. Recebemos seu aparelho (${aparelho}) e abrimos a ordem de serviço ${os.number}.`
+      : `Recebemos seu aparelho (${aparelho}) e abrimos a ordem de serviço ${os.number}.`;
+    const text =
+      `Olá, ${os.customer.name}!\n\n${abertura}\n\n` +
+      `Você pode acompanhar o andamento pelo link:\n${link}\n\n` +
+      `Guarde este email: o link mostra cada etapa até ficar pronto.${contato}\n\nObrigado pela confiança!`;
+    const html = `<p>Olá, ${escapeHtml(os.customer.name)}!</p>
+<p>${escapeHtml(abertura)}</p>
+<p>Você pode acompanhar o andamento pelo link:<br><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>
+<p>Guarde este email: o link mostra cada etapa até ficar pronto.</p>
+<p>${escapeHtml(contato.trim())}</p>
+<p>Obrigado pela confiança!</p>`;
+
+    try {
+      await send(cfg, os.customer.email.trim(), subject, text, html);
+    } catch (e) {
+      const error = friendlyEmailError(e);
+      await prisma.workOrder.update({
+        where: { id: osId },
+        data: { trackingEmailStatus: "FALHOU", trackingEmailError: error },
+      });
+      return { status: "FALHOU", error };
+    }
+
+    await prisma.workOrder.update({
+      where: { id: osId },
+      data: {
+        trackingEmailSentAt: new Date(),
+        trackingEmailStatus: "ENVIADO",
+        trackingEmailError: null,
+      },
+    });
+    return { status: "ENVIADO" };
+  } catch {
+    return { status: "FALHOU", error: "Falha inesperada ao enviar o email de acompanhamento." };
+  }
 }

@@ -52,7 +52,7 @@ export function fiscalSecretsForUi() {
 
 function loadPfx(secrets: FiscalSecrets) {
   if (!secrets.a1Path || !fs.existsSync(secrets.a1Path)) {
-    throw new Error("Certificado A1 não configurado (Configurações → Fiscal).");
+    throw new Error("Certificado A1 não configurado (Área Fiscal → Integração).");
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const forge = require("node-forge");
@@ -99,7 +99,7 @@ export async function fiscalSettings() {
 
 function assertFiscalOn(s: { fiscalEnabled: boolean }) {
   if (!s.fiscalEnabled) {
-    throw new Error("Módulo fiscal desligado. Ligue em Configurações → Fiscal.");
+    throw new Error("Módulo fiscal desligado. Ligue em Área Fiscal → Integração.");
   }
 }
 
@@ -149,7 +149,7 @@ async function contoraFetch(
 ) {
   const secrets = readFiscalSecrets();
   if (!secrets.contoraToken) {
-    throw new Error("Token da Contora não configurado (Configurações → Fiscal).");
+    throw new Error("Token da Contora não configurado (Área Fiscal → Integração).");
   }
   const s = await fiscalSettings();
   const headers: Record<string, string> = {
@@ -431,7 +431,7 @@ async function buildContoraPayload(
     });
     customer = os.customer;
     const parts = os.items.filter((i) => i.type === "PECA");
-    if (!parts.length) throw new Error("OS sem peças: para mão de obra emita a NFS-e.");
+    if (!parts.length) throw new Error("OS sem peça vendida separada: a OS fatura o serviço inteiro — emita a NFS-e. Peça interna não vai para nota.");
     items = parts.map((i) => itemFrom(i.product, i.description, i.qty, i.unitPrice));
     total = money2(parts.reduce((sum, i) => sum + i.qty * i.unitPrice, 0));
     paymentMethod = "PIX";
@@ -533,7 +533,7 @@ export function buildDpsXml(input: {
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${input.layoutVersion}">` +
     `<infDPS Id="${id}">` +
     `<tpAmb>${tpAmb}</tpAmb><dhEmi>${dhEmi}</dhEmi>` +
-    `<verAplic>AssistecSystem-0.1.14</verAplic>` +
+    `<verAplic>AssistecSystem-0.1.15</verAplic>` +
     `<serie>${input.series}</serie><nDPS>${input.number}</nDPS>` +
     `<dCompet>${dCompet}</dCompet><tpEmit>1</tpEmit>` +
     `<cLocEmi>${input.cityCode}</cLocEmi>` +
@@ -648,7 +648,7 @@ export const nfseNacionalProvider: FiscalProvider = {
   async testConnection() {
     const s = await fiscalSettings();
     assertFiscalOn(s);
-    if (!s.fiscalCityCode) throw new Error("Informe o código IBGE do município (Configurações → Fiscal).");
+    if (!s.fiscalCityCode) throw new Error("Informe o código IBGE do município (Área Fiscal → Integração).");
     const code = digits(s.fiscalServiceCode) || "140101";
     const { status, json } = await nfseRequest(
       s.fiscalEnv,
@@ -667,9 +667,9 @@ export const nfseNacionalProvider: FiscalProvider = {
     const doc = await prisma.fiscalDocument.findUniqueOrThrow({ where: { id: docId } });
     const s = await fiscalSettings();
     if (!s.fiscalServiceCode) {
-      throw new Error("Informe o código de serviço (cTribNac) em Configurações → Fiscal — confirme com o contador.");
+      throw new Error("Informe o código de serviço (cTribNac) em Área Fiscal → Integração — confirme com o contador.");
     }
-    if (!s.fiscalCityCode) throw new Error("Informe o código IBGE do município em Configurações → Fiscal.");
+    if (!s.fiscalCityCode) throw new Error("Informe o código IBGE do município em Área Fiscal → Integração.");
     let description = "Serviço de reparo";
     let amount = doc.total;
     let takerDoc = "";
@@ -677,10 +677,21 @@ export const nfseNacionalProvider: FiscalProvider = {
     if (doc.workOrderId) {
       const os = await prisma.workOrder.findUniqueOrThrow({
         where: { id: doc.workOrderId },
-        include: { customer: true, device: true },
+        include: { customer: true, device: true, items: true },
       });
-      description = `Reparo ${os.device.brand} ${os.device.model} — OS ${os.number}: ${os.solution || os.reportedIssue}`;
-      amount = os.laborTotal > 0 ? os.laborTotal : os.total;
+      // NFS-e fatura o serviço inteiro da OS (ex.: "Troca de tela
+      // Samsung Xxx"); peça interna fica fora da nota e do valor.
+      const services = os.items
+        .filter((i) => i.type === "SERVICO")
+        .map((i) => i.description)
+        .filter(Boolean);
+      description = services.length
+        ? `${services.join("; ")} — ${os.device.brand} ${os.device.model} (OS ${os.number})`
+        : `Reparo ${os.device.brand} ${os.device.model} — OS ${os.number}: ${os.solution || os.reportedIssue}`;
+      amount =
+        os.laborTotal > 0
+          ? os.laborTotal
+          : Math.max(0, os.total - os.partsTotal);
       takerDoc = digits(doc.recipientDocument) || os.customer.document;
       takerName = doc.recipientName || os.customer.name;
     }
@@ -760,7 +771,7 @@ export const nfseNacionalProvider: FiscalProvider = {
     const now = new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, "-03:00");
     const xml =
       `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
-      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.14</verAplic>` +
+      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.15</verAplic>` +
       `<dhEvento>${now}</dhEvento>` +
       (docDigits.length === 14 ? `<CNPJAutor>${docDigits}</CNPJAutor>` : `<CPFAutor>${docDigits}</CPFAutor>`) +
       `<chNFSe>${doc.accessKey}</chNFSe>` +

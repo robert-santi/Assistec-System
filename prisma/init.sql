@@ -10,6 +10,7 @@ CREATE TABLE "User" (
     "mustChangePassword" BOOLEAN NOT NULL DEFAULT false,
     "sessionVersion" INTEGER NOT NULL DEFAULT 0,
     "commissionPercent" REAL NOT NULL DEFAULT 0,
+    "uiMode" TEXT NOT NULL DEFAULT 'GERAL',
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 );
@@ -96,6 +97,9 @@ CREATE TABLE "WorkOrder" (
     "emailNotifiedAt" DATETIME,
     "emailNotifyStatus" TEXT,
     "emailNotifyError" TEXT,
+    "trackingEmailSentAt" DATETIME,
+    "trackingEmailStatus" TEXT,
+    "trackingEmailError" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "WorkOrder_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -125,6 +129,8 @@ CREATE TABLE "WorkOrderItem" (
     "qty" REAL NOT NULL DEFAULT 1,
     "unitPrice" REAL NOT NULL DEFAULT 0,
     "cost" REAL NOT NULL DEFAULT 0,
+    "stockDeducted" BOOLEAN NOT NULL DEFAULT false,
+    "isWarranty" BOOLEAN NOT NULL DEFAULT false,
     CONSTRAINT "WorkOrderItem_workOrderId_fkey" FOREIGN KEY ("workOrderId") REFERENCES "WorkOrder" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "WorkOrderItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
@@ -380,7 +386,8 @@ CREATE TABLE "Settings" (
     "fiscalIpiCst" TEXT NOT NULL DEFAULT '',
     "fiscalIpiRate" REAL NOT NULL DEFAULT 0,
     "fiscalCreditRate" REAL NOT NULL DEFAULT 0,
-    "fiscalBaseReduction" REAL NOT NULL DEFAULT 0
+    "fiscalBaseReduction" REAL NOT NULL DEFAULT 0,
+    "fiscalBranchPreset" TEXT NOT NULL DEFAULT ''
 );
 
 -- CreateTable

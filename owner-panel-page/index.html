@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a0f1c">
-<meta name="description" content="Painel do administrador da loja: ordens de serviço, caixa e estoque do Assistec System, de qualquer lugar.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://pvceewmmhnsjebdjfwlj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta name="description" content="Painel do administrador da loja: relatórios, ordens de serviço, caixa, financeiro e estoque do Assistec System, de qualquer lugar.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://pvceewmmhnsjebdjfwlj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Painel do administrador · Assistec System</title>
 <link rel="icon" href="logo.png">
 <link rel="manifest" href="manifest.json">
@@ -15,9 +15,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Painel Assistec">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#0a0f1c; --bg2:#0e1628; --card:#121c33; --card2:#16223d;
@@ -28,7 +25,7 @@
   *{box-sizing:border-box;margin:0;padding:0}
   html{scroll-behavior:smooth}
   body{
-    font-family:Poppins,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
     background:radial-gradient(1100px 520px at 80% -10%,#173a6e55,transparent),var(--bg);
     color:var(--text);line-height:1.5;min-height:100dvh;
     -webkit-tap-highlight-color:transparent;
@@ -90,6 +87,23 @@
   .install-btn:hover{color:var(--text);border-color:var(--accent)}
   .login footer{margin-top:30px;color:#64789c;font-size:12.5px;text-align:center;line-height:1.6}
   .login footer strong{color:var(--muted)}
+
+  .login-tabs{display:flex;gap:6px;background:#0c1426;border:1px solid var(--line);border-radius:13px;padding:5px;margin-bottom:18px}
+  .login-tabs button{flex:1;border:0;background:none;color:var(--muted);font-weight:700;font-size:14.5px;padding:11px 8px;border-radius:9px}
+  .login-tabs button.on{background:var(--accent);color:#fff;box-shadow:0 8px 20px #2b8fff44}
+  .field{margin-bottom:14px}
+  .field input{width:100%;background:#0c1426;border:1.5px solid var(--line);color:var(--text);border-radius:13px;padding:15px 14px;font-size:16px;outline:none}
+  .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #2b8fff33}
+  .field input::placeholder{color:#5f7296}
+  .link-btn{background:none;border:0;color:var(--accent);font-weight:600;font-size:13.5px;padding:6px 2px}
+  .period-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .period-row button{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:8px 16px;font-weight:700;font-size:13.5px}
+  .period-row button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .chart{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:8px}
+  .chart .col{flex:1;min-width:4px;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+  .chart .col i{display:block;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--accent),var(--accent2));min-height:2px}
+  .chart-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px;margin-top:6px}
+  .readonly-tag{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ok);border:1px solid #2fd68a55;background:#2fd68a14;border-radius:999px;padding:3px 10px}
 
   /* ---------- Dashboard ---------- */
   header.top{
@@ -244,33 +258,84 @@
 <div id="view-login" class="login" hidden>
   <img class="logo" src="logo.png" alt="Assistec System">
   <h1>Painel do <em>administrador</em></h1>
-  <p class="sub">Veja as ordens de serviço, o caixa e o estoque da sua loja de qualquer lugar, direto do celular.</p>
+  <p class="sub">Relatórios, ordens de serviço, caixa, financeiro e estoque da sua loja de qualquer lugar, direto do celular.</p>
 
-  <form class="login-card" id="login-form" autocomplete="off">
-    <label for="license-key">Chave de licença da loja</label>
-    <div class="key-row">
-      <input class="key-input" id="license-key" type="password" name="license-key"
-             placeholder="Cole a chave da sua licença" autocomplete="off"
-             autocapitalize="characters" spellcheck="false" enterkeyhint="go">
-      <button class="icon-btn" id="btn-toggle-key" type="button" aria-label="Mostrar ou esconder a chave">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-      </button>
+  <div class="login-card">
+    <div class="login-tabs" role="tablist" aria-label="Forma de entrar">
+      <button type="button" id="tab-email" class="on" role="tab" aria-selected="true">Email e senha</button>
+      <button type="button" id="tab-key" role="tab" aria-selected="false">Chave de licença</button>
     </div>
-    <div class="login-error" id="login-error" hidden role="alert"></div>
-    <button class="btn" id="btn-login" type="submit">
-      <span id="btn-login-label">Entrar no painel</span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-    </button>
-    <p class="login-hint">É a mesma chave que ativa o Assistec System no computador da loja.<br>
-    <b>A chave não fica salva</b> neste aparelho — só a sessão do painel.</p>
-  </form>
+
+    <form id="login-email-form" autocomplete="on">
+      <div class="field">
+        <label for="login-email">Email do dono</label>
+        <input id="login-email" type="email" name="email" placeholder="dono@minhaloja.com.br"
+               autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next">
+      </div>
+      <div class="field">
+        <label for="login-password">Senha do painel</label>
+        <input id="login-password" type="password" name="password" placeholder="Sua senha do painel"
+               autocomplete="current-password" enterkeyhint="go">
+      </div>
+      <div class="login-error" id="login-email-error" hidden role="alert"></div>
+      <button class="btn" id="btn-login-email" type="submit">
+        <span id="btn-login-email-label">Entrar no painel</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      </button>
+      <p class="login-hint">O acesso é criado no programa da loja, em <b>Configurações → Painel do administrador</b>.<br>
+      <button type="button" class="link-btn" id="btn-forgot">Esqueci a senha do painel</button></p>
+    </form>
+
+    <form id="login-form" autocomplete="off" hidden>
+      <label for="license-key">Chave de licença da loja</label>
+      <div class="key-row">
+        <input class="key-input" id="license-key" type="password" name="license-key"
+               placeholder="Cole a chave da sua licença" autocomplete="off"
+               autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        <button class="icon-btn" id="btn-toggle-key" type="button" aria-label="Mostrar ou esconder a chave">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <div class="login-error" id="login-error" hidden role="alert"></div>
+      <button class="btn" id="btn-login" type="submit">
+        <span id="btn-login-label">Entrar no painel</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      </button>
+      <p class="login-hint">É a mesma chave que ativa o Assistec System no computador da loja.<br>
+      <b>A chave não fica salva</b> neste aparelho — só a sessão do painel.</p>
+    </form>
+
+    <form id="reset-form" autocomplete="off" hidden>
+      <p class="login-hint" style="margin:0 0 16px;text-align:left">Recupere com a <b>chave de licença da loja</b>: cole a chave, confirme o email do dono e crie uma senha nova do painel. As sessões abertas são encerradas.</p>
+      <div class="field">
+        <label for="reset-key">Chave de licença da loja</label>
+        <input id="reset-key" type="password" placeholder="Cole a chave da sua licença"
+               autocomplete="off" autocapitalize="characters" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="reset-email">Email do dono</label>
+        <input id="reset-email" type="email" placeholder="dono@minhaloja.com.br"
+               autocomplete="username" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="reset-password">Nova senha do painel</label>
+        <input id="reset-password" type="password" placeholder="Pelo menos 10 caracteres, letras e números"
+               autocomplete="new-password">
+      </div>
+      <div class="login-error" id="reset-error" hidden role="alert"></div>
+      <button class="btn" id="btn-reset" type="submit">
+        <span id="btn-reset-label">Criar senha nova</span>
+      </button>
+      <p class="login-hint"><button type="button" class="link-btn" id="btn-reset-back">Voltar para entrar</button></p>
+    </form>
+  </div>
 
   <button class="install-btn" id="btn-install" type="button" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
     Instalar o painel no celular
   </button>
 
-  <footer>Painel gerado pelo <strong>Assistec System</strong><br>Só quem tem a chave da loja entra aqui.</footer>
+  <footer>Painel gerado pelo <strong>Assistec System</strong><br>Só o dono da loja entra aqui — com email e senha ou com a chave.</footer>
 </div>
 
 <!-- ===================== DASHBOARD ===================== -->
@@ -293,8 +358,10 @@
         </button>
       </div>
       <nav class="sections" aria-label="Seções do painel">
+        <a href="#sec-relatorios">Relatórios</a>
         <a href="#sec-os">Ordens de serviço</a>
         <a href="#sec-caixa">Caixa</a>
+        <a href="#sec-financeiro">Financeiro</a>
         <a href="#sec-estoque">Estoque</a>
       </nav>
     </div>
@@ -309,6 +376,42 @@
     </div>
 
     <div id="dash-content" hidden>
+      <!-- Relatórios (somente leitura) -->
+      <section class="block" id="sec-relatorios">
+        <div class="block-head">
+          <h2>Relatórios</h2>
+          <span class="readonly-tag">Somente leitura</span>
+          <span class="hint" id="reports-hint"></span>
+        </div>
+        <div class="period-row" role="group" aria-label="Período do relatório">
+          <button type="button" data-period="1">Hoje</button>
+          <button type="button" data-period="7">7 dias</button>
+          <button type="button" data-period="30" class="on">30 dias</button>
+          <button type="button" data-period="90">90 dias</button>
+        </div>
+        <div class="stats" style="margin-bottom:12px">
+          <div class="stat hero"><span class="k">Vendas no período</span><span class="v" id="rep-sales">—</span></div>
+          <div class="stat hero"><span class="k">Recebido no período</span><span class="v" id="rep-received">—</span></div>
+          <div class="stat"><span class="k">Ticket médio</span><span class="v" id="rep-ticket">—</span></div>
+          <div class="stat"><span class="k">OS abertas / prontas</span><span class="v" id="rep-os-open">—</span></div>
+        </div>
+        <div class="cols">
+          <div class="panel">
+            <h3 class="sub-h" style="margin-top:0">Vendas por dia</h3>
+            <div class="chart" id="rep-chart" aria-label="Gráfico de vendas por dia"></div>
+            <div class="chart-labels"><span id="rep-chart-start"></span><span id="rep-chart-end"></span></div>
+            <h3 class="sub-h">Recebido por forma de pagamento</h3>
+            <div id="rep-methods"></div>
+          </div>
+          <div class="panel">
+            <h3 class="sub-h" style="margin-top:0">Vendas e comissão por vendedor</h3>
+            <div class="rows" id="rep-sellers"></div>
+            <h3 class="sub-h">Ordens de serviço</h3>
+            <div class="rows" id="rep-os"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- OS -->
       <section class="block" id="sec-os">
         <div class="block-head">
@@ -342,15 +445,35 @@
           </div>
         </section>
 
+        <!-- Financeiro -->
+        <section class="block" id="sec-financeiro">
+          <div class="block-head"><h2>Financeiro</h2></div>
+          <div class="panel">
+            <div class="stats">
+              <div class="stat hero"><span class="k">A receber</span><span class="v" id="fin-receivable">—</span></div>
+              <div class="stat"><span class="k">A pagar em aberto</span><span class="v" id="fin-payable">—</span></div>
+              <div class="stat" id="fin-overdue-stat"><span class="k">A pagar vencido</span><span class="v" id="fin-overdue">—</span></div>
+              <div class="stat"><span class="k">Vence em 30 dias</span><span class="v" id="fin-next30">—</span></div>
+            </div>
+            <h3 class="sub-h">Próximas contas a pagar</h3>
+            <div class="rows" id="fin-upcoming"></div>
+          </div>
+        </section>
+
         <!-- Estoque -->
         <section class="block" id="sec-estoque">
           <div class="block-head"><h2>Estoque</h2></div>
           <div class="stock-summary">
             <div class="stat"><span class="k">Produtos cadastrados</span><span class="v" id="stock-total">—</span></div>
             <div class="stat" id="stock-low-stat"><span class="k">Estoque baixo</span><span class="v" id="stock-low">—</span></div>
+            <div class="stat"><span class="k">Valor em estoque (preço de venda)</span><span class="v" id="stock-value">—</span></div>
+            <div class="stat"><span class="k">Itens vendidos (90 dias)</span><span class="v" id="stock-sold">—</span></div>
           </div>
           <div class="panel">
             <input class="search" id="stock-search" type="search" placeholder="Buscar por nome ou SKU…" autocomplete="off">
+            <h3 class="sub-h" style="margin-top:0">Mais vendidos (90 dias)</h3>
+            <div class="rows" id="stock-top"></div>
+            <h3 class="sub-h">Produtos</h3>
             <div class="rows stock-list" id="stock-list"></div>
             <p class="list-note" id="stock-list-note" hidden></p>
           </div>
@@ -505,7 +628,8 @@
     osQuery: "",
     stockQuery: "",
     refreshing: false,
-    timer: null
+    timer: null,
+    periodDays: 30
   };
 
   function showLogin() {
@@ -567,6 +691,111 @@
     }
   }
 
+  function showLoginForm(which) {
+    $("login-email-form").hidden = which !== "email";
+    $("login-form").hidden = which !== "key";
+    $("reset-form").hidden = which !== "reset";
+    $("tab-email").className = which === "key" ? "" : "on";
+    $("tab-key").className = which === "key" ? "on" : "";
+    $("tab-email").setAttribute("aria-selected", which === "key" ? "false" : "true");
+    $("tab-key").setAttribute("aria-selected", which === "key" ? "true" : "false");
+  }
+  $("tab-email").addEventListener("click", function () { showLoginForm("email"); });
+  $("tab-key").addEventListener("click", function () { showLoginForm("key"); });
+  $("btn-forgot").addEventListener("click", function () { showLoginForm("reset"); });
+  $("btn-reset-back").addEventListener("click", function () { showLoginForm("email"); });
+
+  function formError(boxId, title, msg, warn) {
+    var box = $(boxId);
+    box.innerHTML = "";
+    box.className = "login-error" + (warn ? " warn" : "");
+    if (title) box.appendChild(el("b", null, title));
+    box.appendChild(document.createTextNode(msg));
+    box.hidden = false;
+  }
+
+  function finishLogin(data) {
+    $("license-key").value = "";
+    $("login-password").value = "";
+    state.session = data.session;
+    state.shopName = data.shopName || "";
+    saveSession(data.session, data.expiresAt, data.shopName);
+    enterDash();
+  }
+
+  $("login-email-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var email = $("login-email").value.trim();
+    var password = $("login-password").value;
+    $("login-email-error").hidden = true;
+    if (!email || !password) {
+      formError("login-email-error", "Falta email ou senha",
+        "Preencha o email do dono e a senha do painel — ou entre com a chave de licença.");
+      return;
+    }
+    var btn = $("btn-login-email");
+    btn.disabled = true;
+    $("btn-login-email-label").textContent = "Entrando…";
+    api({ action: "login_email", email: email, password: password }).then(function (r) {
+      var data = r.data;
+      if (data && data.ok === true && data.session) { finishLogin(data); return; }
+      var reason = data && data.reason;
+      if (reason === "invalid_credentials") {
+        formError("login-email-error", "Email ou senha não conferem",
+          "Confira e tente de novo. Se ainda não criou o acesso, crie no programa da loja em Configurações → Painel do administrador, ou entre com a chave de licença.");
+      } else if (reason === "multiple_shops") {
+        formError("login-email-error", "Mais de uma loja com esse acesso",
+          (data && data.message) || "Entre com a chave de licença da loja que você quer ver.", true);
+      } else {
+        var f = describeLoginFailure(reason);
+        formError("login-email-error", f.title, (data && data.message) || f.msg, f.warn);
+      }
+    }).catch(function () {
+      formError("login-email-error", "Sem conexão",
+        "Não deu para falar com o servidor. Confira sua internet e tente de novo.");
+    }).then(function () {
+      btn.disabled = false;
+      $("btn-login-email-label").textContent = "Entrar no painel";
+    });
+  });
+
+  $("reset-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var key = $("reset-key").value.trim();
+    var email = $("reset-email").value.trim();
+    var password = $("reset-password").value;
+    $("reset-error").hidden = true;
+    if (!key || !email || !password) {
+      formError("reset-error", "Preencha os três campos",
+        "Chave de licença, email do dono e a senha nova do painel.");
+      return;
+    }
+    var btn = $("btn-reset");
+    btn.disabled = true;
+    $("btn-reset-label").textContent = "Criando senha…";
+    api({ action: "account_reset_with_key", licenseKey: key, email: email, password: password })
+      .then(function (r) {
+        var data = r.data;
+        if (data && data.ok === true) {
+          $("reset-key").value = "";
+          $("reset-password").value = "";
+          $("login-email").value = email;
+          showLoginForm("email");
+          formError("login-email-error", "Senha nova criada",
+            "Agora entre com o email do dono e a senha que você acabou de criar.", true);
+          return;
+        }
+        var f = describeLoginFailure(data && data.reason);
+        formError("reset-error", f.title, (data && data.message) || f.msg, f.warn);
+      }).catch(function () {
+        formError("reset-error", "Sem conexão",
+          "Não deu para falar com o servidor. Confira sua internet e tente de novo.");
+      }).then(function () {
+        btn.disabled = false;
+        $("btn-reset-label").textContent = "Criar senha nova";
+      });
+  });
+
   $("btn-toggle-key").addEventListener("click", function () {
     var input = $("license-key");
     input.type = input.type === "password" ? "text" : "password";
@@ -589,11 +818,7 @@
       var data = r.data;
       if (data && data.ok === true && data.session) {
         // A chave sai da tela e nunca é salva; fica só a sessão.
-        $("license-key").value = "";
-        state.session = data.session;
-        state.shopName = data.shopName || "";
-        saveSession(data.session, data.expiresAt, data.shopName);
-        enterDash();
+        finishLogin(data);
         return;
       }
       var f = describeLoginFailure(data && data.reason);
@@ -607,6 +832,8 @@
   });
 
   $("btn-logout").addEventListener("click", function () {
+    // Revoga a sessão no servidor (não só neste aparelho) e limpa a tela.
+    if (state.session) api({ action: "logout", session: state.session }).catch(function () {});
     clearSession();
     state.session = null;
     state.data = null;
@@ -643,7 +870,8 @@
     state.session = null;
     state.data = null;
     showLogin();
-    loginError("Sessão expirada", "Por segurança, cole a chave de licença de novo para continuar.", true);
+    formError("login-email-error", "Sessão expirada", "Por segurança, entre de novo com email e senha — ou com a chave de licença.", true);
+    showLoginForm("email");
   }
 
   function refresh() {
@@ -713,9 +941,11 @@
       $("shop-name").textContent = shop.name;
     }
     renderSyncedAt(data.syncedAt);
+    renderReports(data.reports || null);
     renderOrders(data.orders || []);
     renderCash(data.cash || {});
-    renderStock(data.stock || {});
+    renderFinance((data.reports || {}).finance || null);
+    renderStock(data.stock || {}, (data.reports || {}).stock || null);
   }
 
   function renderSyncedAt(iso) {
@@ -742,6 +972,184 @@
     if (ageMin > 30) {
       showBanner("Os dados estão parados há um tempo. Para atualizar, deixe o Assistec System aberto no computador da loja, com internet.", false);
     }
+  }
+
+  // ----- Relatórios (somente leitura) -----
+  function dayKey(d) {
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+  function periodCutoff(days) {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (days - 1));
+    return dayKey(d);
+  }
+  function methodBars(box, entries) {
+    box.innerHTML = "";
+    if (!entries.length) {
+      box.appendChild(el("p", "empty", "Nenhum recebimento no período."));
+      return;
+    }
+    var max = entries[0].value;
+    entries.forEach(function (e) {
+      var row = el("div", "method-row");
+      row.appendChild(el("span", "m", methodLabel(e.key)));
+      var bar = el("span", "bar");
+      var fill = el("i");
+      fill.style.width = Math.max(3, Math.round((e.value / max) * 100)) + "%";
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      row.appendChild(el("span", "amt", money(e.value)));
+      box.appendChild(row);
+    });
+  }
+  function reportRow(box, title, detail, amount) {
+    var row = el("div", "row-item");
+    var main = el("div", "main");
+    main.appendChild(el("b", null, title));
+    if (detail) main.appendChild(el("span", null, detail));
+    row.appendChild(main);
+    if (amount != null) row.appendChild(el("span", "amt", amount));
+    box.appendChild(row);
+  }
+
+  function renderReports(reports) {
+    var hint = $("reports-hint");
+    if (!reports) {
+      hint.textContent = "Atualize o programa da loja para ver os relatórios completos.";
+      $("rep-sales").textContent = "—";
+      $("rep-received").textContent = "—";
+      $("rep-ticket").textContent = "—";
+      $("rep-os-open").textContent = "—";
+      $("rep-chart").innerHTML = "";
+      $("rep-methods").innerHTML = "";
+      $("rep-sellers").innerHTML = "";
+      $("rep-os").innerHTML = "";
+      return;
+    }
+    hint.textContent = "Últimos " + (reports.periodDays || 90) + " dias do programa da loja" +
+      ((reports.salesTruncated || reports.receiptsTruncated)
+        ? " · loja com movimento alto: período pode estar parcial"
+        : "");
+    var cutoff = periodCutoff(state.periodDays);
+    var sales = (reports.sales || []).filter(function (v) { return v.date >= cutoff; });
+    var receipts = (reports.receipts || []).filter(function (v) { return v.date >= cutoff; });
+    var salesTotal = sales.reduce(function (sum, v) { return sum + (Number(v.total) || 0); }, 0);
+    var receiptsTotal = receipts.reduce(function (sum, v) { return sum + (Number(v.total) || 0); }, 0);
+    $("rep-sales").textContent = money(salesTotal);
+    // Recebido = vendas do balcão + pagamentos de OS/nota (sem contar duas vezes).
+    $("rep-received").textContent = money(salesTotal + receiptsTotal);
+    $("rep-ticket").textContent = sales.length ? money(salesTotal / sales.length) : "—";
+    var os = reports.os || {};
+    $("rep-os-open").textContent = (os.openCount || 0) + " / " + (os.readyCount || 0);
+
+    // Gráfico de vendas por dia no período.
+    var byDay = {};
+    sales.forEach(function (v) { byDay[v.date] = (byDay[v.date] || 0) + (Number(v.total) || 0); });
+    var chart = $("rep-chart");
+    chart.innerHTML = "";
+    var days = [];
+    var cursor = new Date();
+    cursor.setHours(0, 0, 0, 0);
+    cursor.setDate(cursor.getDate() - (state.periodDays - 1));
+    for (var i = 0; i < state.periodDays; i++) {
+      days.push(dayKey(cursor));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    var maxDay = Math.max.apply(null, days.map(function (d) { return byDay[d] || 0; }).concat([1]));
+    days.forEach(function (d) {
+      var col = el("span", "col");
+      var bar = el("i");
+      bar.style.height = Math.max(2, Math.round(((byDay[d] || 0) / maxDay) * 100)) + "%";
+      bar.title = d.split("-").reverse().join("/") + ": " + money(byDay[d] || 0);
+      col.appendChild(bar);
+      chart.appendChild(col);
+    });
+    $("rep-chart-start").textContent = days[0].split("-").reverse().join("/");
+    $("rep-chart-end").textContent = days[days.length - 1].split("-").reverse().join("/");
+
+    var byMethod = {};
+    sales.concat(receipts).forEach(function (v) {
+      byMethod[v.method] = (byMethod[v.method] || 0) + (Number(v.total) || 0);
+    });
+    methodBars($("rep-methods"), Object.keys(byMethod)
+      .map(function (k) { return { key: k, value: byMethod[k] }; })
+      .filter(function (e) { return e.value !== 0; })
+      .sort(function (a, b) { return b.value - a.value; }));
+
+    var bySeller = {};
+    sales.forEach(function (v) {
+      var name = v.seller || "Sem vendedor";
+      var row = bySeller[name] || { name: name, count: 0, total: 0, commission: 0 };
+      row.count += 1;
+      row.total += Number(v.total) || 0;
+      row.commission += ((Number(v.total) || 0) * (Number(v.commissionPercent) || 0)) / 100;
+      bySeller[name] = row;
+    });
+    var sellersBox = $("rep-sellers");
+    sellersBox.innerHTML = "";
+    var sellers = Object.values(bySeller).sort(function (a, b) { return b.total - a.total; });
+    if (!sellers.length) sellersBox.appendChild(el("p", "empty", "Nenhuma venda no período."));
+    sellers.forEach(function (v) {
+      reportRow(sellersBox, v.name,
+        v.count + (v.count === 1 ? " venda" : " vendas") +
+          (v.commission > 0 ? " · comissão estimada " + money(v.commission) : ""),
+        money(v.total));
+    });
+
+    var osBox = $("rep-os");
+    osBox.innerHTML = "";
+    var opened = (os.daily || []).filter(function (d) { return d.date >= cutoff; })
+      .reduce(function (sum, d) { return sum + (Number(d.opened) || 0); }, 0);
+    var delivered = (os.daily || []).filter(function (d) { return d.date >= cutoff; })
+      .reduce(function (sum, d) { return sum + (Number(d.delivered) || 0); }, 0);
+    reportRow(osBox, "Abertas no período", null, String(opened));
+    reportRow(osBox, "Entregues no período", null, String(delivered));
+    reportRow(osBox, "Prontas aguardando retirada", null, String(os.readyCount || 0));
+    reportRow(osBox, "Atrasadas (previsão vencida)", null, String(os.lateCount || 0));
+    reportRow(osBox, "Tempo médio de reparo",
+      os.avgRepairCount ? os.avgRepairCount + " OS concluídas em 90 dias" : "sem OS concluída com início registrado",
+      os.avgRepairHours != null ? String(os.avgRepairHours).replace(".", ",") + " h" : "—");
+  }
+
+  document.querySelectorAll("[data-period]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.periodDays = Number(btn.getAttribute("data-period")) || 30;
+      document.querySelectorAll("[data-period]").forEach(function (b) {
+        b.className = b === btn ? "on" : "";
+      });
+      if (state.data) renderReports(state.data.reports || null);
+    });
+  });
+
+  // ----- Financeiro -----
+  function renderFinance(fin) {
+    if (!fin) {
+      ["fin-receivable", "fin-payable", "fin-overdue", "fin-next30"].forEach(function (id) {
+        $(id).textContent = "—";
+      });
+      $("fin-upcoming").innerHTML = "";
+      $("fin-upcoming").appendChild(el("p", "empty",
+        "Atualize o programa da loja para ver o financeiro aqui."));
+      return;
+    }
+    $("fin-receivable").textContent = money(fin.receivableTotal);
+    $("fin-payable").textContent = money(fin.payableOpen);
+    $("fin-overdue").textContent = money(fin.payableOverdue);
+    $("fin-overdue-stat").className = "stat" + (Number(fin.payableOverdue) > 0 ? " alert" : "");
+    $("fin-next30").textContent = money(fin.payableNext30);
+    var box = $("fin-upcoming");
+    box.innerHTML = "";
+    var upcoming = fin.upcomingPayables || [];
+    if (!upcoming.length) box.appendChild(el("p", "empty", "Nenhuma conta a pagar em aberto."));
+    upcoming.forEach(function (p) {
+      reportRow(box, p.description,
+        [p.supplier || "", p.dueDate ? "vence " + fmtDayTime(p.dueDate) : "",
+         p.overdue ? "VENCIDA" : ""].filter(Boolean).join(" · "),
+        money(p.amount));
+    });
   }
 
   // ----- OS -----
@@ -957,8 +1365,17 @@
     return min > 0 ? stock <= min : stock <= 0;
   }
 
-  function renderStock(stock) {
+  function renderStock(stock, reportStock) {
     var items = stock.items || [];
+    $("stock-value").textContent = reportStock ? money(reportStock.retailValue) : "—";
+    $("stock-sold").textContent = reportStock ? String(reportStock.soldQtyInPeriod || 0) : "—";
+    var topBox = $("stock-top");
+    topBox.innerHTML = "";
+    var top = (reportStock && reportStock.topSold) || [];
+    if (!top.length) topBox.appendChild(el("p", "empty", "Nenhuma venda de item nos últimos 90 dias."));
+    top.forEach(function (v) {
+      reportRow(topBox, v.name, String(v.qty) + " vendidos", money(v.total));
+    });
     $("stock-total").textContent = String(
       stock.totalProducts != null ? stock.totalProducts : items.length);
     var low = stock.lowCount != null ? stock.lowCount : items.filter(isLow).length;

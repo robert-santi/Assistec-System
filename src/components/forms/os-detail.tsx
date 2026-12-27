@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  addInternalPart,
   addWorkOrderItem,
   removeWorkOrderItem,
   setWorkOrderStatus,
@@ -147,7 +148,7 @@ export function AddItemForm({
       <Field label="Tipo">
         <Select name="type" defaultValue="SERVICO">
           <option value="SERVICO">Serviço / mão de obra</option>
-          <option value="PECA">Peça (baixa estoque)</option>
+          <option value="PECA">Peça vendida separada (avançado)</option>
         </Select>
       </Field>
       <Field label="Peça do estoque">
@@ -252,3 +253,45 @@ export function IssueInvoiceButton({ workOrderId }: { workOrderId: string }) {
 }
 
 
+
+// Peça interna escondida: só baixa/custo, fora da nota, dos impressos
+// do cliente e do total. A OS fatura o serviço inteiro.
+export function AddInternalPartForm({
+  workOrderId,
+  products,
+}: {
+  workOrderId: string;
+  products: { id: string; name: string; stock: number }[];
+}) {
+  return (
+    <form action={addInternalPart} className="grid gap-3 sm:grid-cols-2">
+      <input type="hidden" name="workOrderId" value={workOrderId} />
+      <Field label="Peça do estoque (interna)">
+        <Select name="productId" required>
+          <option value="">Escolha a peça…</option>
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · est. {p.stock}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Qtd">
+        <Input name="qty" type="number" step="0.01" defaultValue={1} />
+      </Field>
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" name="isWarranty" />
+        Troca em garantia (nova baixa, sem cobrar serviço de novo)
+      </label>
+      <div className="sm:col-span-2">
+        <Button type="submit" size="sm" variant="outline">
+          Vincular peça interna
+        </Button>
+        <p className="mt-2 text-xs text-muted">
+          Baixa do estoque ao concluir/entregar a OS; cancelar ou reabrir
+          estorna. Não aparece na nota nem no impresso do cliente.
+        </p>
+      </div>
+    </form>
+  );
+}

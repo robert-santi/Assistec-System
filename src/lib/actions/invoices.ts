@@ -36,11 +36,14 @@ export async function createInvoice(formData: FormData) {
       include: { items: true },
     });
     if (!os) throw new Error("OS não encontrada.");
-    items = os.items.map((i) => ({
+    // Peça interna fora do documento do cliente: fatura o serviço.
+    items = os.items
+      .filter((i) => i.type !== "PECA_INTERNA")
+      .map((i) => ({
       description: i.description,
       qty: i.qty,
-      unitPrice: i.unitPrice,
-    }));
+        unitPrice: i.unitPrice,
+      }));
     discount = os.discount;
   } else {
     const rawItems = parseItemsJson(formStr(formData, "itemsJson"), "Itens da nota");

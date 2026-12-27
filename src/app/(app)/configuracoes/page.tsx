@@ -1,14 +1,16 @@
 import path from "path";
-import { Card, PageHeader } from "@/components/ui";
+import { Button, Card, PageHeader } from "@/components/ui";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { SettingsForm } from "@/components/forms/simple-forms";
 import { ThemePicker } from "@/components/theme-picker";
 import { UpdateCheck } from "@/components/update-check";
-import { BackupCard, CloudBackupCard, EmailCard, LicenseCard } from "@/components/system-cards";
+import { BackupCard, CloudBackupCard, EmailCard, LicenseCard, OwnerPanelCard } from "@/components/system-cards";
+import { readOwnerPanelAccountState } from "@/lib/owner-account";
 import { cloudBackupStatus } from "@/lib/cloud-backup";
 import { BusinessHoursCard } from "@/components/business-hours";
 import { ShopLogoCard } from "@/components/shop-logo-card";
-import { FiscalCard } from "@/components/fiscal-card";
-import { fiscalSecretsForUi } from "@/lib/fiscal";
+import { PlanLockedCard } from "@/components/plan-lock";
 import { ChangeOwnPasswordForm } from "@/components/password-forms";
 import { emailConfigForUi } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
@@ -16,6 +18,9 @@ import { listBackups, readBackupConfig } from "@/lib/backup";
 import {
   dataDir,
   ensureLicenseOnlineCheck,
+  getPlanTier,
+  planLabel,
+  PLAN_PRICES,
   type LicenseStatus,
 } from "@/lib/license";
 import { dateTime } from "@/lib/format";
@@ -29,14 +34,16 @@ function licenseText(status: LicenseStatus) {
     ? ` Última conferência online: ${dateTime(status.lastOnlineCheckAt)}.`
     : " Ainda sem conferência online.";
   if (status.kind === "trial") {
-    return `Período de teste: ${status.daysLeft} ${
+    return `Período de teste do plano Completo: ${status.daysLeft} ${
       status.daysLeft === 1 ? "dia restante" : "dias restantes"
-    } (até ${dateTime(status.expiresAt)}). Ative uma chave para continuar depois do teste.${lastCheck}`;
+    } (até ${dateTime(status.expiresAt)}). Depois do teste, Essencial ${PLAN_PRICES.essencial} (programa local) ou Completo ${PLAN_PRICES.completo} (com nuvem e fiscal).${lastCheck}`;
   }
   if (status.kind === "active") {
+    const tier = getPlanTier();
+    const plano = `plano ${planLabel(tier)} (${PLAN_PRICES[tier]})`;
     const base = status.expiresAt
-      ? `Licença ativa para ${status.payload.n} (${status.payload.p}), válida até ${dateTime(status.expiresAt)}.`
-      : `Licença vitalícia ativa para ${status.payload.n}.`;
+      ? `Licença ativa para ${status.payload.n} — ${plano}, válida até ${dateTime(status.expiresAt)}.`
+      : `Licença vitalícia ativa para ${status.payload.n} — ${plano}.`;
     return base + lastCheck;
   }
   return `${status.message}${lastCheck}`;
@@ -45,7 +52,7 @@ function licenseText(status: LicenseStatus) {
 export default async function ConfigPage({
   searchParams,
 }: {
-  searchParams: Promise<{ fiscal?: string; fiscalErro?: string }>;
+  searchParams: Promise<{ secao?: string }>;
 }) {
   const sp = await searchParams;
   const session = await getSession();
@@ -59,6 +66,27 @@ export default async function ConfigPage({
   // e Atualizações. Email/backup/licença/horário/dados da loja são da
   // loja, definidos pelo admin e valem para todos.
   const full = canSeeFinance(me?.role || "");
+  // Seções da lateral em acordeão: cada subitem abre Configurações já
+  // na seção, sem o paredão de cards. Atendente/técnico só enxerga
+  // Minha senha, Tema e Atualizações — seção proibida cai em Minha senha.
+  const SECTIONS = [
+    { id: "loja", label: "Loja e impressos", finance: true },
+    { id: "horarios", label: "Horários", finance: true },
+    { id: "email", label: "Email", finance: true },
+    { id: "backup-local", label: "Backup local", finance: true },
+    { id: "backup-nuvem", label: "Backup na nuvem", finance: true },
+    { id: "licenca", label: "Licença", finance: true },
+    { id: "painel", label: "Painel do administrador", finance: true },
+    { id: "minha-senha", label: "Minha senha", finance: false },
+    { id: "tema", label: "Tema", finance: false },
+    { id: "atualizacoes", label: "Atualizações", finance: false },
+  ];
+  const visibleSections = SECTIONS.filter((x) => full || !x.finance);
+  const secao = visibleSections.some((x) => x.id === sp.secao)
+    ? sp.secao!
+    : full
+      ? "loja"
+      : "minha-senha";
   // O layout já disparou a reconferência quando devida; aqui ela só
   // reaproveita o resultado/cache, sem nova chamada de rede.
   const licenseStatus = await ensureLicenseOnlineCheck();
@@ -79,7 +107,25 @@ export default async function ConfigPage({
         title="Configurações da oficina"
         subtitle={full ? "Dados da OS, PIX, garantia e o link do Google para pedir avaliação." : "Sua senha, o tema do sistema e as atualizações do programa."}
       />
-      {full && (
+      <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Seções das configurações">
+        {visibleSections.map((x) => (
+          <Link
+            key={x.id}
+            href={`/configuracoes?secao=${x.id}`}
+            role="tab"
+            aria-selected={secao === x.id}
+            className={cn(
+              "flex min-h-9 items-center rounded-xl px-3 text-[13px] font-semibold transition",
+              secao === x.id
+                ? "bg-gradient-to-br from-[var(--brass-soft)] to-brass-2 text-white shadow-[0_6px_18px_var(--glow)]"
+                : "border border-line/70 bg-card/60 text-muted hover:text-ink"
+            )}
+          >
+            {x.label}
+          </Link>
+        ))}
+      </div>
+      {full && secao === "loja" && (
       <>
       <Card>
         <SettingsForm s={s as unknown as Record<string, string | number>} />
@@ -88,12 +134,31 @@ export default async function ConfigPage({
         <ShopLogoCard shopLogo={s.shopLogo || ""} />
       </Card>
       <Card className="mt-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+          Fiscal
+        </p>
+        <p className="mb-3 mt-2 text-sm text-muted">
+          Notas emitidas, integração, padrões da loja e pendências ficam na
+          Área Fiscal.
+        </p>
+        <Button href="/area-fiscal" variant="outline" size="sm">
+          Abrir Área Fiscal
+        </Button>
+      </Card>
+      </>
+      )}
+      {full && secao === "horarios" && (
+      <Card>
         <BusinessHoursCard businessHours={s.businessHours || ""} />
       </Card>
-      <Card className="mt-4">
+      )}
+      {full && secao === "email" && (
+      <Card>
         <EmailCard config={emailConfigForUi()} />
       </Card>
-      <Card className="mt-4">
+      )}
+      {full && secao === "backup-local" && (
+      <Card>
         <BackupCard
           dir={cfg.dir ?? ""}
           defaultDir={path.join(dataDir(), "backups")}
@@ -102,7 +167,15 @@ export default async function ConfigPage({
           backups={backups}
         />
       </Card>
-      <Card className="mt-4">
+      )}
+      {full && secao === "backup-nuvem" && (
+      <Card>
+        {getPlanTier() === "essencial" ? (
+          <PlanLockedCard
+            title="Backup na nuvem"
+            description="Uma cópia criptografada do banco sobe todo dia para a nuvem. Se este computador queimar ou for roubado, você instala o programa em outro, ativa a mesma chave e restaura tudo. O backup local continua funcionando no Essencial — e backups já enviados para a nuvem continuam restauráveis."
+          />
+        ) : (
         <CloudBackupCard
           status={(() => {
             const c = cloudBackupStatus();
@@ -116,19 +189,31 @@ export default async function ConfigPage({
             };
           })()}
         />
+        )}
       </Card>
-      <Card className="mt-4">
+      )}
+      {full && secao === "licenca" && (
+      <Card>
         <LicenseCard statusText={licenseText(licenseStatus)} />
       </Card>
-      <FiscalCard
-        s={s}
-        secrets={fiscalSecretsForUi()}
-        message={sp.fiscal === "salvo" ? "Configuração fiscal salva." : sp.fiscal}
-        error={sp.fiscalErro}
-      />
-      </>
       )}
-      <Card className="mt-4">
+      {full && secao === "painel" && (
+      <Card>
+        {getPlanTier() === "essencial" ? (
+          <PlanLockedCard
+            title="Painel do administrador"
+            description="Veja vendas, OS, estoque e financeiro da loja pelo celular, entrando com email e senha do dono ou com a chave de licença. Faz parte do plano Completo."
+          />
+        ) : (
+          <OwnerPanelCard
+            registeredEmail={readOwnerPanelAccountState().email || ""}
+            isAdmin={me?.role === "ADMIN"}
+          />
+        )}
+      </Card>
+      )}
+      {secao === "minha-senha" && (
+      <Card>
         <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
           Minha senha
         </p>
@@ -141,12 +226,17 @@ export default async function ConfigPage({
           <ChangeOwnPasswordForm />
         </div>
       </Card>
-      <Card className="mt-4">
+      )}
+      {secao === "tema" && (
+      <Card>
         <ThemePicker />
       </Card>
-      <Card className="mt-4">
+      )}
+      {secao === "atualizacoes" && (
+      <Card>
         <UpdateCheck />
       </Card>
+      )}
     </div>
   );
 }

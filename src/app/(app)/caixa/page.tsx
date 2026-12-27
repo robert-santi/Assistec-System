@@ -7,6 +7,7 @@ import { issueSaleNfce, issueSaleNfe } from "@/lib/actions/fiscal";
 import { FiscalIssueButton } from "@/components/fiscal-issue-button";
 import { Field, Input } from "@/components/ui";
 import Link from "next/link";
+import { hasCompletoPlan } from "@/lib/license";
 
 export default async function CaixaPage({
   searchParams,
@@ -137,6 +138,8 @@ export default async function CaixaPage({
                   <Td className="font-medium">{money(sale.total)}</Td>
                   <Td>
                     <div className="flex gap-1">
+                      {hasCompletoPlan() ? (
+                        <>
                       <FiscalIssueButton
                         label="NFC-e"
                         action={issueSaleNfce.bind(null, sale.id)}
@@ -150,6 +153,12 @@ export default async function CaixaPage({
                         customerName={sale.customerId ? customerName.get(sale.customerId) : undefined}
                         customerDocument={sale.customerId ? customerDoc.get(sale.customerId) : undefined}
                       />
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted" title="Emissão fiscal é recurso do plano Completo (R$ 79,90/mês)">
+                          Fiscal no Completo
+                        </span>
+                      )}
                     </div>
                   </Td>
                 </tr>

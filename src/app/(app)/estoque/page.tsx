@@ -1,5 +1,7 @@
 import { Button, Card, PageHeader, Stat, TableWrap, Td, Th, Badge, Empty } from "@/components/ui";
-import { ProductForm } from "@/components/forms/simple-forms";
+import { ProductForm } from "@/components/forms/product-form";
+import { getSession } from "@/lib/auth";
+import { canSeeFinance } from "@/lib/permissions";
 import { RecordActions } from "@/components/record-actions";
 import { StockMoveButton } from "@/components/stock-move";
 import { prisma } from "@/lib/prisma";
@@ -13,9 +15,17 @@ import { productFiscalIssues } from "@/lib/fiscal-product";
 export default async function EstoquePage({
   searchParams,
 }: {
-  searchParams: Promise<{ edit?: string }>;
+  searchParams: Promise<{ edit?: string; novo?: string; aba?: string; filtro?: string }>;
 }) {
-  const { edit } = await searchParams;
+  const { edit, novo, aba, filtro } = await searchParams;
+  const session = await getSession();
+  const me = session
+    ? await prisma.user.findUnique({
+        where: { id: session.id },
+        select: { role: true },
+      })
+    : null;
+  const canFiscal = canSeeFinance(me?.role || "");
   const [products, suppliers, settings, moves] = await Promise.all([
     prisma.product.findMany({
       orderBy: { name: "asc" },
@@ -41,6 +51,8 @@ export default async function EstoquePage({
   const saleValue = active.reduce((s, p) => s + p.stock * p.salePrice, 0);
   const lowStock = active.filter((p) => p.stock <= p.minStock);
   const editing = products.find((p) => p.id === edit);
+  const visible =
+    filtro === "baixo" ? products.filter((p) => p.active && p.stock <= p.minStock) : products;
   const moveProducts = products.map((p) => ({
     id: p.id,
     name: p.name,
@@ -56,6 +68,9 @@ export default async function EstoquePage({
         subtitle="Peças e acessórios da loja: entrada por nota, planilha ou lançamento manual."
         actions={
           <>
+            <Button href="/estoque?novo=1" size="sm">
+              Novo produto
+            </Button>
             <Button href="/api/estoque/exportar?formato=xlsx" variant="outline" size="sm">
               Exportar Excel
             </Button>
@@ -82,11 +97,19 @@ export default async function EstoquePage({
         />
       </div>
 
+      {filtro === "baixo" && (
+        <p className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm">
+          Mostrando só produtos em estoque baixo ({visible.length}).
+          <Link href="/estoque" className="font-bold underline">
+            Ver todos
+          </Link>
+        </p>
+      )}
       <Card pad={false} className="mb-4 overflow-hidden">
-        {products.length === 0 ? (
+        {visible.length === 0 ? (
           <Empty
-            title="Nenhum produto ainda"
-            text="Cadastre o primeiro produto abaixo ou importe a nota do fornecedor pelo XML — o estoque se alimenta sozinho."
+            title={filtro === "baixo" ? "Nada em estoque baixo" : "Nenhum produto ainda"}
+            text="Cadastre pelo botão Novo produto ou importe a nota do fornecedor pelo XML — o estoque se alimenta sozinho."
           />
         ) : (
           <TableWrap>
@@ -104,7 +127,7 @@ export default async function EstoquePage({
               </tr>
             </thead>
             <tbody>
-              {products.map((p) => {
+              {visible.map((p) => {
                 const low = p.active && p.stock <= p.minStock;
                 return (
                   <tr key={p.id} className={`${low ? "bg-rose-500/5" : ""} ${!p.active ? "opacity-60" : ""}`}>
@@ -113,9 +136,21 @@ export default async function EstoquePage({
                       <p className="font-medium text-ink">
                         {p.name} {!p.active && <Badge color="zinc">Inativo</Badge>}
                         {low && <Badge color="rose">Estoque baixo</Badge>}
-                        {settings?.fiscalEnabled && productFiscalIssues(p, settings).length > 0 && (
-                          <Badge color="amber">Fiscal incompleto: {productFiscalIssues(p, settings).join(", ")}</Badge>
-                        )}
+                        {settings?.fiscalEnabled && productFiscalIssues(p, settings).length > 0 &&
+                          (canFiscal ? (
+                            <Link
+                              href={`/estoque?edit=${p.id}&aba=fiscal`}
+                              title="Abrir o produto na aba Fiscal"
+                            >
+                              <Badge color="amber">
+                                Fiscal incompleto: {productFiscalIssues(p, settings).join(", ")}
+                              </Badge>
+                            </Link>
+                          ) : (
+                            <Badge color="amber">
+                              Fiscal incompleto: {productFiscalIssues(p, settings).join(", ")}
+                            </Badge>
+                          ))}
                       </p>
                       <p className="text-xs text-muted">
                         {p.brand} {p.supplier ? `· ${p.supplier.name}` : ""}
@@ -172,17 +207,6 @@ export default async function EstoquePage({
       </Card>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card>
-          <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
-            {editing ? "Editar produto" : "Novo produto"}
-          </p>
-          <ProductForm suppliers={suppliers} product={editing} />
-          {editing && (
-            <Link href="/estoque" className="mt-2 inline-block text-xs text-brass underline">
-              Cancelar edição
-            </Link>
-          )}
-        </Card>
         <div className="space-y-4">
           <Card>
             <StockImport />
@@ -230,6 +254,42 @@ export default async function EstoquePage({
           </Card>
         </div>
       </div>
+
+      {(novo === "1" || editing) && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label={editing ? "Editar produto" : "Novo produto"}
+        >
+          <div className="my-6 w-full max-w-3xl rounded-3xl border border-line bg-paper p-5 shadow-2xl sm:p-7">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-brass">
+                  Estoque
+                </p>
+                <h2 className="display mt-1 text-2xl text-ink">
+                  {editing ? `Editar ${editing.name}` : "Novo produto"}
+                </h2>
+              </div>
+              <Link
+                href="/estoque"
+                aria-label="Fechar"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line text-muted transition hover:text-ink"
+              >
+                ×
+              </Link>
+            </div>
+            <ProductForm
+              suppliers={suppliers}
+              product={editing}
+              canFiscal={canFiscal}
+              fiscalEnabled={Boolean(settings?.fiscalEnabled)}
+              initialTab={aba === "fiscal" ? "fiscal" : aba === "precos" ? "precos" : "dados"}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

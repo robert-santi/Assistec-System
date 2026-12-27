@@ -16,6 +16,57 @@ MCowBQYDK2VwAyEAnKgjeDQer/bWBu9k0Fr5SYNp/JnlQwr3heW5+ebw15o=
 
 export const TRIAL_DAYS = 15;
 
+// ---- Planos (decisão do Robert, 27/12/2026) -------------------------------
+// Essencial R$ 49,90/mês: programa completo local. Completo R$ 79,90/mês:
+// + backup na nuvem, acompanhar OS, painel do administrador e fiscal.
+// Quem decide é o plano assinado dentro da chave (payload.p): chaves novas
+// nascem com p="essencial" ou p="completo". Chaves antigas (p="vitalicia",
+// "assinatura", "12 meses"...) são de antes dos planos e valem como
+// Completo — ninguém que já usa perde recurso ao atualizar o programa.
+// O teste de 15 dias é Completo, para a loja conhecer a nuvem antes de
+// escolher (os recursos de nuvem continuam precisando da chave ativada,
+// porque é ela que identifica a loja no servidor).
+export type PlanTier = "essencial" | "completo";
+
+export const PLAN_PRICES: Record<PlanTier, string> = {
+  essencial: "R$ 49,90/mês",
+  completo: "R$ 79,90/mês",
+};
+
+export const SALES_WHATSAPP = "5551993508168";
+export const SALES_WHATSAPP_LABEL = "(51) 99350-8168";
+
+export function planTierFromPayloadPlan(plan: string | null | undefined): PlanTier {
+  const normalized = (plan || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (normalized.includes("essencial")) return "essencial";
+  // "completo" e qualquer plano antigo/desconhecido: Completo (compat).
+  return "completo";
+}
+
+export function planLabel(tier: PlanTier): string {
+  return tier === "essencial" ? "Essencial" : "Completo";
+}
+
+/** Plano vigente neste PC (teste = Completo; sem chave válida = Essencial). */
+export function getPlanTier(): PlanTier {
+  const status = getLicenseStatus();
+  if (status.kind === "trial") return "completo";
+  if (status.kind === "active") return planTierFromPayloadPlan(status.payload.p);
+  if (status.payload) return planTierFromPayloadPlan(status.payload.p);
+  return "essencial";
+}
+
+export function hasCompletoPlan(): boolean {
+  return getPlanTier() === "completo";
+}
+
+export const PLAN_LOCKED_MESSAGE =
+  "Este recurso faz parte do plano Completo (R$ 79,90/mês). No Essencial, o programa local continua completo — OS, caixa, estoque e etiquetas sem limite.";
+
+
 // Servidor de licenças (Edge Function). A chave abaixo é a publishable
 // (pública) do Supabase — pode ficar no programa. Nenhuma chave secreta
 // (service_role/secret) existe no programa.

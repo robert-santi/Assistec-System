@@ -1,16 +1,24 @@
 import fs from "fs";
 import path from "path";
-import { dataDir, deviceHash, getActivatedLicense } from "./license";
+import { dataDir, deviceHash, getActivatedLicense, hasCompletoPlan } from "./license";
 import { prisma } from "./prisma";
 import { shopDisplayName } from "./tracking-sync";
 import { writePrivateFileSync } from "./secure-file";
+import {
+  buildOwnerReports,
+  MAX_REPORT_RECEIPTS,
+  MAX_REPORT_SALES,
+  REPORT_PERIOD_DAYS,
+} from "./owner-reports";
 
-// Painel do dono: espelha um snapshot resumido da loja na nuvem (Edge
-// Function `owner-panel` do projeto Assistec-Nuvem) para o dono consultar
-// pelo navegador entrando com a chave de licença — OS abertas/recentes
-// com cliente/total/saldo, resumo de caixa (hoje/7/30 dias, métodos,
-// vendas e movimentações recentes, caixa aberto) e estoque (produtos
-// ativos, quantidades, mínimo e preço de venda).
+// Painel do administrador: espelha um snapshot resumido da loja na nuvem
+// (Edge Function `owner-panel` do projeto Assistec-Nuvem) para o dono
+// consultar pelo navegador (email/senha do painel ou chave de licença) —
+// OS abertas/recentes com cliente/total/saldo, resumo de caixa, estoque
+// sem custo e, desde a Fase 1 (27/12/2026), relatórios somente leitura de
+// 90 dias (vendas por forma/vendedor com comissão estimada, OS por
+// status/tempo médio, giro e valor do estoque a preço de venda,
+// financeiro a receber/pagar). Ver src/lib/owner-reports.ts.
 //
 // O que NUNCA sobe: foto de OS, CPF/documento, IMEI/série, senha do
 // aparelho, defeito/diagnóstico e custo de produto (price é só o preço
@@ -37,11 +45,11 @@ const MAX_ORDERS = 500;
 const MAX_STOCK_ITEMS = 1000;
 const MAX_RECENT = 20;
 
-function ownerApiUrl() {
+export function ownerApiUrl() {
   return process.env.ASSISTEC_OWNER_API_URL?.trim() || OWNER_API_URL_DEFAULT;
 }
 
-function ownerPublishableKey() {
+export function ownerPublishableKey() {
   return process.env.ASSISTEC_OWNER_API_KEY?.trim() || OWNER_API_PUBLISHABLE_KEY;
 }
 
@@ -83,8 +91,11 @@ async function buildSnapshot() {
   startOfToday.setHours(0, 0, 0, 0);
   const since7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const since30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const sinceReport = new Date(
+    now.getTime() - REPORT_PERIOD_DAYS * 24 * 60 * 60 * 1000
+  );
 
-  const [settings, orders, openRegister, sales30, paymentsToday, recentSales, recentMovements, products, activeStock] =
+  const [settings, orders, openRegister, sales30, paymentsToday, recentSales, recentMovements, products, activeStock, reportSales, reportReceipts, reportOrders, reportProducts, soldItems, payables, openSales] =
     await Promise.all([
       prisma.settings.findUnique({
         where: { id: "main" },
@@ -156,6 +167,69 @@ async function buildSnapshot() {
         where: { active: true },
         select: { stock: true, minStock: true },
       }),
+      // Relatórios Fase 1 (90 dias), selects estreitos: nunca senha/hash,
+      // custo, CPF, IMEI, defeito ou foto. Tetos +1 para saber se cortou.
+      prisma.sale.findMany({
+        where: { status: "PAGA", createdAt: { gte: sinceReport } },
+        orderBy: { createdAt: "desc" },
+        take: MAX_REPORT_SALES + 1,
+        select: {
+          total: true,
+          paymentMethod: true,
+          createdAt: true,
+          user: { select: { name: true, commissionPercent: true } },
+        },
+      }),
+      prisma.payment.findMany({
+        where: { status: "PAGO", paidAt: { gte: sinceReport } },
+        orderBy: { paidAt: "desc" },
+        take: MAX_REPORT_RECEIPTS + 1,
+        select: { amount: true, method: true, paidAt: true },
+      }),
+      // Abertas (todas, para saldo/atraso) + fechadas do período: limita
+      // o espelho sem perder a receber nem o tempo médio de 90 dias.
+      prisma.workOrder.findMany({
+        where: {
+          OR: [
+            { status: { notIn: ["ENTREGUE", "CANCELADA"] } },
+            { createdAt: { gte: sinceReport } },
+            { deliveredAt: { gte: sinceReport } },
+          ],
+        },
+        select: {
+          status: true,
+          total: true,
+          createdAt: true,
+          deliveredAt: true,
+          startedAt: true,
+          finishedAt: true,
+          estimatedReadyAt: true,
+          payments: { where: { status: "PAGO" }, select: { amount: true } },
+        },
+      }),
+      prisma.product.findMany({
+        where: { active: true },
+        select: { name: true, stock: true, minStock: true, salePrice: true },
+      }),
+      prisma.saleItem.findMany({
+        where: { sale: { status: "PAGA", createdAt: { gte: sinceReport } } },
+        select: { description: true, qty: true, unitPrice: true },
+      }),
+      prisma.payable.findMany({
+        where: { status: "ABERTO" },
+        orderBy: { dueDate: "asc" },
+        take: 200,
+        select: {
+          description: true,
+          amount: true,
+          dueDate: true,
+          supplier: { select: { name: true } },
+        },
+      }),
+      prisma.sale.aggregate({
+        where: { status: "EM_ABERTO" },
+        _sum: { total: true },
+      }),
     ]);
 
   const todaySalesList = sales30.filter((s) => s.createdAt >= startOfToday);
@@ -224,6 +298,38 @@ async function buildSnapshot() {
         price: round2(p.salePrice),
       })),
     },
+    reports: buildOwnerReports({
+      now,
+      sales: reportSales.map((v) => ({
+        total: v.total,
+        paymentMethod: v.paymentMethod,
+        createdAt: v.createdAt,
+        sellerName: v.user?.name || "Sem vendedor",
+        commissionPercent: v.user?.commissionPercent || 0,
+      })),
+      receipts: reportReceipts,
+      orders: reportOrders.map((os) => ({
+        status: os.status,
+        total: os.total,
+        balance: os.total - os.payments.reduce((sum, p) => sum + p.amount, 0),
+        createdAt: os.createdAt,
+        deliveredAt: os.deliveredAt,
+        startedAt: os.startedAt,
+        finishedAt: os.finishedAt,
+        forecastAt: os.estimatedReadyAt,
+      })),
+      products: reportProducts,
+      soldItems,
+      payables: payables.map((p) => ({
+        description: p.description,
+        amount: p.amount,
+        dueDate: p.dueDate,
+        supplierName: p.supplier?.name || "",
+      })),
+      openSalesTotal: openSales._sum.total || 0,
+      salesTruncated: reportSales.length > MAX_REPORT_SALES,
+      receiptsTruncated: reportReceipts.length > MAX_REPORT_RECEIPTS,
+    }),
     syncedAt: now.toISOString(),
   };
 }
@@ -278,7 +384,7 @@ let periodicTimer: ReturnType<typeof setInterval> | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 function runSync() {
-  if (syncInFlight || !getActivatedLicense()) return;
+  if (syncInFlight || !getActivatedLicense() || !hasCompletoPlan()) return;
   syncInFlight = true;
   lastSyncStartedAt = Date.now();
   void syncOwnerSnapshot().finally(() => {
@@ -303,7 +409,7 @@ function ensurePeriodic() {
  * navegação.
  */
 export function maybeSyncOwnerOnOpen(force = false) {
-  if (!getActivatedLicense()) return;
+  if (!getActivatedLicense() || !hasCompletoPlan()) return;
   ensurePeriodic();
   if (!force && Date.now() - lastSyncStartedAt < PERIODIC_MS) return;
   runSync();
@@ -315,7 +421,7 @@ export function maybeSyncOwnerOnOpen(force = false) {
  * queueTrackingSync. Nunca lança e nunca bloqueia quem chamou.
  */
 export function queueOwnerSync() {
-  if (!getActivatedLicense()) return;
+  if (!getActivatedLicense() || !hasCompletoPlan()) return;
   ensurePeriodic();
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {

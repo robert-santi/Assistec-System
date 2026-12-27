@@ -128,8 +128,13 @@ async function main() {
         ["/estoque", "Produto Smoke"],
         ["/financeiro", ""],
         ["/clientes", "Cliente Smoke"],
-        ["/notas-fiscais", "Notas fiscais"],
-        ["/configuracoes", "Fiscal"],
+        ["/area-fiscal", "Área Fiscal"],
+        ["/area-fiscal?aba=pendencias", "Pendências"],
+        ["/estoque?novo=1", "Novo produto"],
+        ["/os/nova?simples=1", "Cliente"],
+        ["/configuracoes", "Área Fiscal"],
+        ["/configuracoes?secao=tema", "Tema"],
+        ["/configuracoes?secao=painel", "Painel do administrador"],
       ]) {
         const res = await fetch(`http://127.0.0.1:${port}${path}`, { headers });
         const text = await res.text();

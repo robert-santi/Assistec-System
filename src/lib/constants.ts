@@ -149,7 +149,7 @@ export const NAV = [
   { href: "/estoque", label: "Estoque", icon: "Package" },
   { href: "/orcamentos", label: "Orçamentos", icon: "FileSpreadsheet" },
   { href: "/notas", label: "Notas e recibos", icon: "FileText" },
-  { href: "/notas-fiscais", label: "Notas fiscais", icon: "FileText" },
+  { href: "/area-fiscal", label: "Área Fiscal", icon: "FileText" },
   { href: "/financeiro", label: "Financeiro", icon: "Wallet" },
   { href: "/equipe", label: "Equipe", icon: "Wrench" },
   { href: "/fornecedores", label: "Fornecedores", icon: "Truck" },
@@ -158,3 +158,106 @@ export const NAV = [
   { href: "/relatorios", label: "Relatórios", icon: "BarChart3" },
   { href: "/configuracoes", label: "Configurações", icon: "Settings" },
 ] as const;
+
+// Lateral em acordeão (desenho 25/12/2026): um grupo aberto por vez,
+// setinha expande sem navegar, subitens filtrados por permissão.
+// financeOnly: subitem só para ADMIN/FINANCEIRO (Configurações enxuta
+// do atendente/técnico fica com Minha senha, Tema e Atualizações).
+// badge: chave da contagem exibida como selo (modo Simples).
+export type NavChild = {
+  label: string;
+  href: string;
+  financeOnly?: boolean;
+  badge?: "prontas" | "aguardandoPeca" | "estoqueBaixo";
+};
+export type NavGroup = {
+  id: string;
+  label: string;
+  href: string;
+  icon: string;
+  badge?: "prontas" | "aguardandoPeca" | "estoqueBaixo";
+  simples?: boolean;
+  children?: NavChild[];
+};
+
+export const NAV_GROUPS: NavGroup[] = [
+  { id: "inicio", label: "Início", href: "/", icon: "LayoutDashboard", simples: true },
+  {
+    id: "caixa", label: "Caixa", href: "/caixa", icon: "ShoppingCart", simples: true,
+    children: [
+      { label: "Vender", href: "/caixa" },
+      { label: "Financeiro", href: "/financeiro" },
+      { label: "Relatórios", href: "/relatorios" },
+    ],
+  },
+  {
+    id: "os", label: "Ordens de serviço", href: "/os", icon: "ClipboardList",
+    badge: "prontas", simples: true,
+    children: [
+      { label: "Todas as OS", href: "/os" },
+      { label: "Nova OS", href: "/os/nova" },
+      { label: "Kanban", href: "/os?view=kanban", badge: "aguardandoPeca" },
+      { label: "Follow-up", href: "/follow-up" },
+      { label: "Relatórios", href: "/relatorios" },
+    ],
+  },
+  {
+    id: "clientes", label: "Clientes", href: "/clientes", icon: "Users", simples: true,
+    children: [
+      { label: "Clientes", href: "/clientes" },
+      { label: "Equipamentos", href: "/equipamentos" },
+    ],
+  },
+  {
+    id: "estoque", label: "Estoque", href: "/estoque", icon: "Package",
+    badge: "estoqueBaixo", simples: true,
+    children: [
+      { label: "Produtos", href: "/estoque" },
+      { label: "Estoque baixo", href: "/estoque?filtro=baixo", badge: "estoqueBaixo" },
+      { label: "Etiquetas", href: "/estoque/etiquetas" },
+      { label: "Fornecedores", href: "/fornecedores" },
+    ],
+  },
+  {
+    id: "orcamentos", label: "Orçamentos", href: "/orcamentos", icon: "FileSpreadsheet",
+    children: [
+      { label: "Orçamentos", href: "/orcamentos" },
+      { label: "Novo orçamento", href: "/orcamentos/novo" },
+      { label: "Catálogo de serviços", href: "/catalogo" },
+    ],
+  },
+  { id: "notas", label: "Notas e recibos", href: "/notas", icon: "FileText" },
+  {
+    id: "area-fiscal", label: "Área Fiscal", href: "/area-fiscal", icon: "ReceiptText",
+    children: [
+      { label: "Notas emitidas", href: "/area-fiscal?aba=notas" },
+      { label: "Integração", href: "/area-fiscal?aba=integracao" },
+      { label: "Padrões da loja", href: "/area-fiscal?aba=padroes" },
+      { label: "Pendências", href: "/area-fiscal?aba=pendencias" },
+    ],
+  },
+  {
+    id: "gestao", label: "Gestão", href: "/painel", icon: "BarChart3",
+    children: [
+      { label: "Indicadores", href: "/painel" },
+      { label: "Relatórios", href: "/relatorios" },
+      { label: "Equipe", href: "/equipe" },
+    ],
+  },
+  {
+    id: "configuracoes", label: "Configurações", href: "/configuracoes", icon: "Settings",
+    simples: true,
+    children: [
+      { label: "Loja e impressos", href: "/configuracoes?secao=loja", financeOnly: true },
+      { label: "Horários", href: "/configuracoes?secao=horarios", financeOnly: true },
+      { label: "Email", href: "/configuracoes?secao=email", financeOnly: true },
+      { label: "Backup local", href: "/configuracoes?secao=backup-local", financeOnly: true },
+      { label: "Backup na nuvem", href: "/configuracoes?secao=backup-nuvem", financeOnly: true },
+      { label: "Licença", href: "/configuracoes?secao=licenca", financeOnly: true },
+      { label: "Painel do administrador", href: "/configuracoes?secao=painel", financeOnly: true },
+      { label: "Minha senha", href: "/configuracoes?secao=minha-senha" },
+      { label: "Tema", href: "/configuracoes?secao=tema" },
+      { label: "Atualizações", href: "/configuracoes?secao=atualizacoes" },
+    ],
+  },
+];

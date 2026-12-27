@@ -15,6 +15,7 @@ import {
 import { getSession } from "@/lib/auth";
 import { canAccessArea } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { SimpleDashboard } from "@/components/simple-dashboard";
 
 const TILES = [
   { href: "/caixa", label: "Caixa", icon: ShoppingCart, color: "from-[#1f8a4d] to-[#3ddc97]", featured: true },
@@ -40,11 +41,25 @@ export default async function HomeLauncher({
   const me = session
     ? await prisma.user.findUnique({
         where: { id: session.id },
-        select: { role: true },
+        select: { role: true, uiMode: true },
       })
     : null;
   const role = me?.role || session?.role || "";
   const first = session?.name.split(" ")[0] || "aí";
+  // Modo Simples: dashboard enxuta. O Geral continua igual abaixo.
+  if (me?.uiMode === "SIMPLES") {
+    return (
+      <>
+        {acesso === "negado" && (
+          <p className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-200">
+            Seu usuário não tem acesso àquela área. Fale com o administrador
+            se precisar dela.
+          </p>
+        )}
+        <SimpleDashboard firstName={first} />
+      </>
+    );
+  }
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center px-2 py-4">
       <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brass">Assistec System</p>

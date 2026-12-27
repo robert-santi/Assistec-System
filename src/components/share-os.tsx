@@ -6,10 +6,11 @@
 // a loja só copia o link ou envia no WhatsApp com 1 clique (abre a
 // conversa com a mensagem pronta — nenhuma automação não-oficial).
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Button } from "./ui";
 import { waLink } from "@/lib/format";
+import { resendTrackingEmailAction } from "@/lib/actions/orders";
 
 export function ShareOsLink({
   url,
@@ -19,6 +20,11 @@ export function ShareOsLink({
   phone,
   shopName,
   hasLicense,
+  planLocked = false,
+  osId,
+  trackingEmailStatus,
+  trackingEmailError,
+  customerEmail,
 }: {
   /** Link público já montado no servidor (trackingUrl). */
   url: string;
@@ -28,8 +34,40 @@ export function ShareOsLink({
   phone?: string | null;
   shopName: string;
   hasLicense: boolean;
+  /** Plano Essencial: acompanhar OS é recurso do Completo. */
+  planLocked?: boolean;
+  osId?: string;
+  trackingEmailStatus?: string | null;
+  trackingEmailError?: string | null;
+  customerEmail?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
+  const [resending, startResend] = useTransition();
+
+  if (planLocked) {
+    return (
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+          Acompanhar OS
+        </p>
+        <p className="text-sm text-muted">
+          O link para o cliente acompanhar o reparo pelo celular — enviado
+          automaticamente por email quando a OS entra na bancada — faz parte
+          do plano <strong className="text-ink">Completo (R$ 79,90/mês)</strong>.
+          No Essencial, o programa local continua completo.
+        </p>
+        <a
+          href="https://wa.me/5551993508168?text=Ol%C3%A1!%20Uso%20o%20Assistec%20System%20no%20plano%20Essencial%20e%20quero%20passar%20para%20o%20Completo%20(R%24%2079%2C90%2Fm%C3%AAs)."
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-9 items-center rounded-xl bg-ok px-3 text-sm font-medium text-white"
+        >
+          Quero o Completo — WhatsApp (51) 99350-8168
+        </a>
+      </div>
+    );
+  }
 
   if (!hasLicense) {
     return (
@@ -92,6 +130,34 @@ export function ShareOsLink({
           Ver como o cliente
         </a>
       </div>
+      {osId && (
+        <div className="space-y-2 border-t border-line pt-3">
+          <p className="text-xs text-muted">
+            {trackingEmailStatus === "ENVIADO"
+              ? `Link já enviado por email${customerEmail ? ` para ${customerEmail}` : ""}.`
+              : trackingEmailStatus === "FALHOU"
+                ? `O email do link falhou${trackingEmailError ? `: ${trackingEmailError}` : "."}`
+                : trackingEmailStatus === "SEM_EMAIL"
+                  ? "Cliente sem email cadastrado: o link não foi enviado por email."
+                  : "O link é enviado por email automaticamente quando a OS entra na bancada."}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={resending}
+            onClick={() =>
+              startResend(async () => {
+                const r = await resendTrackingEmailAction(osId);
+                setResendMsg(r.message);
+              })
+            }
+          >
+            {resending ? "Enviando..." : "Reenviar link por email"}
+          </Button>
+          {resendMsg && <p className="text-xs text-muted">{resendMsg}</p>}
+        </div>
+      )}
       <p className="text-xs text-muted">
         Só quem tem este link vê o andamento. Preço, defeito, senha e notas
         internas não aparecem — só status, aparelho e previsão.

@@ -46,6 +46,17 @@ type LicensePayload = {
   e: string | null;
 };
 
+// Plano assinado na chave (payload.p): "essencial" não usa nuvem;
+// "completo" e planos antigos (vitalicia/assinatura/meses) usam —
+// compatibilidade com chaves emitidas antes dos planos (27/12/2026).
+function isEssencialPlan(payload: LicensePayload): boolean {
+  const normalized = String(payload.p || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return normalized.includes("essencial");
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -379,6 +390,15 @@ async function handleRequest(req: Request): Promise<Response> {
 
     const action = String(body.action || "");
     const name = typeof body.name === "string" ? body.name : "";
+
+    // Plano Essencial não envia backup novo; listar/baixar continua
+    // liberado para a loja recuperar o que já subiu (downgrade sem perda).
+    if (
+      (action === "prepare-upload" || action === "confirm-upload") &&
+      isEssencialPlan(parsed.payload)
+    ) {
+      return json({ ok: false, reason: "plan_essencial" }, 403);
+    }
 
     if (action === "prepare-upload") {
       if (!NAME_RE.test(name)) return json({ ok: false, reason: "invalid_name" }, 400);

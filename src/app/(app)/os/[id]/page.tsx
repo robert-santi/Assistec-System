@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { PrintFormatButton } from "@/components/print-format-button";
+import { AutoPrint, PrintFormatButton } from "@/components/print-format-button";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { PayBadge, PriorityBadge, StatusBadge } from "@/components/status-badge";
 import {
+  AddInternalPartForm,
   AddItemForm,
   IssueInvoiceButton,
   OsMetaForm,
@@ -27,6 +28,8 @@ import {
   trackingUrl,
 } from "@/lib/tracking-sync";
 import { getSession } from "@/lib/auth";
+import { hasCompletoPlan } from "@/lib/license";
+import { PlanLockedCard } from "@/components/plan-lock";
 import { canSeeFinance } from "@/lib/permissions";
 
 export default async function OsDetailPage({
@@ -34,10 +37,10 @@ export default async function OsDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ avisar?: string }>;
+  searchParams: Promise<{ avisar?: string; imprimir?: string }>;
 }) {
   const { id } = await params;
-  const { avisar } = await searchParams;
+  const { avisar, imprimir } = await searchParams;
   const session = await getSession();
   const me = session
     ? await prisma.user.findUnique({
@@ -141,6 +144,9 @@ export default async function OsDetailPage({
         }
       />
 
+      {imprimir && ["a4", "80", "58"].includes(imprimir) && (
+        <AutoPrint href={`/api/pdf/os/${os.id}?format=${imprimir}`} />
+      )}
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <StatusBadge status={os.status} />
         <PriorityBadge priority={os.priority} />
@@ -204,16 +210,24 @@ export default async function OsDetailPage({
           </Card>
 
           <Card>
-            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-              Serviços e peças
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Serviço faturável
+            </p>
+            <p className="mb-4 text-xs text-muted">
+              É isto que vai para o cliente e para a nota: a OS fatura o
+              serviço inteiro (ex.: “Troca de tela Samsung Xxx”).
             </p>
             <ul className="mb-4 divide-y divide-line">
-              {os.items.length === 0 && <li className="py-2 text-sm text-muted">Nenhum item ainda.</li>}
-              {os.items.map((item) => (
+              {os.items.filter((i) => i.type !== "PECA_INTERNA").length === 0 && (
+                <li className="py-2 text-sm text-muted">Nenhum serviço ainda.</li>
+              )}
+              {os.items
+                .filter((i) => i.type !== "PECA_INTERNA")
+                .map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <div>
                     <p className="font-medium">
-                      {item.type === "PECA" ? "Peça" : "Serviço"} · {item.description}
+                      {item.type === "PECA" ? "Peça vendida separada" : "Serviço"} · {item.description}
                     </p>
                     <p className="text-xs text-muted">
                       {item.qty} × {money(item.unitPrice)}
@@ -227,13 +241,56 @@ export default async function OsDetailPage({
               ))}
             </ul>
             <AddItemForm workOrderId={os.id} products={products} services={services} />
+            <div className="mt-6 rounded-2xl border border-dashed border-line p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+                Peças internas — só baixa e custo
+              </p>
+              <p className="mb-3 mt-1 text-xs text-muted">
+                Vinculadas à OS só para controle interno. Nunca aparecem na
+                nota, no impresso do cliente nem como venda.
+              </p>
+              <ul className="mb-4 divide-y divide-line">
+                {os.items.filter((i) => i.type === "PECA_INTERNA").length === 0 && (
+                  <li className="py-2 text-sm text-muted">Nenhuma peça interna vinculada.</li>
+                )}
+                {os.items
+                  .filter((i) => i.type === "PECA_INTERNA")
+                  .map((item) => (
+                    <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                      <div>
+                        <p className="font-medium">
+                          {item.description}
+                          {item.isWarranty && (
+                            <span className="ml-2 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                              garantia
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {item.qty} × custo {money(item.cost)} ·{" "}
+                          {item.stockDeducted
+                            ? "baixa feita"
+                            : "baixa ao concluir/entregar"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-semibold text-muted">
+                          custo {money(item.qty * item.cost)}
+                        </span>
+                        <RemoveItemButton id={item.id} />
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+              <AddInternalPartForm workOrderId={os.id} products={products} />
+            </div>
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4 text-sm sm:grid-cols-4">
               <div>
                 <p className="text-xs text-muted">Mão de obra</p>
                 <p className="font-semibold">{money(os.laborTotal)}</p>
               </div>
               <div>
-                <p className="text-xs text-muted">Peças</p>
+                <p className="text-xs text-muted">Peças vendidas separadas</p>
                 <p className="font-semibold">{money(os.partsTotal)}</p>
               </div>
               <div>
@@ -274,25 +331,39 @@ export default async function OsDetailPage({
               phone={os.customer.whatsapp || os.customer.phone}
               shopName={shopDisplayName(settings?.tradeName, settings?.companyName)}
               hasLicense={hasTrackingLicense()}
+              planLocked={!hasCompletoPlan()}
+              osId={os.id}
+              trackingEmailStatus={os.trackingEmailStatus}
+              trackingEmailError={os.trackingEmailError}
+              customerEmail={os.customer.email}
             />
           </Card>
           <Card>
+            {!hasCompletoPlan() ? (
+              <PlanLockedCard
+                title="Nota fiscal"
+                description="Emitir NFS-e do serviço da OS direto do programa faz parte do plano Completo."
+              />
+            ) : (
+              <>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Nota fiscal</p>
             <div className="flex flex-wrap gap-2">
               <FiscalIssueButton
-                label="Emitir NFS-e (mão de obra)"
+                label="Emitir NFS-e (serviço da OS)"
                 action={issueOsNfse.bind(null, os.id)}
                 customerName={os.customer.name}
                 customerDocument={os.customer.document}
               />
               <FiscalIssueButton
-                label="Emitir NFC-e (peças)"
+                label="Emitir NFC-e (peça separada)"
                 action={issueOsNfce.bind(null, os.id)}
                 customerName={os.customer.name}
                 customerDocument={os.customer.document}
               />
             </div>
-            <p className="mt-2 text-xs text-muted">Com o módulo fiscal ligado em Configurações. Acompanhe em Notas fiscais.</p>
+            <p className="mt-2 text-xs text-muted">A OS fatura o serviço inteiro na NFS-e; peça interna não vai para nota. Acompanhe na Área Fiscal.</p>
+              </>
+            )}
           </Card>
           <Card>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Cliente</p>
@@ -318,7 +389,12 @@ export default async function OsDetailPage({
             <p className="text-xs text-muted">S/N {os.device.serialNumber || "—"}</p>
             {os.device.unlockCode && (
               <p className="mt-2 rounded-lg bg-paper-2 px-2 py-1 text-xs">
-                Senha/PIN: <strong>{os.device.unlockCode}</strong>
+                Senha/PIN:{" "}
+                <strong>
+                  {os.device.unlockCode.startsWith("PADRAO:")
+                    ? `padrão de bolinhas ${os.device.unlockCode.slice(7).split("-").join(" → ")}`
+                    : os.device.unlockCode}
+                </strong>
               </p>
             )}
           </Card>

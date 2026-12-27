@@ -1,9 +1,15 @@
 import fs from "fs";
 import path from "path";
-import { dataDir, deviceHash, getActivatedLicense } from "./license";
+import { dataDir, deviceHash, getActivatedLicense, hasCompletoPlan } from "./license";
 import { prisma } from "./prisma";
 import { ensurePublicToken } from "./actions/helpers";
 import { writePrivateFileSync } from "./secure-file";
+import {
+  buildTrackingPayload,
+  type TrackingOrderPayload,
+  type TrackingShop,
+} from "./tracking-payload";
+import { parseBusinessHours } from "./business-hours";
 
 // Acompanhar OS (Fase B): espelha um resumo MÍNIMO de cada OS na nuvem
 // (Edge Function `tracking` do projeto Assistec-Nuvem) para o cliente
@@ -12,10 +18,14 @@ import { writePrivateFileSync } from "./secure-file";
 // e mantém os dados atualizados sozinho — a loja não cria link nem mexe
 // em hospedagem.
 //
-// O que sobe: código da OS, status, aparelho (marca/modelo), nome e
-// telefone da loja, previsão e última atualização. O que NUNCA sobe:
-// preço, nome/telefone/CPF do cliente, defeito, IMEI/série, senha e
-// foto da OS (foto fica só no PC da loja — decisão do Robert).
+// Payload v2 (27/12/2026, protótipo aprovado): código, status/etapa,
+// primeiro nome do cliente, aparelho (marca/modelo/tipo/cor), IMEI
+// mascarado (4 últimos dígitos), acessórios, defeito informado,
+// previsão, loja (nome/logo/telefone/endereço/horário) e expiração
+// do link (90 dias após entrega/cancelamento). O que NUNCA sobe:
+// preço, senha do aparelho, foto, CPF/CNPJ e telefone/email do
+// cliente. A whitelist mora em tracking-payload.ts (módulo puro,
+// testado) e é repetida na sanitização da Edge Function.
 //
 // Regras de robustez: falha de rede nunca bloqueia nem desfaz a operação
 // local. A sincronização roda em segundo plano; se falhar, a OS entra
@@ -37,16 +47,7 @@ const RETRY_MS = 60_000;
 const BATCH_THROTTLE_MS = 30 * 60 * 1000;
 const CHUNK = 100;
 
-export type TrackingOrderPayload = {
-  token: string;
-  code: string;
-  status: string;
-  deviceLabel: string;
-  shopName: string;
-  shopPhone: string;
-  forecastAt: string | null;
-  updatedAt: string;
-};
+export type { TrackingOrderPayload };
 
 function trackingApiUrl() {
   return process.env.ASSISTEC_TRACKING_API_URL?.trim() || TRACKING_API_URL_DEFAULT;
@@ -68,6 +69,11 @@ export function trackingUrl(token: string) {
 
 export function hasTrackingLicense() {
   return Boolean(getActivatedLicense());
+}
+
+/** Acompanhar OS é recurso do plano Completo. */
+export function hasTrackingPlan() {
+  return hasCompletoPlan();
 }
 
 // ---- Estado para suporte (última sincronização / último erro) -------------
@@ -113,36 +119,98 @@ type OrderRow = {
   number: string;
   publicToken: string | null;
   status: string;
+  reportedIssue: string;
+  accessoriesIn: string | null;
   estimatedReadyAt: Date | null;
+  deliveredAt: Date | null;
   updatedAt: Date;
-  device: { brand: string; model: string };
+  customer: { name: string };
+  device: {
+    type: string;
+    brand: string;
+    model: string;
+    color: string | null;
+    imei: string | null;
+    accessories: string | null;
+  };
 };
+
+// Select único das duas sincronizações (uma OS e lote). Repare no que
+// NÃO está aqui: senha do aparelho, preço/total, foto, CPF e contato
+// do cliente nem são lidos do banco para o acompanhamento.
+const ORDER_SELECT = {
+  id: true,
+  number: true,
+  publicToken: true,
+  status: true,
+  reportedIssue: true,
+  accessoriesIn: true,
+  estimatedReadyAt: true,
+  deliveredAt: true,
+  updatedAt: true,
+  customer: { select: { name: true } },
+  device: {
+    select: {
+      type: true,
+      brand: true,
+      model: true,
+      color: true,
+      imei: true,
+      accessories: true,
+    },
+  },
+} as const;
 
 async function toPayload(
   os: OrderRow,
-  shop: { name: string; phone: string }
+  shop: TrackingShop
 ): Promise<TrackingOrderPayload> {
   const token = await ensurePublicToken(os.id, os.publicToken);
-  return {
-    token,
-    code: os.number,
-    status: os.status,
-    deviceLabel: `${os.device.brand} ${os.device.model}`.trim(),
-    shopName: shop.name,
-    shopPhone: shop.phone,
-    forecastAt: os.estimatedReadyAt ? os.estimatedReadyAt.toISOString() : null,
-    updatedAt: os.updatedAt.toISOString(),
-  };
+  return buildTrackingPayload(token, os, shop);
 }
 
-async function loadShop() {
+async function loadShop(): Promise<TrackingShop> {
   const s = await prisma.settings.findUnique({
     where: { id: "main" },
-    select: { tradeName: true, companyName: true, phone: true },
+    select: {
+      tradeName: true,
+      companyName: true,
+      phone: true,
+      shopLogo: true,
+      street: true,
+      number: true,
+      neighborhood: true,
+      city: true,
+      state: true,
+      businessHours: true,
+    },
   });
+  const address = [
+    [s?.street, s?.number].filter(Boolean).join(", "),
+    s?.neighborhood,
+    [s?.city, s?.state].filter(Boolean).join("/"),
+  ]
+    .filter(Boolean)
+    .join(" — ");
+  const hours = parseBusinessHours(s?.businessHours);
   return {
     name: shopDisplayName(s?.tradeName, s?.companyName),
     phone: (s?.phone || "").trim(),
+    logo: s?.shopLogo || "",
+    address,
+    // Compacto: [fechado, abre, fecha, almoço início, almoço fim] x7.
+    // A página calcula "aberta agora" no aparelho do cliente.
+    hours: hours
+      ? JSON.stringify(
+          hours.map((d) => [
+            d.closed ? 1 : 0,
+            d.open,
+            d.close,
+            d.lunchStart || "",
+            d.lunchEnd || "",
+          ])
+        )
+      : "",
   };
 }
 
@@ -187,9 +255,25 @@ async function callTrackingApi(
 
 async function upsertOrders(orders: TrackingOrderPayload[]) {
   for (let i = 0; i < orders.length; i += CHUNK) {
+    const chunk = orders.slice(i, i + CHUNK);
+    // Logo/horário/endereço da loja vão UMA vez no bloco `shop` (a
+    // Edge Function mescla em cada OS gravada); repetir por OS
+    // estouraria o teto de tamanho da chamada num lote grande.
+    // shopName/shopPhone continuam por OS: a função antiga (antes do
+    // deploy em pacote) ignora o bloco e a página antiga segue viva.
+    const first = chunk[0];
     const result = await callTrackingApi({
       action: "upsert",
-      orders: orders.slice(i, i + CHUNK),
+      shop: first
+        ? {
+            shopName: first.shopName,
+            shopPhone: first.shopPhone,
+            shopLogo: first.shopLogo,
+            shopAddress: first.shopAddress,
+            shopHours: first.shopHours,
+          }
+        : undefined,
+      orders: chunk.map(({ shopLogo, shopAddress, shopHours, ...rest }) => rest),
     });
     if (!result.ok) return result;
   }
@@ -235,7 +319,7 @@ async function flushPending() {
  * bloqueia quem chamou (criar OS, mudar status, editar dados).
  */
 export function queueTrackingSync(workOrderId: string) {
-  if (!getActivatedLicense()) return;
+  if (!getActivatedLicense() || !hasCompletoPlan()) return;
   pendingIds.add(workOrderId);
   void flushPending();
 }
@@ -245,15 +329,7 @@ async function syncWorkOrdersByIds(ids: string[]): Promise<boolean> {
     const [orders, shop] = await Promise.all([
       prisma.workOrder.findMany({
         where: { id: { in: ids } },
-        select: {
-          id: true,
-          number: true,
-          publicToken: true,
-          status: true,
-          estimatedReadyAt: true,
-          updatedAt: true,
-          device: { select: { brand: true, model: true } },
-        },
+        select: ORDER_SELECT,
       }),
       loadShop(),
     ]);
@@ -280,38 +356,32 @@ let batchInFlight = false;
 let lastBatchAt = 0;
 
 /**
- * Re-sincroniza as OS em aberto (e as entregues nos últimos 30 dias, para
- * o status final refletir mesmo se a entrega foi feita offline). Chamado
+ * Re-sincroniza as OS em aberto (e as entregues/canceladas nos últimos
+ * 90 dias — a janela de validade do link — para o status final e a
+ * expiração refletirem mesmo se a entrega foi feita offline). Chamado
  * no layout do app, com trava de 30 minutos entre lotes; roda em segundo
  * plano e nunca quebra a navegação.
  */
 export function maybeSyncTrackingOnOpen(force = false) {
-  if (batchInFlight || !getActivatedLicense()) return;
+  if (batchInFlight || !getActivatedLicense() || !hasCompletoPlan()) return;
   const now = Date.now();
   if (!force && now - lastBatchAt < BATCH_THROTTLE_MS) return;
   lastBatchAt = now;
   batchInFlight = true;
   void (async () => {
     try {
-      const deliveredSince = new Date(now - 30 * 24 * 60 * 60 * 1000);
+      const deliveredSince = new Date(now - 90 * 24 * 60 * 60 * 1000);
       const orders = await prisma.workOrder.findMany({
         where: {
           OR: [
             { status: { notIn: ["ENTREGUE", "CANCELADA"] } },
             { status: "ENTREGUE", deliveredAt: { gte: deliveredSince } },
+            { status: "CANCELADA", updatedAt: { gte: deliveredSince } },
           ],
         },
         orderBy: { updatedAt: "desc" },
         take: 500,
-        select: {
-          id: true,
-          number: true,
-          publicToken: true,
-          status: true,
-          estimatedReadyAt: true,
-          updatedAt: true,
-          device: { select: { brand: true, model: true } },
-        },
+        select: ORDER_SELECT,
       });
       if (orders.length === 0) return;
       const shop = await loadShop();

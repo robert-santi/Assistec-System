@@ -57,3 +57,23 @@ export function PrintFormatButton({
     </span>
   );
 }
+
+// "Salvar e imprimir" do assistente Simples: a OS abre e a impressão
+// (PDF no formato escolhido) abre junto, uma vez só.
+export function AutoPrint({ href }: { href: string }) {
+  useEffect(() => {
+    const t = setTimeout(() => window.open(href, "_blank"), 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <p className="mb-4 rounded-xl border border-brass/40 bg-brass/10 px-4 py-3 text-sm">
+      OS criada. A impressão deve abrir em outra janela — se o navegador
+      segurar,{" "}
+      <a href={href} target="_blank" rel="noreferrer" className="font-bold underline">
+        clique aqui para imprimir
+      </a>
+      .
+    </p>
+  );
+}

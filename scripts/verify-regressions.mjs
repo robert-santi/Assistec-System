@@ -86,11 +86,107 @@ check("segredos fiscais fora do banco", read("src/lib/fiscal.ts").includes("fisc
 check("schema fiscal completo do produto", schema.includes("gtinTax") && schema.includes("taxUnit") && schema.includes("benefitCode"));
 check("schema guarda CPF da nota", schema.includes("recipientDocument"));
 check("init.sql fiscal v4", read("prisma/init.sql").includes("recipientDocument"));
-check("migração v4 aditiva", initDb.includes("SCHEMA_VERSION = 4") && initDb.includes("recipientDocument"));
+check("migração v5 aditiva", initDb.includes("recipientDocument") && initDb.includes("trackingEmailSentAt"));
+// Parte 1 (27/12/2026): Simples + acordeão + Área Fiscal + peça interna.
+check("migração v6 aditiva", initDb.includes("SCHEMA_VERSION = 6") && initDb.includes("uiMode") && initDb.includes("stockDeducted") && initDb.includes("fiscalBranchPreset"));
+check("backup conhece esquema v6", read("src/lib/backup.ts").includes("CURRENT_SCHEMA_VERSION = 6"));
+check("init.sql v6", read("prisma/init.sql").includes("uiMode") && read("prisma/init.sql").includes("stockDeducted"));
+check("modo salvo por usuário", read("src/lib/actions/ui-mode.ts").includes("uiMode") && schema.includes('uiMode             String   @default("GERAL")'));
+check("lateral acordeão com Área Fiscal", read("src/lib/constants.ts").includes("NAV_GROUPS") && read("src/lib/constants.ts").includes("Área Fiscal"));
+check("área fiscal só financeiro", read("src/lib/permissions.ts").includes('"/area-fiscal": FINANCE_ROLES'));
+check("preset do ramo códigos Simples", read("src/lib/actions/fiscal.ts").includes('"5102"') && read("src/lib/actions/fiscal.ts").includes('"102"') && read("src/components/fiscal-card.tsx").includes("5405"));
+check("fiscal continua desligado/homologação", schema.includes("fiscalEnabled       Boolean @default(false)"));
+check("peça interna fora do impresso", read("src/lib/pdf.ts").includes('i.type !== "PECA_INTERNA"'));
+check("peça interna fora da nota do cliente", read("src/lib/actions/invoices.ts").includes('i.type !== "PECA_INTERNA"'));
+check("peça interna baixa/estorno", read("src/lib/actions/orders.ts").includes("syncInternalParts") && read("src/lib/actions/orders.ts").includes("stockDeducted"));
+check("senha do aparelho fora do PDF/nuvem", !read("src/lib/pdf.ts").includes("unlockCode") && !read("src/lib/tracking-sync.ts").includes("unlockCode") && !read("src/lib/owner-sync.ts").includes("unlockCode"));
+check("produto fiscal só financeiro no servidor", read("src/lib/actions/inventory.ts").includes("canSeeFinance") && read("src/lib/actions/inventory.ts").includes("FISCAL_FIELDS"));
 check("CPF opcional validado", read("src/lib/fiscal-product.ts").includes("validRecipientDocument"));
 check("tela CPF na nota", read("src/components/fiscal-issue-button.tsx").includes("CPF na nota?"));
 check("NFC-e sem CPF omite destinatário", read("src/lib/fiscal.ts").includes("state_registration_indicator: 9"));
 check("produto incompleto barra emissão", read("src/lib/fiscal.ts").includes("incompleto para emitir"));
+
+
+// Planos Essencial x Completo (27/12/2026): trava no app e no servidor,
+// plano antigo/desconhecido vale Completo, teste é Completo.
+const license = read("src/lib/license.ts");
+check("plano antigo vale Completo", license.includes('includes("essencial")') && license.includes('return "completo"'));
+check("teste é Completo", license.includes('status.kind === "trial") return "completo"'));
+check("backup nuvem trava Essencial", read("src/lib/cloud-backup.ts").includes("!hasCompletoPlan()"));
+check("tracking trava Essencial", read("src/lib/tracking-sync.ts").includes("hasCompletoPlan"));
+check("painel trava Essencial", read("src/lib/owner-sync.ts").includes("hasCompletoPlan"));
+check("fiscal trava Essencial", read("src/lib/actions/fiscal.ts").includes("PLAN_LOCKED_MESSAGE"));
+for (const fn of ["cloud-backup", "tracking", "owner-panel"]) {
+  check(`Edge ${fn} recusa Essencial`, read(`supabase/functions/${fn}/index.ts`).includes("plan_essencial"));
+}
+check("cartão Completo com WhatsApp de venda", read("src/components/plan-lock.tsx").includes("5551993508168"));
+// Email: guia Gmail + link de acompanhamento uma vez por OS.
+check("guia senha de app Gmail", read("src/components/system-cards.tsx").includes("myaccount.google.com/apppasswords"));
+check("senha Gmail 16 letras validada", read("src/lib/actions/system.ts").includes("{16}"));
+check("email acompanhamento uma vez por OS", read("src/lib/email.ts").includes("trackingEmailSentAt") && read("src/lib/email.ts").includes("notifyTrackingByEmail"));
+check("email acompanhamento sem dado sensível", !read("src/lib/email.ts").split("notifyTrackingByEmail")[1].includes("reportedIssue"));
+check("reenviar link na OS", read("src/components/share-os.tsx").includes("Reenviar link por email"));
+check("schema email acompanhamento", schema.includes("trackingEmailStatus"));
+
+// Acompanhar OS v2 (Parte 2, 27/12/2026): whitelist do payload público.
+// Senha/preço/foto/CPF nunca sobem; IMEI só mascarado; código sozinho
+// não consulta; link expira 90 dias após entrega/cancelamento.
+const trackingPayload = read("src/lib/tracking-payload.ts");
+const trackingSync = read("src/lib/tracking-sync.ts");
+const trackingEdge = read("supabase/functions/tracking/index.ts");
+const trackingPage = read("tracking-page/index.html");
+for (const proibido of ["unlockCode", "passwordHash", "document:", "total:", "photos"]) {
+  check(`payload tracking sem ${proibido}`, !trackingPayload.includes(proibido));
+  check(`edge tracking sem ${proibido}`, !trackingEdge.includes(proibido));
+}
+check("tracking-sync não lê senha/preço/foto/CPF", !/unlockCode|total: true|photos:|document: true/.test(trackingSync));
+check("IMEI mascarado no app e na edge", trackingPayload.includes("slice(-4)") && trackingEdge.includes("cleanImeiMasked"));
+check("primeiro nome só", trackingPayload.includes("firstName") && trackingEdge.includes('split(" ")[0]'));
+check("8 etapas mapeadas", trackingPayload.includes("CONTROLE_QUALIDADE: 6") && trackingPage.includes("Controle de qualidade"));
+check("expiração 90 dias", trackingPayload.includes("TRACKING_EXPIRY_DAYS = 90") && trackingEdge.includes("EXPIRY_MS") && trackingEdge.includes('"expired"'));
+check("getByCode escopado por loja", trackingEdge.includes("getByCode") && trackingEdge.includes("license_id=eq."));
+check("página tracking sem CDN", !/https:\/\/(cdn|fonts|unpkg|jsdelivr)/.test(trackingPage));
+check("página tracking botão WhatsApp verde", trackingPage.includes("btn-wa") && trackingPage.includes("wa.me/"));
+check("teste do payload existe", existsSync(join(root, "scripts/test-tracking-payload.ts")));
+// Landing v2 integrada (offline, sem deploy): planos aprovados, demo
+// como prévia, fiscal honesto, WhatsApp de venda, sem CDN.
+const landing = read("landing-page/index.html");
+check("landing planos aprovados", landing.includes("49,90") && landing.includes("79,90") && landing.includes("15 dias"));
+check("landing WhatsApp de venda", landing.includes("5551993508168") && landing.includes("(51) 99350-8168"));
+check("landing demo é prévia", landing.includes("prévia interativa") && landing.includes("não é o Assistec completo"));
+check("landing fiscal honesto", landing.includes("em homologação") && landing.includes("Área Fiscal"));
+check("landing download release atual", landing.includes("releases/latest"));
+check("landing sem CDN/fonte externa", !/fonts\.googleapis|cdn\.|unpkg|jsdelivr/.test(landing));
+check("landing sem painel do dono (nome velho)", !landing.includes("painel do dono"));
+
+
+
+// Painel Fase 1 (Parte 3, 27/12/2026): login do dono + relatórios leitura.
+// Senha/hash local nunca sobe; hash forte no servidor; sessão revogável.
+const ownerSync = read("src/lib/owner-sync.ts");
+const ownerReports = read("src/lib/owner-reports.ts");
+const ownerEdge = read("supabase/functions/owner-panel/index.ts");
+const ownerPage = read("owner-panel-page/index.html");
+for (const proibido of ["passwordHash", "unlockCode", "costPrice", "reportedIssue", "photos"]) {
+  check(`espelho painel sem ${proibido}`, !ownerSync.includes(proibido) && !ownerReports.includes(proibido));
+}
+check("relatórios 90 dias no espelho", ownerSync.includes("buildOwnerReports") && ownerReports.includes("REPORT_PERIOD_DAYS = 90"));
+check("comissão sobre venda, sem custo", ownerReports.includes("commissionPercent") && ownerReports.includes("retailValue"));
+check("conta do dono só ADMIN no app", read("src/lib/actions/system.ts").includes("saveOwnerPanelAccountAction") && read("src/lib/actions/system.ts").split("saveOwnerPanelAccountAction")[1].includes("requireAdmin"));
+check("senha do painel não grava local", !read("src/lib/owner-account.ts").includes("password:") || read("src/lib/owner-account.ts").includes("nunca fica gravada"));
+check("edge PBKDF2 600k", ownerEdge.includes("PBKDF2_ITERATIONS = 600_000") && ownerEdge.includes("pbkdf2-sha256"));
+check("edge login email genérico", ownerEdge.includes("invalid_credentials") && ownerEdge.includes("dummyPasswordVerify"));
+check("edge sessão opaca revogável", ownerEdge.includes("owner_sessions") && ownerEdge.includes("revokeAllSessions") && ownerEdge.includes("token_hash"));
+check("edge auditoria sem email cru", ownerEdge.includes("owner_audit_log") && ownerEdge.includes("email_hash"));
+check("edge recuperação pela chave", ownerEdge.includes("account_reset_with_key"));
+check("edge relatórios whitelist", ownerEdge.includes("sanitizeReports"));
+check("migração painel fase1 RLS sem policy", read("supabase/migrations/20261227-assistec-nuvem-painel-fase1.sql").includes("enable row level security") && !/create policy/i.test(read("supabase/migrations/20261227-assistec-nuvem-painel-fase1.sql")));
+check("página painel login email+chave", ownerPage.includes("login_email") && ownerPage.includes("account_reset_with_key"));
+check("página painel relatórios+período", ownerPage.includes("data-period") && ownerPage.includes("Somente leitura"));
+check("página painel sem CDN", !/fonts\.googleapis|cdn\.|unpkg|jsdelivr/.test(ownerPage));
+check("página painel logout revoga", ownerPage.includes('action: "logout"'));
+check("teste do painel existe", existsSync(join(root, "scripts/test-owner-panel.ts")));
+check("deploy do painel documentado", existsSync(join(root, "PAINEL-FASE1-DEPLOY.md")));
 
 if (failures) {
   console.error(`\n${failures} check(s) de regressão falharam.`);

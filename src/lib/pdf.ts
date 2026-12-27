@@ -262,7 +262,8 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   page.drawText("Unit.", { x: 400, y: y - 11, size: 8, font: bold, color: rgb(1, 1, 1) });
   page.drawText("Total", { x: 490, y: y - 11, size: 8, font: bold, color: rgb(1, 1, 1) });
   y -= 28;
-  for (const item of os.items) {
+  // Peça interna é só baixa/custo: nunca aparece no impresso do cliente.
+  for (const item of os.items.filter((i) => i.type !== "PECA_INTERNA")) {
     page.drawText(item.type === "PECA" ? "Peca" : "Serv.", { x: 42, y, size: 8, font, color: ink });
     page.drawText(item.description.slice(0, 48), { x: 90, y, size: 8, font, color: ink });
     page.drawText(String(item.qty), { x: 360, y, size: 8, font, color: ink });
@@ -785,9 +786,10 @@ async function buildOsReceipt(id: string, widthMm: number) {
   lines.push({ kind: "sep" }, { kind: "text", text: "DEFEITO RELATADO", bold: true }, { kind: "text", text: os.reportedIssue });
   if (os.diagnosis) lines.push({ kind: "text", text: "DIAGNOSTICO", bold: true }, { kind: "text", text: os.diagnosis });
   if (os.solution) lines.push({ kind: "text", text: "SERVICO", bold: true }, { kind: "text", text: os.solution });
-  if (os.items.length) {
+  const billableItems = os.items.filter((i) => i.type !== "PECA_INTERNA");
+  if (billableItems.length) {
     lines.push({ kind: "sep" }, { kind: "text", text: "ITENS", bold: true });
-    for (const item of os.items) {
+    for (const item of billableItems) {
       lines.push({
         kind: "pair",
         left: `${item.qty}x ${item.description}`,

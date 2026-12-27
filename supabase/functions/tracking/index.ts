@@ -15,13 +15,25 @@
 // - { action: "delete", licenseKey, deviceHash, tokens: [...] }
 //     Autenticada, mesmo padrão. Apaga só linhas da própria licença.
 // - { action: "get", token }
-//     Pública: devolve só o payload mínimo daquela OS, ou 404. O token
-//     aleatório (24 chars base64url) é a senha do link.
+//     Pública: devolve só o payload daquela OS, ou 404. O token
+//     aleatório (24 chars base64url) é a senha do link. Link expirado
+//     (90 dias após entrega/cancelamento) devolve 410 e a linha é
+//     apagada na leitura (minimização LGPD).
+// - { action: "getByCode", token, code }
+//     Pública, mas escopada: o token válido identifica a loja e o
+//     código só procura OS da MESMA loja ("consultar outro código").
+//     Código sozinho nunca consulta: OS-042 é adivinhável entre lojas.
 //
-// O payload é sanitizado com whitelist antes de gravar: código, status,
-// aparelho (marca/modelo), nome/telefone da loja, previsão e atualização.
-// Sem preço, sem nome/telefone/CPF do cliente, sem defeito, sem
-// IMEI/série e sem foto. A tabela tracking_orders tem RLS ligada e
+// Payload v2 (27/12/2026) sanitizado com whitelist antes de gravar e
+// de novo na saída: código, status/etapa, primeiro nome do cliente,
+// aparelho (marca/modelo/tipo/cor), IMEI mascarado (4 últimos
+// dígitos), acessórios, defeito informado, previsão, loja
+// (nome/logo/telefone/endereço/horário) e expiração. Sem preço, sem
+// senha do aparelho, sem foto, sem CPF/CNPJ e sem telefone/email do
+// cliente. Compatível com o app/página antigos na transição: campos
+// novos são opcionais e os antigos (code/status/deviceLabel/
+// shopName/shopPhone/forecastAt/updatedAt) continuam no payload.
+// A tabela tracking_orders tem RLS ligada e
 // nenhuma policy: acesso só por esta função com a chave secret.
 //
 // verify_jwt fica desligado no deploy (publishable não é JWT), igual às
@@ -71,15 +83,45 @@ type LicensePayload = {
   e: string | null;
 };
 
+// Plano assinado na chave (payload.p): "essencial" não usa nuvem;
+// "completo" e planos antigos (vitalicia/assinatura/meses) usam —
+// compatibilidade com chaves emitidas antes dos planos (27/12/2026).
+function isEssencialPlan(payload: LicensePayload): boolean {
+  const normalized = String(payload.p || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return normalized.includes("essencial");
+}
+
 type TrackingPayload = {
+  v: number;
   code: string;
   status: string;
+  stage: number;
+  customerFirstName: string;
   deviceLabel: string;
+  deviceType: string;
+  deviceColor: string;
+  imeiMasked: string;
+  accessories: string;
+  reportedIssue: string;
   shopName: string;
   shopPhone: string;
+  shopLogo: string;
+  shopAddress: string;
+  shopHours: string;
   forecastAt: string | null;
+  expiresAt: string | null;
   updatedAt: string;
 };
+
+const STATUS_STAGE: Record<string, number> = {
+  ABERTA: 0, TRIAGEM: 1, DIAGNOSTICO: 2, AGUARDANDO_APROVACAO: 3,
+  AGUARDANDO_PECA: 4, EM_REPARO: 5, CONTROLE_QUALIDADE: 6,
+  PRONTA: 7, ENTREGUE: 7, GARANTIA: -1, CANCELADA: -1,
+};
+const EXPIRY_MS = 90 * 24 * 60 * 60 * 1000;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -276,8 +318,56 @@ function cleanIsoDate(value: unknown): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+function cleanLogo(value: unknown): string {
+  // Só data URL de imagem pequena; URL externa nunca (a página não
+  // carrega imagem de terceiro e logo grande estoura o payload).
+  if (typeof value !== "string" || value.length > 48_000) return "";
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)
+    ? value
+    : "";
+}
+
+function cleanHours(value: unknown): string {
+  if (typeof value !== "string" || value.length > 600) return "";
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed) || parsed.length !== 7) return "";
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+    for (const day of parsed) {
+      if (!Array.isArray(day) || day.length !== 5) return "";
+      if (day[0] !== 0 && day[0] !== 1) return "";
+      if (!time.test(String(day[1])) || !time.test(String(day[2]))) return "";
+      if (day[3] !== "" && !time.test(String(day[3]))) return "";
+      if (day[4] !== "" && !time.test(String(day[4]))) return "";
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return "";
+  }
+}
+
+function cleanImeiMasked(value: unknown): string {
+  // Aceita só o formato mascarado; IMEI inteiro enviado por engano
+  // (app velho/bug) é reduzido aos 4 últimos dígitos aqui.
+  const digits = typeof value === "string" ? value.replace(/\D/g, "") : "";
+  return digits.length >= 4 ? `••• ••• ${digits.slice(-4)}` : "";
+}
+
+function sanitizeShop(raw: unknown): Partial<TrackingPayload> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const o = raw as Record<string, unknown>;
+  return {
+    shopName: cleanText(o.shopName, 120),
+    shopPhone: cleanText(o.shopPhone, 24).replace(/[^\d+()\- ]/g, ""),
+    shopLogo: cleanLogo(o.shopLogo),
+    shopAddress: cleanText(o.shopAddress, 200),
+    shopHours: cleanHours(o.shopHours),
+  };
+}
+
 function sanitizeOrder(
   raw: unknown,
+  shop: Partial<TrackingPayload> = {},
 ): { token: string; payload: TrackingPayload } | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
@@ -285,21 +375,48 @@ function sanitizeOrder(
   if (!TOKEN_RE.test(token)) return null;
   const status = typeof o.status === "string" ? o.status.trim().toUpperCase() : "";
   if (!OS_STATUSES.has(status)) return null;
-  const code = cleanText(o.code, 32);
+  const code = cleanText(o.code, 32).toUpperCase();
   if (!code) return null;
+  const updatedAt = cleanIsoDate(o.updatedAt) || new Date().toISOString();
+  // Expiração: a que o app mandou; payload antigo de OS encerrada
+  // expira 90 dias depois da última atualização (transição).
+  let expiresAt = cleanIsoDate(o.expiresAt);
+  if (!expiresAt && (status === "ENTREGUE" || status === "CANCELADA")) {
+    expiresAt = new Date(new Date(updatedAt).getTime() + EXPIRY_MS).toISOString();
+  }
+  if (status !== "ENTREGUE" && status !== "CANCELADA") expiresAt = null;
+  const own = sanitizeShop(o);
   return {
     token,
     payload: {
+      v: 2,
       code,
       status,
+      stage: STATUS_STAGE[status] ?? -1,
+      // Primeiro nome só: corta no primeiro espaço mesmo se vier inteiro.
+      customerFirstName: cleanText(o.customerFirstName, 60).split(" ")[0].slice(0, 30),
       deviceLabel: cleanText(o.deviceLabel, 120),
-      shopName: cleanText(o.shopName, 120) || "Assistência técnica",
-      // Só dígitos e sinais de telefone; a página formata e monta o wa.me.
-      shopPhone: cleanText(o.shopPhone, 24).replace(/[^\d+()\- ]/g, ""),
+      deviceType: cleanText(o.deviceType, 40),
+      deviceColor: cleanText(o.deviceColor, 60),
+      imeiMasked: cleanImeiMasked(o.imeiMasked),
+      accessories: cleanText(o.accessories, 200),
+      reportedIssue: cleanText(o.reportedIssue, 500),
+      shopName: own.shopName || shop.shopName || "Assistência técnica",
+      shopPhone: own.shopPhone || shop.shopPhone || "",
+      shopLogo: own.shopLogo || shop.shopLogo || "",
+      shopAddress: own.shopAddress || shop.shopAddress || "",
+      shopHours: own.shopHours || shop.shopHours || "",
       forecastAt: cleanIsoDate(o.forecastAt),
-      updatedAt: cleanIsoDate(o.updatedAt) || new Date().toISOString(),
+      expiresAt,
+      updatedAt,
     },
   };
+}
+
+function isExpired(payload: TrackingPayload): boolean {
+  return Boolean(
+    payload.expiresAt && new Date(payload.expiresAt).getTime() <= Date.now(),
+  );
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -347,7 +464,7 @@ function rateLimited(): Response {
 async function authenticate(
   body: Record<string, unknown>,
 ): Promise<
-  | { ok: true; licenseId: string }
+  | { ok: true; licenseId: string; essencial: boolean }
   | { ok: false; response: Response }
 > {
   const deviceHash = typeof body.deviceHash === "string"
@@ -367,7 +484,11 @@ async function authenticate(
   if (!active.ok) {
     return { ok: false, response: json({ ok: false, reason: active.reason }, 403) };
   }
-  return { ok: true, licenseId: (parsed.payload.id as string).toLowerCase() };
+  return {
+    ok: true,
+    licenseId: (parsed.payload.id as string).toLowerCase(),
+    essencial: isEssencialPlan(parsed.payload),
+  };
 }
 
 async function handleRequest(req: Request): Promise<Response> {
@@ -402,7 +523,7 @@ async function handleRequest(req: Request): Promise<Response> {
   try {
     // Leitura pública pelo token (link do cliente). Sem licença: o token
     // aleatório é a credencial, e a resposta é só o payload mínimo.
-    if (action === "get") {
+    if (action === "get" || action === "getByCode") {
       // Leitura pública pelo token: 300/h por IP (cliente abre o link e
       // atualiza algumas vezes; NAT de loja/shopping continua folgado).
       if (!(await rateAllowed(await ipRateKey("tracking_get", req), 300, 3600))) {
@@ -413,7 +534,7 @@ async function handleRequest(req: Request): Promise<Response> {
         return json({ ok: false, reason: "not_found" }, 404);
       }
       const res = await restFetch(
-        `tracking_orders?token=eq.${encodeURIComponent(token)}&select=payload,updated_at&limit=1`,
+        `tracking_orders?token=eq.${encodeURIComponent(token)}&select=token,license_id,payload,updated_at&limit=1`,
         { method: "GET" },
       );
       if (!res.ok) throw new Error(`tracking get failed ${res.status}`);
@@ -421,10 +542,41 @@ async function handleRequest(req: Request): Promise<Response> {
       if (!Array.isArray(rows) || rows.length === 0) {
         return json({ ok: false, reason: "not_found" }, 404);
       }
+      let row = rows[0];
+      if (action === "getByCode") {
+        // "Consultar outro código": o código só procura dentro da loja
+        // do token apresentado — nunca entre lojas.
+        const code = cleanText(body.code, 32).toUpperCase();
+        if (!code) return json({ ok: false, reason: "not_found" }, 404);
+        const byCode = await restFetch(
+          `tracking_orders?license_id=eq.${encodeURIComponent(String(row.license_id))}` +
+            `&payload->>code=eq.${encodeURIComponent(code)}` +
+            `&select=token,license_id,payload,updated_at&limit=1`,
+          { method: "GET" },
+        );
+        if (!byCode.ok) throw new Error(`tracking getByCode failed ${byCode.status}`);
+        const found = await byCode.json() as Array<Record<string, unknown>>;
+        if (!Array.isArray(found) || found.length === 0) {
+          return json({ ok: false, reason: "not_found" }, 404);
+        }
+        row = found[0];
+      }
       // Re-sanitiza na saída também: mesmo que algo estranho tenha sido
-      // gravado, a página pública só recebe os campos mínimos.
-      const clean = sanitizeOrder({ token, ...(rows[0].payload as object) });
+      // gravado, a página pública só recebe os campos da whitelist.
+      const clean = sanitizeOrder({
+        token: String(row.token || token),
+        ...(row.payload as object),
+      });
       if (!clean) return json({ ok: false, reason: "not_found" }, 404);
+      if (isExpired(clean.payload)) {
+        // Link vencido: apaga a linha (não guarda dado pessoal além do
+        // prazo) e responde 410 para a página explicar.
+        await restFetch(
+          `tracking_orders?token=eq.${encodeURIComponent(clean.token)}`,
+          { method: "DELETE", headers: { Prefer: "return=minimal" } },
+        ).catch(() => null);
+        return json({ ok: false, reason: "expired" }, 410);
+      }
       return json({ ok: true, order: clean.payload });
     }
 
@@ -457,13 +609,19 @@ async function handleRequest(req: Request): Promise<Response> {
         return json({ ok: true, deleted: Array.isArray(rows) ? rows.length : 0 });
       }
 
+      // Plano Essencial não espelha OS nova; apagar continua liberado.
+      if (auth.essencial) {
+        return json({ ok: false, reason: "plan_essencial" }, 403);
+      }
+
       // upsert
       const rawOrders = Array.isArray(body.orders) ? body.orders : [];
       if (rawOrders.length > MAX_ORDERS_PER_CALL) {
         return json({ ok: false, reason: "too_many_orders" }, 400);
       }
+      const shop = sanitizeShop(body.shop);
       const orders = rawOrders
-        .map(sanitizeOrder)
+        .map((raw) => sanitizeOrder(raw, shop))
         .filter((o): o is { token: string; payload: TrackingPayload } => o !== null);
       if (orders.length === 0) {
         return json({ ok: true, saved: 0, skipped: rawOrders.length });

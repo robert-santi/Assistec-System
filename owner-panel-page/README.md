@@ -1,20 +1,28 @@
 # Painel do administrador — página (PWA)
 
-Página única e genérica onde o administrador da loja entra com a **chave de
-licença** e vê, do celular ou do computador: ordens de serviço (com
-filtro por status e busca), caixa (vendas/recebido de hoje, 7/30 dias,
-por forma de pagamento, vendas e movimentações recentes) e estoque
-(total, estoque baixo em destaque e busca). HTML/CSS/JS estático, sem
-build, instalável como app (PWA: `manifest.json` + `sw.js`).
+Página única e genérica onde o dono da loja entra com **email e senha
+próprios do painel** (criados no app, Configurações → Painel do
+administrador) **ou** com a **chave de licença**, e vê, do celular ou do
+computador, somente leitura: relatórios de hoje/7/30/90 dias (vendas,
+recebido por forma de pagamento, comissão estimada por vendedor, OS e
+tempo médio), ordens de serviço (filtro por status e busca), caixa,
+financeiro (a receber/pagar) e estoque (valor a preço de venda, baixo,
+mais vendidos e busca). HTML/CSS/JS estático, sem build e sem CDN,
+instalável como app (PWA: `manifest.json` + `sw.js`). Fase 1 do painel
+vivo (27/12/2026); ordem de deploy em `../PAINEL-FASE1-DEPLOY.md`.
 
 Ela chama `POST` na Edge Function `owner-panel` do projeto Supabase
 **Assistec-Nuvem**:
 
-- `{action:"login", licenseKey}` → `{ok, session, expiresAt, shopName}`
-  (a chave de licença **não** fica salva no aparelho; só a sessão, com
-  expiração, e o botão **Sair** apaga).
-- `{action:"dashboard", session}` → loja, `syncedAt`, OS, caixa e
-  estoque. A página atualiza sozinha a cada 60s e no botão **Atualizar**.
+- `{action:"login_email", email, password}` ou
+  `{action:"login", licenseKey}` → `{ok, session, expiresAt, shopName}`
+  (senha/chave **não** ficam salvas no aparelho; só a sessão de 4h, e o
+  botão **Sair** revoga a sessão no servidor). Erro de login é genérico.
+- `{action:"account_reset_with_key", licenseKey, email, password}` →
+  recuperação de senha pela chave, derrubando as sessões abertas.
+- `{action:"dashboard", session}` → loja, `syncedAt`, relatórios, OS,
+  caixa, financeiro e estoque. A página atualiza sozinha a cada 60s e
+  no botão **Atualizar**.
 
 Quem alimenta os dados é o programa desktop, automaticamente. Se a loja
 ainda não sincronizou, o login responde `not_synced` e a página orienta
@@ -40,6 +48,6 @@ o administrador a abrir o Assistec atualizado no PC da loja com a licença ativa
    entrando com uma chave de licença real, com o programa da loja
    aberto e sincronizado.
 
-Depois disso, nada mais é manual: cada loja entra com a própria chave e
-vê só os próprios dados. No celular, o navegador oferece **Instalar o
+Depois disso, nada mais é manual: cada loja entra com o próprio acesso
+e vê só os próprios dados. No celular, o navegador oferece **Instalar o
 painel** (ou "Adicionar à tela inicial") para virar app.

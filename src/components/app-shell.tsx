@@ -11,7 +11,7 @@ import {
   ShoppingCart,
   Users,
 } from "lucide-react";
-import { Sidebar } from "./sidebar";
+import { Sidebar, type SidebarCounts } from "./sidebar";
 import { OpenBadge } from "./business-hours";
 import { UserSwitcher } from "./user-switcher";
 import type { UserOption } from "./user-picker";
@@ -31,23 +31,47 @@ export function AppShell({
   users = [],
   companyName,
   businessHours = "",
+  initialMode = "GERAL",
+  counts = { prontas: 0, aguardandoPeca: 0, estoqueBaixo: 0 },
   children,
 }: {
   user: { id: string; name: string; role: string; roleKey: string };
   users?: UserOption[];
   companyName: string;
   businessHours?: string;
+  initialMode?: "GERAL" | "SIMPLES";
+  counts?: SidebarCounts;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openForPath, setOpenForPath] = useState<string | null>(null);
+  const [modeOverride, setMode] = useState<"GERAL" | "SIMPLES" | null>(null);
+  const mode = modeOverride ?? initialMode;
+  const [collapsed, setCollapsed] = useState(false);
+  const simples = mode === "SIMPLES";
+  const rail = simples && collapsed;
+
+  useEffect(() => {
+    try {
+      // Preferência da lateral recolhida mora no localStorage.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCollapsed(localStorage.getItem("assistec-simples-recolhida") === "1");
+    } catch { /* sem localStorage: expandida */ }
+  }, []);
+  const toggleCollapsed = () => {
+    setCollapsed((v) => {
+      try {
+        localStorage.setItem("assistec-simples-recolhida", v ? "0" : "1");
+      } catch { /* vale só nesta sessão */ }
+      return !v;
+    });
+  };
   const [q, setQ] = useState("");
   const path = usePathname();
   const router = useRouter();
   const pos = path.startsWith("/caixa");
-
-  useEffect(() => {
-    setOpen(false);
-  }, [path]);
+  // Menu móvel fecha sozinho ao navegar (aberto só na rota atual).
+  const open = openForPath === path;
+  const setOpen = (v: boolean) => setOpenForPath(v ? path : null);
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -75,13 +99,20 @@ export function AppShell({
           "fixed inset-y-0 left-0 z-50 w-[min(280px,88vw)] transform transition-transform duration-200",
           pos
             ? "shadow-[24px_0_60px_rgba(0,0,0,0.55)] lg:w-[280px]"
-            : "lg:static lg:z-auto lg:w-[260px] lg:shrink-0 lg:translate-x-0",
+            : rail
+              ? "lg:static lg:z-auto lg:w-[76px] lg:shrink-0 lg:translate-x-0"
+              : "lg:static lg:z-auto lg:w-[260px] lg:shrink-0 lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full"
         )}
       >
         <Sidebar
           user={user}
           companyName={companyName}
+          mode={mode}
+          onModeChange={setMode}
+          collapsed={collapsed}
+          onToggleCollapsed={toggleCollapsed}
+          counts={counts}
           showClose={pos}
           onClose={() => setOpen(false)}
         />
@@ -130,7 +161,13 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 lg:pb-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+        <main
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 lg:pb-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
+            simples &&
+              "bg-[radial-gradient(900px_480px_at_85%_-10%,color-mix(in_srgb,var(--brass)_16%,transparent),transparent_60%),radial-gradient(700px_420px_at_-10%_110%,color-mix(in_srgb,var(--brass-2)_12%,transparent),transparent_60%)]"
+          )}
+        >
           {children}
         </main>
 

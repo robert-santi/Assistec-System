@@ -21,7 +21,7 @@ export default async function AppLayout({
   // Senha temporária definida pelo admin: troca obrigatória antes do painel.
   const me = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { mustChangePassword: true, role: true },
+    select: { mustChangePassword: true, role: true, uiMode: true },
   });
   if (me?.mustChangePassword) redirect("/trocar-senha");
   // Backup na nuvem diário (Fase A): dispara em segundo plano, sem travar
@@ -33,7 +33,7 @@ export default async function AppLayout({
   // Painel do dono: espelha o snapshot da loja (OS/caixa/estoque) e arma
   // a repetição de 2 minutos com o programa aberto.
   maybeSyncOwnerOnOpen();
-  const [settings, users] = await Promise.all([
+  const [settings, users, prontas, aguardandoPeca, estoqueBaixoRows] = await Promise.all([
     prisma.settings.findUnique({
       where: { id: "main" },
       select: { tradeName: true, businessHours: true },
@@ -44,6 +44,12 @@ export default async function AppLayout({
       orderBy: { name: "asc" },
       select: { id: true, name: true, role: true },
     }),
+    // Selos da lateral (Simples): contagens úteis do dia a dia.
+    prisma.workOrder.count({ where: { status: "PRONTA" } }),
+    prisma.workOrder.count({ where: { status: "AGUARDANDO_PECA" } }),
+    prisma.$queryRawUnsafe<{ total: number }[]>(
+      "SELECT COUNT(*) AS total FROM Product WHERE active = 1 AND stock <= minStock"
+    ),
   ]);
   return (
     <AppShell
@@ -56,6 +62,12 @@ export default async function AppLayout({
       users={users}
       companyName={settings?.tradeName?.trim() || "Assistec System"}
       businessHours={settings?.businessHours || ""}
+      initialMode={me?.uiMode === "SIMPLES" ? "SIMPLES" : "GERAL"}
+      counts={{
+        prontas,
+        aguardandoPeca,
+        estoqueBaixo: Number(estoqueBaixoRows[0]?.total || 0),
+      }}
     >
       {children}
     </AppShell>

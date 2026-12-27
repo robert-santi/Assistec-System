@@ -7,7 +7,7 @@ const path = require("path");
 // Versão do esquema gravada em PRAGMA user_version. Banco de versão maior
 // que esta (backup de programa mais novo) não é migrado nem restaurado:
 // abrir com código velho poderia corromper dado novo.
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 6;
 
 const INDEXES = [
   ["Customer_name_idx", "Customer", "name"],
@@ -307,6 +307,50 @@ async function migrate(prisma) {
     if (!fdNames.has(col)) {
       await prisma.$executeRawUnsafe(`ALTER TABLE FiscalDocument ADD COLUMN ${col} TEXT`);
     }
+  }
+  // Email de acompanhamento ao entrar na bancada (v5, aditivo): registro
+  // do envio único por OS. OS antiga fica sem registro e não recebe
+  // email retroativo (o gatilho é criar/entrar na bancada).
+  const woCols5 = await prisma.$queryRawUnsafe("PRAGMA table_info(WorkOrder)");
+  const woNames5 = new Set((woCols5 || []).map((c) => c.name));
+  for (const [col, type] of [
+    ["trackingEmailSentAt", "DATETIME"],
+    ["trackingEmailStatus", "TEXT"],
+    ["trackingEmailError", "TEXT"],
+  ]) {
+    if (!woNames5.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE WorkOrder ADD COLUMN ${col} ${type}`);
+      console.log(`Migração: WorkOrder.${col} adicionada.`);
+    }
+  }
+  // Parte 1 (v6, aditivo): modo Geral/Simples por usuário, peça interna
+  // da OS (baixa/estorno) e preset fiscal do ramo. Nada é apagado;
+  // usuário antigo nasce no Geral e item antigo sem baixa interna.
+  const ucols6 = await prisma.$queryRawUnsafe("PRAGMA table_info(User)");
+  const unames6 = new Set((ucols6 || []).map((c) => c.name));
+  if (!unames6.has("uiMode")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE User ADD COLUMN uiMode TEXT NOT NULL DEFAULT 'GERAL'"
+    );
+    console.log("Migração: User.uiMode adicionada.");
+  }
+  const itemCols6 = await prisma.$queryRawUnsafe("PRAGMA table_info(WorkOrderItem)");
+  const itemNames6 = new Set((itemCols6 || []).map((c) => c.name));
+  for (const col of ["stockDeducted", "isWarranty"]) {
+    if (!itemNames6.has(col)) {
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE WorkOrderItem ADD COLUMN ${col} BOOLEAN NOT NULL DEFAULT false`
+      );
+      console.log(`Migração: WorkOrderItem.${col} adicionada.`);
+    }
+  }
+  const setCols6 = await prisma.$queryRawUnsafe("PRAGMA table_info(Settings)");
+  const setNames6 = new Set((setCols6 || []).map((c) => c.name));
+  if (!setNames6.has("fiscalBranchPreset")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE Settings ADD COLUMN fiscalBranchPreset TEXT NOT NULL DEFAULT ''"
+    );
+    console.log("Migração: Settings.fiscalBranchPreset adicionada.");
   }
   if (version < SCHEMA_VERSION) {
     await prisma.$executeRawUnsafe(`PRAGMA user_version = ${SCHEMA_VERSION}`);

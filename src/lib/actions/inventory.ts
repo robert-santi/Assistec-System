@@ -13,10 +13,26 @@ import {
   qtyPositive,
 } from "@/lib/validation";
 import { onlyDigits, validGtin } from "@/lib/fiscal-product";
+import { canSeeFinance } from "@/lib/permissions";
+
+const FISCAL_FIELDS = [
+  "ncm", "cfop", "csosn", "icmsCst", "origin", "cest", "unit", "taxUnit",
+  "taxQtyFactor", "gtinTax", "pisCst", "cofinsCst", "ipiCst",
+  "benefitCode", "exTipi", "icmsRate", "fcpRate", "ipiRate", "pisRate",
+  "cofinsRate", "creditRate", "baseReduction",
+] as const;
 
 export async function upsertProduct(formData: FormData) {
-  await currentUser();
+  const user = await currentUser();
   const id = formStr(formData, "id");
+  // Aba Fiscal é só ADMIN/FINANCEIRO: atendente/técnico cadastra nas
+  // abas Dados/Preços e o fiscal já cadastrado é preservado (campo
+  // fiscal enviado por quem não pode ver é ignorado no servidor).
+  const me = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { role: true },
+  });
+  const canFiscal = canSeeFinance(me?.role || "");
   const data = {
     sku: formStr(formData, "sku"),
     name: formStr(formData, "name"),
@@ -62,6 +78,11 @@ export async function upsertProduct(formData: FormData) {
     supplierId: formOpt(formData, "supplierId"),
     active: formStr(formData, "active") !== "false",
   };
+  if (!canFiscal) {
+    for (const f of FISCAL_FIELDS) {
+      delete (data as Record<string, unknown>)[f];
+    }
+  }
   if (!data.sku || !data.name) throw new Error("SKU e nome são obrigatórios.");
   // Formato fiscal conferido no cadastro (vazio = usa padrão da loja).
   const fiscalChecks: [string, string | null, number][] = [
@@ -94,7 +115,8 @@ export async function upsertProduct(formData: FormData) {
     });
   }
   revalidatePath("/estoque");
-  if (!id) redirect("/estoque");
+  revalidatePath("/area-fiscal");
+  redirect("/estoque");
 }
 
 export async function setProductActive(id: string, active: boolean, _form?: FormData) {

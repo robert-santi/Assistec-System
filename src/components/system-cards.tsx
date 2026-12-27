@@ -12,7 +12,9 @@ import {
   restoreCloudBackupAction,
   saveCloudBackupToggleAction,
   saveBackupDirAction,
+  revokeOwnerPanelSessionsAction,
   saveEmailConfigAction,
+  saveOwnerPanelAccountAction,
   sendTestEmailAction,
   type ActionState,
 } from "@/lib/actions/system";
@@ -217,10 +219,11 @@ export function EmailCard({ config }: { config: EmailCardConfig }) {
         Avisos por email
       </p>
       <p className="mb-4 text-sm text-muted">
-        Quando uma OS é marcada como pronta, o cliente recebe um email
-        automático avisando que o aparelho está pronto para retirada. O aviso
-        no WhatsApp continua na fila do Painel, com 1 clique. A senha fica
-        guardada só neste computador.
+        Quando uma OS entra na bancada, o cliente recebe por email o link
+        para acompanhar o reparo (plano Completo); quando fica pronta,
+        recebe o aviso de retirada. O aviso no WhatsApp continua na fila do
+        Painel, com 1 clique. A senha fica guardada só neste computador,
+        fora do banco e dos backups.
       </p>
       <form key={formKey} action={saveAction} className="space-y-3">
         <label className="flex items-center gap-2 text-sm text-ink">
@@ -231,7 +234,7 @@ export function EmailCard({ config }: { config: EmailCardConfig }) {
             onChange={(e) => setEnabled(e.target.checked)}
             className="h-4 w-4 accent-[var(--brass)]"
           />
-          Enviar email automático quando a OS ficar pronta
+          Enviar emails automáticos ao cliente (link de acompanhamento e OS pronta)
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
@@ -276,11 +279,54 @@ export function EmailCard({ config }: { config: EmailCardConfig }) {
               type="password"
               value={pass}
               onChange={(e) => setPass(e.target.value)}
-              placeholder={config.hasPassword ? "••••••••" : "senha de app do email"}
+              placeholder={config.hasPassword ? "••••••••" : preset === "gmail" ? "senha de app de 16 letras" : "senha de app do email"}
               autoComplete="new-password"
             />
           </label>
         </div>
+        {preset === "gmail" && (
+          <div className="rounded-xl border border-line bg-paper-2/60 px-4 py-3 text-sm">
+            <p className="mb-2 font-semibold text-ink">
+              Como gerar a senha de app do Gmail (uma vez só)
+            </p>
+            <ol className="list-decimal space-y-1.5 pl-5 text-muted">
+              <li>
+                Entre na conta Google da loja e ative a{" "}
+                <a
+                  href="https://myaccount.google.com/signinoptions/two-step-verification"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-brass hover:underline"
+                >
+                  verificação em duas etapas
+                </a>{" "}
+                — sem ela, o Google não deixa criar senha de app.
+              </li>
+              <li>
+                Abra a página{" "}
+                <a
+                  href="https://myaccount.google.com/apppasswords"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-brass hover:underline"
+                >
+                  Senhas de app do Google
+                </a>
+                , dê um nome (ex.: Assistec) e clique em Criar.
+              </li>
+              <li>
+                O Google mostra uma senha de <strong className="text-ink">16 letras</strong>.
+                Copie e cole no campo Senha aqui embaixo — pode colar com os
+                espaços, o programa limpa. Não é a senha normal da conta.
+              </li>
+              <li>
+                Preencha o email da loja, salve e clique em{" "}
+                <strong className="text-ink">Enviar email de teste</strong> para
+                confirmar que chegou.
+              </li>
+            </ol>
+          </div>
+        )}
         {preset === "personalizado" && (
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block">
@@ -314,11 +360,13 @@ export function EmailCard({ config }: { config: EmailCardConfig }) {
             </label>
           </div>
         )}
-        <p className="text-xs text-muted">
-          No Gmail e no Outlook, a senha normal da conta não funciona para
-          envio: crie uma <span className="text-ink">senha de app</span> nas
-          configurações de segurança da conta e use ela aqui.
-        </p>
+        {preset !== "gmail" && (
+          <p className="text-xs text-muted">
+            No Outlook, a senha normal da conta também não funciona para
+            envio: crie uma <span className="text-ink">senha de app</span> nas
+            configurações de segurança da conta e use ela aqui.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={savePending}>
             {savePending ? "Salvando..." : "Salvar"}
@@ -493,6 +541,119 @@ export function CloudBackupCard({ status }: { status: CloudBackupCardStatus }) {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+// Painel do administrador (Fase 1): conta do dono criada pelo ADMIN local.
+// A senha é própria do painel e só o hash forte fica no servidor; a senha
+// de funcionário deste programa nunca sobe para a nuvem.
+export function OwnerPanelCard({
+  registeredEmail,
+  isAdmin,
+}: {
+  registeredEmail: string;
+  isAdmin: boolean;
+}) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(
+    saveOwnerPanelAccountAction,
+    {}
+  );
+  const [revokeState, setRevokeState] = useState<ActionState>({});
+  const [revoking, startRevoke] = useTransition();
+  return (
+    <div>
+      <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+        Painel do administrador
+      </p>
+      <p className="mb-4 max-w-2xl text-sm text-muted">
+        Acompanhe vendas, OS, estoque e financeiro da loja de qualquer lugar em{" "}
+        <span className="font-semibold text-ink">painel.assistecsystem.com.br</span>,
+        entrando com o email e a senha do dono — ou com a chave de licença.
+        Crie o acesso aqui: a senha é só do painel (mínimo 10 caracteres, com
+        letras e números) e não precisa ser a mesma do programa.{" "}
+        {registeredEmail
+          ? `Acesso já criado para ${registeredEmail}. Para trocar email ou senha, preencha de novo — as sessões abertas são encerradas.`
+          : "Nenhum acesso criado ainda nesta loja."}
+      </p>
+      {!isAdmin ? (
+        <p className="text-sm text-muted">
+          Só o administrador pode criar ou trocar o acesso do painel.
+        </p>
+      ) : (
+        <>
+          <form action={action} className="max-w-md space-y-3">
+            <div>
+              <label htmlFor="owner-panel-email" className="mb-1 block text-sm font-medium">
+                Email do dono
+              </label>
+              <Input
+                id="owner-panel-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                defaultValue={registeredEmail}
+                placeholder="dono@minhaloja.com.br"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="owner-panel-password" className="mb-1 block text-sm font-medium">
+                Senha do painel
+              </label>
+              <Input
+                id="owner-panel-password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                placeholder="Pelo menos 10 caracteres, letras e números"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="owner-panel-confirm" className="mb-1 block text-sm font-medium">
+                Repita a senha do painel
+              </label>
+              <Input
+                id="owner-panel-confirm"
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <Button type="submit" disabled={pending}>
+              {pending
+                ? "Salvando acesso..."
+                : registeredEmail
+                  ? "Trocar email/senha do painel"
+                  : "Criar acesso do painel"}
+            </Button>
+            <Feedback state={state} />
+          </form>
+          <div className="mt-5 border-t border-line pt-4">
+            <p className="mb-2 text-sm text-muted">
+              Perdeu o celular ou alguém entrou no painel? Encerre todas as
+              sessões abertas agora. Esquecer a senha do painel se resolve
+              aqui, trocando a senha, ou no próprio painel com a chave de
+              licença.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={revoking}
+              onClick={() =>
+                startRevoke(async () =>
+                  setRevokeState(await revokeOwnerPanelSessionsAction())
+                )
+              }
+            >
+              {revoking ? "Encerrando..." : "Encerrar sessões do painel"}
+            </Button>
+            <Feedback state={revokeState} />
+          </div>
+        </>
       )}
     </div>
   );
