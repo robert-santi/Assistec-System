@@ -366,6 +366,7 @@ async function buildContoraPayload(
   let items: Record<string, unknown>[] = [];
   let total = 0;
   let paymentMethod = "PIX";
+  let salePayments: { method: string; amount: number }[] = [];
   let customer: { name: string; document: string; email: string | null; street: string | null; number: string | null; neighborhood: string | null; city: string | null; state: string | null; zip: string | null; ie: string | null } | null = null;
 
   const itemFrom = (
@@ -411,9 +412,13 @@ async function buildContoraPayload(
   if (doc.saleId) {
     const sale = await prisma.sale.findUniqueOrThrow({
       where: { id: doc.saleId },
-      include: { items: { include: { product: true } } },
+      include: {
+        items: { include: { product: true } },
+        payments: { select: { method: true, amount: true } },
+      },
     });
     paymentMethod = sale.paymentMethod;
+    salePayments = sale.payments;
     total = sale.total;
     items = sale.items.map((i) =>
       itemFrom(i.product, i.description, i.qty, i.unitPrice)
@@ -445,13 +450,21 @@ async function buildContoraPayload(
     consumer_final: true,
     presence_indicator: 1,
     items,
-    payments: [
-      {
-        method: PAYMENT_CODES[paymentMethod] || "99",
-        ...(PAYMENT_CODES[paymentMethod] ? {} : { description: paymentMethod }),
-        amount: money2(total),
-      },
-    ],
+    // Pagamento múltiplo do PDV vai forma a forma; venda antiga/OS
+    // segue com a forma única gravada.
+    payments: salePayments.length
+      ? salePayments.map((pay) => ({
+          method: PAYMENT_CODES[pay.method] || "99",
+          ...(PAYMENT_CODES[pay.method] ? {} : { description: pay.method }),
+          amount: money2(pay.amount),
+        }))
+      : [
+          {
+            method: PAYMENT_CODES[paymentMethod] || "99",
+            ...(PAYMENT_CODES[paymentMethod] ? {} : { description: paymentMethod }),
+            amount: money2(total),
+          },
+        ],
   };
   // CPF/CNPJ informado na tela de emissão manda; vazio = sem CPF na nota
   // (NFC-e de consumidor não exige identificação, igual mercado).
@@ -533,7 +546,7 @@ export function buildDpsXml(input: {
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${input.layoutVersion}">` +
     `<infDPS Id="${id}">` +
     `<tpAmb>${tpAmb}</tpAmb><dhEmi>${dhEmi}</dhEmi>` +
-    `<verAplic>AssistecSystem-0.1.15</verAplic>` +
+    `<verAplic>AssistecSystem-0.1.16</verAplic>` +
     `<serie>${input.series}</serie><nDPS>${input.number}</nDPS>` +
     `<dCompet>${dCompet}</dCompet><tpEmit>1</tpEmit>` +
     `<cLocEmi>${input.cityCode}</cLocEmi>` +
@@ -771,7 +784,7 @@ export const nfseNacionalProvider: FiscalProvider = {
     const now = new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, "-03:00");
     const xml =
       `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
-      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.15</verAplic>` +
+      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.16</verAplic>` +
       `<dhEvento>${now}</dhEvento>` +
       (docDigits.length === 14 ? `<CNPJAutor>${docDigits}</CNPJAutor>` : `<CPFAutor>${docDigits}</CPFAutor>`) +
       `<chNFSe>${doc.accessKey}</chNFSe>` +

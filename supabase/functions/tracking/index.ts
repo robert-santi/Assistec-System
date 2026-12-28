@@ -19,10 +19,10 @@
 //     aleatório (24 chars base64url) é a senha do link. Link expirado
 //     (90 dias após entrega/cancelamento) devolve 410 e a linha é
 //     apagada na leitura (minimização LGPD).
-// - { action: "getByCode", token, code }
-//     Pública, mas escopada: o token válido identifica a loja e o
-//     código só procura OS da MESMA loja ("consultar outro código").
-//     Código sozinho nunca consulta: OS-042 é adivinhável entre lojas.
+// Não existe consulta por código da OS: o código é sequencial
+// (OS-042, OS-043...) e quem tem o link de uma OS conseguiria ler as
+// OS dos outros clientes da mesma loja. O link/token é a credencial
+// daquela OS específica — outra OS, outro link.
 //
 // Payload v2 (27/12/2026) sanitizado com whitelist antes de gravar e
 // de novo na saída: código, status/etapa, primeiro nome do cliente,
@@ -523,7 +523,7 @@ async function handleRequest(req: Request): Promise<Response> {
   try {
     // Leitura pública pelo token (link do cliente). Sem licença: o token
     // aleatório é a credencial, e a resposta é só o payload mínimo.
-    if (action === "get" || action === "getByCode") {
+    if (action === "get") {
       // Leitura pública pelo token: 300/h por IP (cliente abre o link e
       // atualiza algumas vezes; NAT de loja/shopping continua folgado).
       if (!(await rateAllowed(await ipRateKey("tracking_get", req), 300, 3600))) {
@@ -542,25 +542,7 @@ async function handleRequest(req: Request): Promise<Response> {
       if (!Array.isArray(rows) || rows.length === 0) {
         return json({ ok: false, reason: "not_found" }, 404);
       }
-      let row = rows[0];
-      if (action === "getByCode") {
-        // "Consultar outro código": o código só procura dentro da loja
-        // do token apresentado — nunca entre lojas.
-        const code = cleanText(body.code, 32).toUpperCase();
-        if (!code) return json({ ok: false, reason: "not_found" }, 404);
-        const byCode = await restFetch(
-          `tracking_orders?license_id=eq.${encodeURIComponent(String(row.license_id))}` +
-            `&payload->>code=eq.${encodeURIComponent(code)}` +
-            `&select=token,license_id,payload,updated_at&limit=1`,
-          { method: "GET" },
-        );
-        if (!byCode.ok) throw new Error(`tracking getByCode failed ${byCode.status}`);
-        const found = await byCode.json() as Array<Record<string, unknown>>;
-        if (!Array.isArray(found) || found.length === 0) {
-          return json({ ok: false, reason: "not_found" }, 404);
-        }
-        row = found[0];
-      }
+      const row = rows[0];
       // Re-sanitiza na saída também: mesmo que algo estranho tenha sido
       // gravado, a página pública só recebe os campos da whitelist.
       const clean = sanitizeOrder({

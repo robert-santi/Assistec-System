@@ -34,6 +34,7 @@ export default async function EtiquetasPage({
           name: p.name,
           sku: p.sku,
           barcode: p.barcode,
+          imei: p.category === "APARELHO" ? p.imei1 : null,
           price: money(p.salePrice),
         }))}
       />

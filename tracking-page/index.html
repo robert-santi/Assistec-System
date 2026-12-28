@@ -199,7 +199,7 @@
     <div class="carregando"><div class="spinner" aria-hidden="true"></div>Buscando sua ordem de serviço…</div>
   </section>
 
-  <!-- CONSULTA (reserva: colar o link; código só dentro da mesma loja) -->
+  <!-- CONSULTA (reserva: colar o link/token recebido da loja) -->
   <section class="tela" id="tela-consulta">
     <p class="kicker">Acompanhar reparo</p>
     <h1>Onde está o<br>seu <span class="hl">aparelho?</span></h1>
@@ -247,7 +247,7 @@
       <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1.1 2.2 1.4 2.5 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.1z"/></svg>
       Falar no WhatsApp
     </a>
-    <button class="outro-codigo" id="btn-outro" type="button">Consultar outro código</button>
+    <button class="outro-codigo" id="btn-outro" type="button">Consultar outro link</button>
   </section>
 
   <footer>
@@ -301,8 +301,13 @@
     return /^[A-Za-z0-9_-]{16,64}$/.test(h) ? h : "";
   }
   function tokenDoTexto(texto){
+    // Aceita o link inteiro colado (/os/<token> ou ?token=<token>) ou
+    // só o token. Código da OS (OS-042) nunca vira consulta: ele é
+    // sequencial e abriria o reparo de outro cliente da mesma loja.
     var m = String(texto||"").match(/\/os\/([A-Za-z0-9_-]{16,64})/);
     if (m) return m[1];
+    var q = String(texto||"").match(/[?&#]token=([A-Za-z0-9_-]{16,64})/);
+    if (q) return q[1];
     var t = String(texto||"").trim();
     return /^[A-Za-z0-9_-]{16,64}$/.test(t) ? t : "";
   }
@@ -452,19 +457,12 @@
     $("erro-msg").classList.remove("show");
     $("codigo").classList.remove("erro");
   }
-  function prepararConsulta(modoCodigo){
+  function prepararConsulta(){
     limparErro(); $("codigo").value="";
-    if(modoCodigo&&tokenAtual){
-      $("consulta-lead").innerHTML="Digite o <b>código da outra OS</b> desta mesma loja, por exemplo <b>OS-042</b>.";
-      $("codigo-label").textContent="Código da OS";
-      $("codigo").placeholder="Ex.: OS-042";
-      $("codigo-hint").textContent="A consulta vale só para OS desta loja — o seu link atual é quem confirma.";
-    } else {
-      $("consulta-lead").innerHTML="Cole aqui o <b>link de acompanhamento</b> que a loja te enviou e veja em que etapa está o reparo.";
-      $("codigo-label").textContent="Link de acompanhamento";
-      $("codigo").placeholder="Cole o link da loja";
-      $("codigo-hint").textContent="O link é privado, só da sua OS — por isso o código sozinho, tipo OS-042, não abre o acompanhamento.";
-    }
+    $("consulta-lead").innerHTML="Cole aqui o <b>link de acompanhamento</b> que a loja te enviou e veja em que etapa está o reparo.";
+    $("codigo-label").textContent="Link de acompanhamento";
+    $("codigo").placeholder="Cole o link da loja";
+    $("codigo-hint").textContent="O link é privado, só da sua OS — por isso o código sozinho, tipo OS-042, não abre o acompanhamento.";
     var digitos=lojaAtual?telefoneDigitos(lojaAtual.shopPhone):"";
     var wa=$("consulta-wa");
     wa.hidden=!digitos;
@@ -508,23 +506,17 @@
       buscar({action:"get",token:token},"Não encontramos esse link. Confira se colou o link inteiro que a loja enviou.");
       return;
     }
-    // Código só consulta dentro da loja do link já aberto (getByCode).
-    if(tokenAtual&&/^[A-Za-z]{2,4}-?\d{1,6}$/.test(valor)){
-      buscar({action:"getByCode",token:tokenAtual,code:valor.toUpperCase()},
-        "Não encontramos esse código nesta loja. Confira se digitou igual ao papel da OS.");
-      return;
-    }
     erroConsulta("Cole o link completo de acompanhamento que a loja te enviou. O código sozinho não abre a OS, para ninguém ver o reparo dos outros.");
   });
   $("codigo").addEventListener("input",limparErro);
-  $("btn-outro").addEventListener("click",function(){prepararConsulta(true);});
+  $("btn-outro").addEventListener("click",function(){prepararConsulta();});
 
   tokenAtual=tokenDaUrl();
   if(tokenAtual){
     buscar({action:"get",token:tokenAtual},
       "Não encontramos esta OS. O link pode estar incompleto ou a OS já saiu do acompanhamento — confira o link que a loja enviou.");
   } else {
-    prepararConsulta(false);
+    prepararConsulta();
   }
 })();
 </script>

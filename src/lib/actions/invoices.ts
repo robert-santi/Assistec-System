@@ -3,7 +3,14 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireFinance, formNum, formOpt, formStr, nextNumber } from "./helpers";
+import {
+  assertDiscountWithinSubtotal,
+  requireFinance,
+  formNum,
+  formOpt,
+  formStr,
+  nextNumber,
+} from "./helpers";
 import { INVOICE_TYPES } from "@/lib/constants";
 import {
   enumOf,
@@ -62,6 +69,9 @@ export async function createInvoice(formData: FormData) {
   }
 
   const subtotal = items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
+  // Vale também para o desconto herdado da OS: documento com desconto
+  // maior que os itens não emite — corrige o desconto na OS antes.
+  discount = assertDiscountWithinSubtotal(discount, subtotal);
   const total = Math.max(0, subtotal - discount + tax);
   const number = await nextNumber("invoice");
 

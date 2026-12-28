@@ -7,7 +7,16 @@ import { OS_STATUS, PHOTO_KINDS, PRIORITY, ORIGIN, DEVICE_TYPES, type OsStatus }
 import { detectImageMime } from "@/lib/image-mime";
 import { enumOf, moneyNonNegative, parseOrThrow, qtyPositive } from "@/lib/validation";
 import { z } from "zod";
-import { currentUser, formNum, formOpt, formStr, nextNumber, newPublicToken } from "./helpers";
+import {
+  assertDiscountWithinSubtotal,
+  calcOrderTotals,
+  currentUser,
+  formNum,
+  formOpt,
+  formStr,
+  nextNumber,
+  newPublicToken,
+} from "./helpers";
 import { recalcOrder } from "@/lib/order-totals";
 import { notifyReadyByEmail, notifyTrackingByEmail } from "@/lib/email";
 import { queueTrackingSync } from "@/lib/tracking-sync";
@@ -171,6 +180,19 @@ export async function createWorkOrder(formData: FormData) {
 export async function updateWorkOrderMeta(formData: FormData) {
   const user = await currentUser();
   const id = formStr(formData, "id");
+  // Desconto conferido contra os itens atuais da OS (serviço + peça
+  // vendida; peça interna não entra no total do cliente): maior que o
+  // subtotal recusa antes de gravar qualquer campo.
+  const current = await prisma.workOrder.findUnique({
+    where: { id },
+    include: { items: true },
+  });
+  if (!current) throw new Error("OS não encontrada.");
+  const { laborTotal, partsTotal } = calcOrderTotals(current.items, 0);
+  const discount = assertDiscountWithinSubtotal(
+    parseOrThrow(moneyNonNegative("Desconto"), formNum(formData, "discount")),
+    laborTotal + partsTotal
+  );
   await prisma.workOrder.update({
     where: { id },
     data: {
@@ -193,7 +215,7 @@ export async function updateWorkOrderMeta(formData: FormData) {
         warrantyDaysSchema,
         formNum(formData, "warrantyDays") || 90
       ),
-      discount: parseOrThrow(moneyNonNegative("Desconto"), formNum(formData, "discount")),
+      discount,
       estimatedReadyAt: optionalDate(formStr(formData, "estimatedReadyAt"), "Previsão"),
     },
   });
@@ -287,7 +309,7 @@ async function applyWorkOrderStatus(id: string, status: OsStatus) {
     status: string;
     startedAt?: Date;
     finishedAt?: Date;
-    deliveredAt?: Date;
+    deliveredAt?: Date | null;
     approvedAt?: Date;
     notifiedAt?: Date | null;
     emailNotifiedAt?: Date | null;
@@ -297,6 +319,11 @@ async function applyWorkOrderStatus(id: string, status: OsStatus) {
   if (status === "EM_REPARO") data.startedAt = now;
   if (status === "PRONTA" || status === "ENTREGUE") data.finishedAt = now;
   if (status === "ENTREGUE") data.deliveredAt = now;
+  // Reabriu (voltou para a bancada/pronta/cancelou): a data de entrega
+  // antiga sai, senão garantia, follow-up, expiração do link (90 dias)
+  // e relatórios contam uma entrega que não vale mais. GARANTIA mantém:
+  // o aparelho foi entregue e voltou pelo mesmo serviço.
+  else if (status !== "GARANTIA") data.deliveredAt = null;
   if (status === "AGUARDANDO_PECA" || status === "EM_REPARO") data.approvedAt = now;
   // Voltou para a bancada: quando ficar pronta de novo, entra na fila de
   // avisos outra vez (WhatsApp e email). Entregue mantém os registros.

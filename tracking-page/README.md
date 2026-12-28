@@ -18,11 +18,11 @@ Function, com travas no `npm run verify`.
 
 ## Regras do link
 
-- O token aleatório é a senha do link. **Código sozinho (OS-042)
-  não consulta** — é adivinhável entre lojas. "Consultar outro
-  código" só procura OS da mesma loja do link já aberto
-  (`action:"getByCode"` com o token atual); sem link, a consulta
-  pede para colar o link que a loja enviou.
+- O token aleatório é a senha do link. **Código da OS não consulta**
+  (nem com link válido de outra OS): o código é sequencial e abriria
+  o reparo dos outros clientes da mesma loja. A consulta aceita colar
+  o link inteiro (`/os/<token>` ou `?token=<token>`) ou só o token;
+  "Consultar outro link" volta para essa tela.
 - **Expiração:** 90 dias após a entrega ou o cancelamento. Depois
   disso a função responde 410, apaga a linha do espelho e a página
   explica que o link venceu.

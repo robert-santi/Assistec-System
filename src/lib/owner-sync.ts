@@ -136,7 +136,12 @@ async function buildSnapshot() {
       // Vendas pagas dos últimos 30 dias: base de hoje/7/30 e métodos.
       prisma.sale.findMany({
         where: { status: "PAGA", createdAt: { gte: since30 } },
-        select: { total: true, paymentMethod: true, createdAt: true },
+        select: {
+          total: true,
+          paymentMethod: true,
+          createdAt: true,
+          payments: { select: { method: true, amount: true } },
+        },
       }),
       // Recebimentos de OS/notas de hoje (venda do PDV não gera Payment,
       // então não há contagem dupla com as vendas acima).
@@ -216,12 +221,13 @@ async function buildSnapshot() {
         select: { description: true, qty: true, unitPrice: true },
       }),
       prisma.payable.findMany({
-        where: { status: "ABERTO" },
+        where: { kind: "PAGAR", status: { in: ["ABERTO", "PARCIAL"] } },
         orderBy: { dueDate: "asc" },
         take: 200,
         select: {
           description: true,
           amount: true,
+          paidAmount: true,
           dueDate: true,
           supplier: { select: { name: true } },
         },
@@ -235,7 +241,13 @@ async function buildSnapshot() {
   const todaySalesList = sales30.filter((s) => s.createdAt >= startOfToday);
   const todayByMethod: Record<string, number> = {};
   for (const s of todaySalesList) {
-    todayByMethod[s.paymentMethod] = round2((todayByMethod[s.paymentMethod] || 0) + s.total);
+    if (s.payments.length) {
+      for (const pay of s.payments) {
+        todayByMethod[pay.method] = round2((todayByMethod[pay.method] || 0) + pay.amount);
+      }
+    } else {
+      todayByMethod[s.paymentMethod] = round2((todayByMethod[s.paymentMethod] || 0) + s.total);
+    }
   }
   for (const p of paymentsToday) {
     todayByMethod[p.method] = round2((todayByMethod[p.method] || 0) + p.amount);
@@ -322,7 +334,7 @@ async function buildSnapshot() {
       soldItems,
       payables: payables.map((p) => ({
         description: p.description,
-        amount: p.amount,
+        amount: Math.max(0, p.amount - p.paidAmount),
         dueDate: p.dueDate,
         supplierName: p.supplier?.name || "",
       })),

@@ -88,8 +88,8 @@ check("schema guarda CPF da nota", schema.includes("recipientDocument"));
 check("init.sql fiscal v4", read("prisma/init.sql").includes("recipientDocument"));
 check("migração v5 aditiva", initDb.includes("recipientDocument") && initDb.includes("trackingEmailSentAt"));
 // Parte 1 (27/12/2026): Simples + acordeão + Área Fiscal + peça interna.
-check("migração v6 aditiva", initDb.includes("SCHEMA_VERSION = 6") && initDb.includes("uiMode") && initDb.includes("stockDeducted") && initDb.includes("fiscalBranchPreset"));
-check("backup conhece esquema v6", read("src/lib/backup.ts").includes("CURRENT_SCHEMA_VERSION = 6"));
+check("migração v6 aditiva", initDb.includes("uiMode") && initDb.includes("uiMode") && initDb.includes("stockDeducted") && initDb.includes("fiscalBranchPreset"));
+check("backup conhece esquema atual", /CURRENT_SCHEMA_VERSION = [7-9]/.test(read("src/lib/backup.ts")));
 check("init.sql v6", read("prisma/init.sql").includes("uiMode") && read("prisma/init.sql").includes("stockDeducted"));
 check("modo salvo por usuário", read("src/lib/actions/ui-mode.ts").includes("uiMode") && schema.includes('uiMode             String   @default("GERAL")'));
 check("lateral acordeão com Área Fiscal", read("src/lib/constants.ts").includes("NAV_GROUPS") && read("src/lib/constants.ts").includes("Área Fiscal"));
@@ -144,7 +144,7 @@ check("IMEI mascarado no app e na edge", trackingPayload.includes("slice(-4)") &
 check("primeiro nome só", trackingPayload.includes("firstName") && trackingEdge.includes('split(" ")[0]'));
 check("8 etapas mapeadas", trackingPayload.includes("CONTROLE_QUALIDADE: 6") && trackingPage.includes("Controle de qualidade"));
 check("expiração 90 dias", trackingPayload.includes("TRACKING_EXPIRY_DAYS = 90") && trackingEdge.includes("EXPIRY_MS") && trackingEdge.includes('"expired"'));
-check("getByCode escopado por loja", trackingEdge.includes("getByCode") && trackingEdge.includes("license_id=eq."));
+check("sem consulta por código sequencial", !trackingEdge.includes("getByCode") && !trackingPage.includes("getByCode"));
 check("página tracking sem CDN", !/https:\/\/(cdn|fonts|unpkg|jsdelivr)/.test(trackingPage));
 check("página tracking botão WhatsApp verde", trackingPage.includes("btn-wa") && trackingPage.includes("wa.me/"));
 check("teste do payload existe", existsSync(join(root, "scripts/test-tracking-payload.ts")));
@@ -187,6 +187,81 @@ check("página painel sem CDN", !/fonts\.googleapis|cdn\.|unpkg|jsdelivr/.test(o
 check("página painel logout revoga", ownerPage.includes('action: "logout"'));
 check("teste do painel existe", existsSync(join(root, "scripts/test-owner-panel.ts")));
 check("deploy do painel documentado", existsSync(join(root, "PAINEL-FASE1-DEPLOY.md")));
+
+// Etiquetas documento próprio (27/12/2026, POS-58): nunca voltar a
+// imprimir a tela do app; PDF exato no servidor, padrão 40x30 p/ 58mm.
+const labelsClient = read("src/components/labels-client.tsx");
+check("etiqueta sem imprimir a tela", !labelsClient.includes("window.print") && !labelsClient.includes("@page"));
+check("etiqueta abre PDF próprio", labelsClient.includes("/api/pdf/etiquetas") && labelsClient.includes("Salvar PDF"));
+check("etiqueta padrão 40x30 térmica 58", labelsClient.indexOf("fab-40x30") < labelsClient.indexOf("fab-50x30") && labelsClient.includes("térmica 58 mm (padrão)"));
+check("etiqueta avisa imprimível 48mm", labelsClient.includes("pageWidthMm > 48"));
+check("PDF etiquetas no servidor", read("src/lib/pdf.ts").includes("buildLabelsPdf") && read("src/lib/pdf.ts").includes("labelRollPageMm"));
+check("rota etiquetas autenticada", read("src/app/api/pdf/etiquetas/route.ts").includes("getSessionFromRequest"));
+check("barcode módulos puros compartilhados", read("src/lib/barcode.ts").includes("barcodeModules") && read("src/lib/pdf.ts").includes('from "@/lib/barcode"'));
+
+
+// Correções seguras da auditoria v0.1.16 (27/12/2026): A1, A4, A5, A8,
+// A10 + deliveredAt ao reabrir + nome da loja na mensagem ao cliente.
+// A1: dinheiro pt-BR com milhar não vira zero; inválido recusa.
+const helpers = read("src/lib/actions/helpers.ts");
+check("formNum usa parseBrNumber pt-BR", helpers.includes("parseBrNumber(raw)") && helpers.includes('from "@/lib/spreadsheet"'));
+check("formNum inválido recusa, não vira 0", helpers.includes("Valor inválido") && !helpers.includes('replace(",", ".")'));
+// A8: desconto maior que o subtotal recusado no servidor nos 4 caminhos.
+check("helper desconto <= subtotal", helpers.includes("assertDiscountWithinSubtotal") && helpers.includes("Desconto maior que o subtotal"));
+for (const [file, nome] of [
+  ["src/lib/actions/cash.ts", "caixa"],
+  ["src/lib/actions/quotes.ts", "orçamento"],
+  ["src/lib/actions/invoices.ts", "nota"],
+  ["src/lib/actions/orders.ts", "OS"],
+]) {
+  check(`desconto conferido no servidor: ${nome}`, read(file).includes("assertDiscountWithinSubtotal("));
+}
+// A10: conversão de orçamento com claim transacional + enum do aparelho.
+const quotes = read("src/lib/actions/quotes.ts");
+check("conversão em transação com claim", quotes.includes("prisma.$transaction") && quotes.includes("workOrderId: null") && quotes.includes("claim.count !== 1"));
+check("equipamento placeholder CELULAR", quotes.includes('type: "CELULAR"') && !quotes.includes('type: "Celular"'));
+// A4: restore confere integridade/tabelas nos dois lados e lista as
+// cópias de segurança; poda nunca apaga pré-restore/pré-migração.
+const backupTs = read("src/lib/backup.ts");
+const mainJs = read("desktop/main.js");
+check("restore confere integridade no servidor", backupTs.includes("validateBackupDatabase") && backupTs.includes("integrity_check") && backupTs.includes("ESSENTIAL_TABLES"));
+check("restore confere integridade no main", mainJs.includes("validateBackupDatabase") && mainJs.includes("integrity_check") && mainJs.includes("ESSENTIAL_TABLES"));
+check("cópias pré-restore/pré-migração restauráveis", backupTs.includes("pre-restore|pre-migracao") && mainJs.includes("pre-restore|pre-migracao"));
+check("poda só apaga backup normal", backupTs.includes('b.kind === "backup"'));
+check("troca do restore é rename atômico", mainJs.includes(".restore-tmp") && mainJs.includes("renameSync(tmpPath, dbPath)"));
+// Menores: deliveredAt limpo ao reabrir; mensagem assina a loja.
+const orders = read("src/lib/actions/orders.ts");
+check("deliveredAt limpo ao reabrir", orders.includes("data.deliveredAt = null"));
+const notify = read("src/lib/notify.ts");
+check("mensagem ao cliente assina a loja", notify.includes("lojaLabel") && !notify.includes("aqui é da Assistec System"));
+check("follow-up passa nome da loja", read("src/app/(app)/follow-up/page.tsx").includes("shopDisplayName(settings?.tradeName"));
+
+// Fase 1 comparativo Mercadophone (28/12/2026): lucro/margem, PDV de
+// verdade, financeiro completo, relatórios-pergunta, aparelho/IMEI.
+const metrics = read("src/lib/metrics.ts");
+check("migração v7 aditiva", initDb.includes("SCHEMA_VERSION = 7") && initDb.includes("SalePayment") && initDb.includes("imei1") && initDb.includes("paidAmount") && initDb.includes("hideValues"));
+check("backup conhece esquema v7", read("src/lib/backup.ts").includes("CURRENT_SCHEMA_VERSION = 7"));
+check("init.sql v7", read("prisma/init.sql").includes("SalePayment") && read("prisma/init.sql").includes("imei1") && read("prisma/init.sql").includes("hideValues"));
+check("schema v7 completo", schema.includes("model SalePayment") && schema.includes("imei1") && schema.includes("wholesalePrice") && schema.includes("hideValues"));
+check("lucro OS só financeiro no servidor", read("src/app/(app)/os/[id]/page.tsx").includes("canFinance ? profitOf") && read("src/app/(app)/os/[id]/page.tsx").includes("canFinance ? ` × custo"));
+check("início do dia só financeiro", read("src/components/day-summary-card.tsx").includes("if (!canSeeFinance(role)) return null"));
+check("ocultar valores persistido", read("src/lib/actions/ui-mode.ts").includes("hideValues") && read("src/components/day-summary.tsx").includes("setHideValues"));
+check("custo fora do tracking/painel", !read("src/lib/tracking-payload.ts").includes("cost") && !read("src/lib/owner-reports.ts").includes("costPrice"));
+check("PDV atalhos documentados", read("src/components/caixa-pos.tsx").includes("F2 buscar") && read("src/components/caixa-pos.tsx").includes('"F9"'));
+check("PDV desconto sem prompt", !read("src/components/caixa-pos.tsx").includes("prompt(") && read("src/components/caixa-pos.tsx").includes("discountRef"));
+check("PDV busca IMEI", read("src/components/caixa-pos.tsx").includes("imei1") && read("src/app/(app)/caixa/page.tsx").includes("imei1: true"));
+check("pagamento múltiplo validado no servidor", cash.includes("validateSalePayments") && cash.includes("salePayment.create") && metrics.includes("Troco só existe no dinheiro"));
+check("caixa esperado usa linhas de pagamento", cash.includes("sale.payments.filter") && read("src/app/(app)/caixa/page.tsx").includes("sale.payments.filter"));
+check("financeiro recorrência/parcelas/baixa parcial", read("src/lib/actions/finance.ts").includes("createFinanceEntry") && read("src/lib/actions/finance.ts").includes("settlePayable") && read("src/lib/actions/finance.ts").includes("splitInstallments"));
+check("recebível baixado vira Payment uma vez", read("src/lib/actions/finance.ts").includes("Baixa de recebível"));
+check("calendário financeiro", read("src/app/(app)/financeiro/page.tsx").includes("Calendário financeiro"));
+check("relatórios-pergunta", ["Quanto faturei?", "Qual meu lucro?", "Quem deve?", "Como está a bancada?"].every((q) => read("src/app/(app)/relatorios/page.tsx").includes(q)));
+check("relatórios com período e técnico", read("src/app/(app)/relatorios/page.tsx").includes("periodWithComparison") && read("src/lib/reports-data.ts").includes("benchData"));
+check("IMEI duplicado barrado cruzado", read("src/lib/actions/inventory.ts").includes("IMEI já cadastrado") && read("src/lib/actions/inventory.ts").includes("normalizeImei"));
+check("aparelho estado/origem/bateria/atacado", schema.includes("batteryHealth") && schema.includes("deviceCondition") && schema.includes("deviceOrigin") && read("src/components/forms/product-form.tsx").includes("Saúde da bateria"));
+check("etiqueta usa IMEI do aparelho", read("src/lib/pdf.ts").includes("item.imei || item.barcode") && read("src/components/labels-client.tsx").includes("p.imei || p.barcode"));
+check("testes fase1 existem", existsSync(join(root, "scripts/test-fase1.ts")) && existsSync(join(root, "scripts/test-migration-v7.mjs")));
+check("fiscal continua desligado na fase1", schema.includes("fiscalEnabled       Boolean @default(false)"));
 
 if (failures) {
   console.error(`\n${failures} check(s) de regressão falharam.`);

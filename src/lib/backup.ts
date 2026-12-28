@@ -1,5 +1,7 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
+import { createRequire } from "module";
 import { dataDir } from "./license";
 import { writePrivateFileSync } from "./secure-file";
 import { prisma } from "./prisma";
@@ -16,14 +18,27 @@ export type BackupConfig = {
   lastError?: string;
 };
 
+export type BackupKind = "backup" | "pre-restore" | "pre-migracao";
+
 export type BackupInfo = {
   name: string;
   path: string;
   size: number;
   modifiedAt: string;
+  kind: BackupKind;
 };
 
-const BACKUP_RE = /^assistec-backup-\d{8}-\d{6}\.db$/;
+// Restauráveis: backup normal + cópias de segurança que o programa faz
+// sozinho (antes de restaurar e antes de migrar). Elas existem no disco
+// e precisam aparecer na tela — são a rede de segurança do restore.
+const RESTORABLE_RE =
+  /^assistec-(backup|pre-restore|pre-migracao)-\d{8}-\d{6}\.db$/;
+
+function backupKind(name: string): BackupKind {
+  if (name.startsWith("assistec-pre-restore-")) return "pre-restore";
+  if (name.startsWith("assistec-pre-migracao-")) return "pre-migracao";
+  return "backup";
+}
 export const BACKUP_KEEP = 14;
 
 function configPath() {
@@ -56,24 +71,47 @@ function stamp(d = new Date()) {
 }
 
 export function listBackups(): BackupInfo[] {
-  const dir = backupDir();
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((name) => BACKUP_RE.test(name))
-      .map((name) => {
-        const full = path.join(dir, name);
+  // A cópia pré-migração nasce em <pasta de dados>/backups (init-db.cjs),
+  // mesmo com pasta de backup personalizada — olhar as duas, sem
+  // duplicar quando são a mesma.
+  const dirs = [...new Set([backupDir(), path.join(dataDir(), "backups")])];
+  const seen = new Set<string>();
+  const all: BackupInfo[] = [];
+  for (const dir of dirs) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!RESTORABLE_RE.test(name)) continue;
+      const full = path.join(dir, name);
+      const resolved = path.resolve(full);
+      if (seen.has(resolved)) continue;
+      seen.add(resolved);
+      try {
         const st = fs.statSync(full);
-        return { name, path: full, size: st.size, modifiedAt: st.mtime.toISOString() };
-      })
-      .sort((a, b) => b.name.localeCompare(a.name));
-  } catch {
-    return [];
+        if (!st.isFile()) continue;
+        all.push({
+          name,
+          path: full,
+          size: st.size,
+          modifiedAt: st.mtime.toISOString(),
+          kind: backupKind(name),
+        });
+      } catch {
+        /* arquivo sumiu no meio da listagem */
+      }
+    }
   }
+  return all.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
 }
 
 export function pruneBackups() {
-  const all = listBackups();
+  // Só backup normal entra na poda dos últimos 14: cópia pré-restore/
+  // pré-migração é rede de segurança e nunca some sozinha por aqui.
+  const all = listBackups().filter((b) => b.kind === "backup");
   for (const old of all.slice(BACKUP_KEEP)) {
     try {
       fs.unlinkSync(old.path);
@@ -93,10 +131,16 @@ export async function createBackupNow(): Promise<BackupInfo> {
   writeBackupConfig({ lastBackupAt: new Date().toISOString(), lastError: "" });
   pruneBackups();
   const st = fs.statSync(target);
-  return { name, path: target, size: st.size, modifiedAt: st.mtime.toISOString() };
+  return {
+    name,
+    path: target,
+    size: st.size,
+    modifiedAt: st.mtime.toISOString(),
+    kind: "backup" as const,
+  };
 }
 
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 // PRAGMA user_version fica no cabeçalho SQLite (offset 60, big-endian).
 export function backupSchemaVersion(filePath: string) {
@@ -124,12 +168,106 @@ export function isValidBackupFile(filePath: string) {
   }
 }
 
+// Tabelas que todo banco do Assistec tem desde as primeiras versões.
+// SQLite de outro programa (renomeado) não passa daqui.
+const ESSENTIAL_TABLES = ["User", "Customer", "WorkOrder", "Product"];
+
+/**
+ * Confere o arquivo candidato a restore de verdade: abre uma CÓPIA
+ * temporária (nunca o original, para não checkpointar/alterar o backup)
+ * e roda PRAGMA integrity_check + tabelas essenciais. Arquivo truncado
+ * ou SQLite estranho é recusado aqui, antes de qualquer troca — o
+ * banco atual fica intacto. O processo principal (desktop/main.js)
+ * repete a mesma checagem na hora da troca; manter as duas em sincronia.
+ *
+ * Se o runtime não tiver node:sqlite (não é o caso do Electron atual),
+ * devolve ok para não travar a recuperação: a checagem de cabeçalho/
+ * versão continua valendo e o main.js confere de novo.
+ */
+export function validateBackupDatabase(filePath: string): {
+  ok: boolean;
+  reason?: string;
+} {
+  let DatabaseSync: typeof import("node:sqlite").DatabaseSync;
+  try {
+    DatabaseSync = createRequire(import.meta.url)("node:sqlite").DatabaseSync;
+  } catch {
+    return { ok: true };
+  }
+  let tmpDir = "";
+  try {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "assistec-restore-check-"));
+    const copy = path.join(tmpDir, "candidate.db");
+    fs.copyFileSync(filePath, copy);
+    // WAL ao lado faz parte do banco (cópia diária/pré-restore): vai
+    // junto para a conferência enxergar os dados mais recentes.
+    if (fs.existsSync(filePath + "-wal")) {
+      fs.copyFileSync(filePath + "-wal", copy + "-wal");
+    }
+    const db = new DatabaseSync(copy, { readOnly: true });
+    try {
+      const row = db.prepare("PRAGMA integrity_check").get() as
+        | Record<string, unknown>
+        | undefined;
+      const result = row ? String(Object.values(row)[0]) : "";
+      if (result !== "ok") {
+        return {
+          ok: false,
+          reason:
+            "Este arquivo de backup está danificado (falhou na conferência de integridade). Escolha outro backup — os dados atuais não foram alterados.",
+        };
+      }
+      const tables = new Set(
+        (
+          db
+            .prepare(
+              "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+            .all() as Array<{ name: string }>
+        ).map((t) => t.name)
+      );
+      if (!ESSENTIAL_TABLES.every((t) => tables.has(t))) {
+        return {
+          ok: false,
+          reason:
+            "Este arquivo não é um backup do Assistec System (faltam as tabelas do programa). Escolha outro backup — os dados atuais não foram alterados.",
+        };
+      }
+      return { ok: true };
+    } finally {
+      db.close();
+    }
+  } catch {
+    return {
+      ok: false,
+      reason:
+        "Não foi possível abrir este arquivo de backup para conferir (ele pode estar truncado ou danificado). Escolha outro backup — os dados atuais não foram alterados.",
+    };
+  } finally {
+    if (tmpDir) {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        /* temporário esquecido não pode quebrar o restore */
+      }
+    }
+  }
+}
+
 // Registra o pedido de restauração; quem troca o arquivo é o processo
 // principal, com o servidor parado, antes de subir de novo (ver main.js).
 export function requestRestore(backupPath: string) {
-  const dir = backupDir();
+  // Aceita backup normal e cópias de segurança (pré-restore/
+  // pré-migração), na pasta configurada ou na pasta padrão.
+  const allowedDirs = [
+    path.resolve(backupDir()),
+    path.resolve(path.join(dataDir(), "backups")),
+  ];
   const resolved = path.resolve(backupPath);
-  if (!resolved.startsWith(path.resolve(dir) + path.sep) || !BACKUP_RE.test(path.basename(resolved))) {
+  const insideAllowed = allowedDirs.some((dir) =>
+    resolved.startsWith(dir + path.sep)
+  );
+  if (!insideAllowed || !RESTORABLE_RE.test(path.basename(resolved))) {
     throw new Error("Backup inválido.");
   }
   if (!isValidBackupFile(resolved)) {
@@ -140,6 +278,10 @@ export function requestRestore(backupPath: string) {
     throw new Error(
       "Este backup é de uma versão mais nova do Assistec System. Atualize o programa antes de restaurar."
     );
+  }
+  const check = validateBackupDatabase(resolved);
+  if (!check.ok) {
+    throw new Error(check.reason || "Este arquivo de backup não passou na conferência.");
   }
   fs.mkdirSync(dataDir(), { recursive: true });
   fs.writeFileSync(

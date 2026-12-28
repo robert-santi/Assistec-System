@@ -4,17 +4,18 @@ import { upsertCustomer } from "@/lib/actions/customers";
 import { upsertDevice } from "@/lib/actions/devices";
 import { createQuote } from "@/lib/actions/quotes";
 import { createInvoice } from "@/lib/actions/invoices";
-import { registerPayment, upsertPayable } from "@/lib/actions/finance";
+import { registerPayment, createFinanceEntryAction } from "@/lib/actions/finance";
 import { upsertUser, upsertSupplier, upsertService, saveSettings } from "@/lib/actions/misc";
 import { Button, Field, Input, Select, Textarea } from "@/components/ui";
 import {
   DEVICE_TYPES,
+  FINANCE_CATEGORIES,
   PAYMENT_METHODS,
   PRODUCT_CATEGORIES,
   ROLES,
   INVOICE_TYPES,
 } from "@/lib/constants";
-import { useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 
 export function CustomerForm({
   customer,
@@ -528,35 +529,117 @@ export function ServiceForm({
   );
 }
 
-export function PayableForm({ suppliers }: { suppliers: { id: string; name: string }[] }) {
+export function FinanceEntryForm({
+  suppliers,
+  customers,
+}: {
+  suppliers: { id: string; name: string }[];
+  customers: { id: string; name: string }[];
+}) {
+  const [kind, setKind] = useState("PAGAR");
+  const [mode, setMode] = useState("UNICA");
+  const [state, formAction] = useActionState(createFinanceEntryAction, {});
+  // Após gravar, o formulário limpa: volta tipo/repetição ao padrão
+  // para o seletor não ficar diferente do estado.
+  useEffect(() => {
+    if (state.ok) {
+      setKind("PAGAR");
+      setMode("UNICA");
+    }
+  }, [state.ok]);
   return (
-    <form action={upsertPayable} className="grid gap-3 sm:grid-cols-4">
-      <Field label="Fornecedor">
-        <Select name="supplierId">
-          <option value="">—</option>
-          {suppliers.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
+    <form action={formAction} className="grid gap-3 sm:grid-cols-4">
+      {state.error && (
+        <p className="rounded-xl bg-danger/10 px-3 py-2 text-sm font-medium text-danger sm:col-span-4">
+          {state.error}
+        </p>
+      )}
+      {state.ok && (
+        <p className="rounded-xl bg-ok/10 px-3 py-2 text-sm font-medium text-ok sm:col-span-4">
+          Lançamento gravado.
+        </p>
+      )}
+      <Field label="Tipo">
+        <Select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="PAGAR">Conta a pagar</option>
+          <option value="RECEBER">Conta a receber</option>
         </Select>
       </Field>
       <Field label="Descrição">
-        <Input name="description" required />
+        <Input name="description" required placeholder={kind === "PAGAR" ? "Aluguel, fornecedor…" : "Cliente, crediário…"} />
       </Field>
-      <Field label="Valor">
+      <Field label={mode === "PARCELADA" ? "Valor total (R$)" : "Valor (R$)"}>
         <Input name="amount" type="number" step="0.01" required />
       </Field>
-      <Field label="Vencimento">
+      <Field label={mode === "UNICA" ? "Vencimento" : "Primeiro vencimento"}>
         <Input name="dueDate" type="date" required />
       </Field>
+      <Field label="Categoria">
+        <Input name="category" list="finance-categories" placeholder="Aluguel, peças…" />
+        <datalist id="finance-categories">
+          {FINANCE_CATEGORIES.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </Field>
+      {kind === "PAGAR" ? (
+        <Field label="Fornecedor">
+          <Select name="supplierId">
+            <option value="">—</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : (
+        <Field label="Cliente">
+          <Select name="customerId">
+            <option value="">—</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <Field label="Repetição">
+        <Select name="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+          <option value="UNICA">Única</option>
+          <option value="RECORRENTE">Recorrente (valor cheio)</option>
+          <option value="PARCELADA">Parcelada (divide o total)</option>
+        </Select>
+      </Field>
+      {mode !== "UNICA" && (
+        <>
+          <Field label={mode === "PARCELADA" ? "Nº de parcelas" : "Repetir quantas vezes"}>
+            <Input name="count" type="number" min={2} max={60} defaultValue={12} required />
+          </Field>
+          <Field label="Intervalo">
+            <Select name="interval" defaultValue="MENSAL">
+              <option value="MENSAL">Mensal</option>
+              <option value="SEMANAL">Semanal</option>
+            </Select>
+          </Field>
+        </>
+      )}
       <div className="sm:col-span-4">
         <Button type="submit" size="sm">
-          Lançar conta
+          Lançar {kind === "PAGAR" ? "conta a pagar" : "conta a receber"}
         </Button>
+        <p className="mt-1 text-xs text-muted">
+          Recorrente repete o valor cheio (aluguel, internet). Parcelada divide o
+          total em vencimentos (compra de peças em 3x).
+        </p>
       </div>
     </form>
   );
+}
+
+export function PayableForm({ suppliers }: { suppliers: { id: string; name: string }[] }) {
+  return <FinanceEntryForm suppliers={suppliers} customers={[]} />;
 }
 
 export function QuickPaymentForm({ customers }: { customers: { id: string; name: string }[] }) {

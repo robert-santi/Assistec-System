@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { canAccessArea, FINANCE_ROLES } from "@/lib/permissions";
+import { parseBrNumber } from "@/lib/spreadsheet";
 import type { Role } from "@/lib/constants";
 
 export function newPublicToken() {
@@ -125,10 +126,41 @@ export function formStr(fd: FormData, key: string) {
   return typeof v === "string" ? v.trim() : "";
 }
 
+/**
+ * Número de formulário em pt-BR: "1.234,56" -> 1234.56 (ponto de milhar
+ * + vírgula decimal, via parseBrNumber). Campo vazio vale 0, como antes
+ * (os padrões `|| 90` etc. dependem disso). Texto não-vazio ilegível
+ * RECUSA com mensagem — antes virava 0 em silêncio e gravava dinheiro
+ * errado. Ponto sozinho continua decimal ("1.234" -> 1.234): os campos
+ * type=number enviam nesse formato canônico e alíquota/quantidade
+ * digitada com ponto não pode virar milhar.
+ */
 export function formNum(fd: FormData, key: string) {
-  const v = formStr(fd, key).replace(",", ".");
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
+  const raw = formStr(fd, key);
+  if (!raw) return 0;
+  const n = parseBrNumber(raw);
+  if (n === null) {
+    throw new Error(
+      `Valor inválido: "${raw}". Confira o número digitado (ex.: 1.234,56).`
+    );
+  }
+  return n;
+}
+
+/**
+ * Desconto nunca maior que o subtotal (caixa, OS, orçamento, nota):
+ * acima disso recusa com mensagem clara em vez de total 0 com desconto
+ * maior que os itens no impresso. Diferença de fração de centavo
+ * (float) é aparada para o subtotal. Devolve o desconto efetivo.
+ */
+export function assertDiscountWithinSubtotal(discount: number, subtotal: number) {
+  if (discount > subtotal + 0.005) {
+    const fmt = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
+    throw new Error(
+      `Desconto maior que o subtotal (${fmt(discount)} de desconto para ${fmt(subtotal)} em itens). Confira o desconto.`
+    );
+  }
+  return Math.min(discount, Math.max(0, subtotal));
 }
 
 export function formOpt(fd: FormData, key: string) {

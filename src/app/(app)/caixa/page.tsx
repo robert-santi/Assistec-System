@@ -8,6 +8,7 @@ import { FiscalIssueButton } from "@/components/fiscal-issue-button";
 import { Field, Input } from "@/components/ui";
 import Link from "next/link";
 import { hasCompletoPlan } from "@/lib/license";
+import { paymentMethodLabel } from "@/lib/constants";
 
 export default async function CaixaPage({
   searchParams,
@@ -19,7 +20,7 @@ export default async function CaixaPage({
     prisma.cashRegister.findFirst({
       where: { status: "ABERTO" },
       include: {
-        sales: true,
+        sales: { include: { payments: { select: { method: true, amount: true } } } },
         movements: true,
         openedBy: { select: { name: true } },
       },
@@ -32,7 +33,7 @@ export default async function CaixaPage({
     }),
     prisma.product.findMany({
       where: { active: true },
-      select: { id: true, sku: true, barcode: true, name: true, salePrice: true, stock: true },
+      select: { id: true, sku: true, barcode: true, name: true, salePrice: true, stock: true, category: true, imei1: true, imei2: true, batteryHealth: true, deviceCondition: true },
       orderBy: { name: "asc" },
     }),
     prisma.settings.findUnique({ where: { id: "main" } }),
@@ -53,6 +54,7 @@ export default async function CaixaPage({
       include: {
         user: { select: { name: true } },
         settledBy: { select: { name: true } },
+        payments: { select: { method: true, amount: true } },
       },
     }),
     prisma.customer.findMany({ select: { id: true, name: true, document: true } }),
@@ -61,7 +63,13 @@ export default async function CaixaPage({
   const customerDoc = new Map(allCustomers.map((c) => [c.id, c.document]));
 
   const salesTotal = open?.sales.reduce((s, x) => s + x.total, 0) || 0;
-  const cashSales = open?.sales.filter((s) => s.paymentMethod === "DINHEIRO").reduce((s, x) => s + x.total, 0) || 0;
+  const cashSales =
+    open?.sales.reduce((sum, sale) => {
+      if (sale.payments.length) {
+        return sum + sale.payments.filter((p) => p.method === "DINHEIRO").reduce((a, p) => a + p.amount, 0);
+      }
+      return sum + (sale.paymentMethod === "DINHEIRO" ? sale.total : 0);
+    }, 0) || 0;
   const sangria = open?.movements.filter((m) => m.type === "SANGRIA").reduce((s, x) => s + x.amount, 0) || 0;
   const suprimento = open?.movements.filter((m) => m.type === "SUPRIMENTO").reduce((s, x) => s + x.amount, 0) || 0;
   const cashExpected = (open?.openingAmount || 0) + cashSales + suprimento - sangria;
@@ -133,7 +141,9 @@ export default async function CaixaPage({
                   <Td>{dateTime(sale.createdAt)}</Td>
                   <Td>{sale.user?.name || "não registrado"}{sale.settledBy ? <span className="block text-xs text-muted">baixa: {sale.settledBy.name}</span> : null}</Td>
                   <Td>{(sale.customerId && customerName.get(sale.customerId)) || "—"}</Td>
-                  <Td>{sale.paymentMethod}</Td>
+                  <Td>{sale.payments.length > 1
+                        ? sale.payments.map((p) => `${paymentMethodLabel(p.method)} ${money(p.amount)}`).join(" + ")
+                        : paymentMethodLabel(sale.paymentMethod)}</Td>
                   <Td>{sale.status === "EM_ABERTO" ? "Em aberto" : "Paga"}</Td>
                   <Td className="font-medium">{money(sale.total)}</Td>
                   <Td>

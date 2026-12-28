@@ -4,10 +4,10 @@
 // estoque / Fiscal. A aba Fiscal só aparece para ADMIN/FINANCEIRO; para
 // atendente/técnico os campos fiscais nem são enviados (o servidor
 // preserva o que já estava cadastrado).
-import { useState } from "react";
-import { upsertProduct } from "@/lib/actions/inventory";
+import { useActionState, useState } from "react";
+import { upsertProductAction } from "@/lib/actions/inventory";
 import { Button, Field, Input, Select } from "@/components/ui";
-import { PRODUCT_CATEGORIES } from "@/lib/constants";
+import { PRODUCT_CATEGORIES, DEVICE_CONDITIONS, DEVICE_ORIGINS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 export type ProductFormData = {
@@ -46,6 +46,12 @@ export type ProductFormData = {
   minStock: number;
   location: string | null;
   supplierId: string | null;
+  imei1?: string | null;
+  imei2?: string | null;
+  batteryHealth?: number | null;
+  deviceCondition?: string | null;
+  deviceOrigin?: string | null;
+  wholesalePrice?: number;
 };
 
 // Modelos do ramo assistência técnica + acessórios: NCM sugerido e
@@ -86,6 +92,7 @@ export function ProductForm({
     initialTab === "fiscal" && !canFiscal ? "dados" : initialTab
   );
   const [error, setError] = useState("");
+  const [state, formAction] = useActionState(upsertProductAction, {});
   const [category, setCategory] = useState(product?.category || "PECA");
   const [ncm, setNcm] = useState(product?.ncm || "");
   const [cfop, setCfop] = useState(product?.cfop || "");
@@ -113,7 +120,7 @@ export function ProductForm({
 
   return (
     <form
-      action={upsertProduct}
+      action={formAction}
       noValidate
       onSubmit={(e) => {
         const form = e.currentTarget;
@@ -146,9 +153,9 @@ export function ProductForm({
           </button>
         ))}
       </div>
-      {error && (
+      {(error || state.error) && (
         <p className="mb-3 rounded-xl bg-danger/10 px-3 py-2 text-sm font-medium text-danger">
-          {error}
+          {error || state.error}
         </p>
       )}
 
@@ -175,14 +182,48 @@ export function ProductForm({
         <Field label="Etiquetas / tags">
           <Input name="tags" defaultValue={product?.tags || ""} placeholder="película, iphone, vitrine" />
         </Field>
+        {category === "APARELHO" && (
+          <>
+            <Field label="IMEI 1">
+              <Input name="imei1" inputMode="numeric" defaultValue={product?.imei1 || ""} placeholder="15 dígitos — único no estoque" />
+            </Field>
+            <Field label="IMEI 2">
+              <Input name="imei2" inputMode="numeric" defaultValue={product?.imei2 || ""} placeholder="se tiver (dual chip)" />
+            </Field>
+            <Field label="Saúde da bateria (%)">
+              <Input name="batteryHealth" type="number" min={0} max={100} defaultValue={product?.batteryHealth ?? ""} placeholder="Ex.: 89" />
+            </Field>
+            <Field label="Estado">
+              <Select name="deviceCondition" defaultValue={product?.deviceCondition || "SEMINOVO"}>
+                {Object.entries(DEVICE_CONDITIONS).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Origem">
+              <Select name="deviceOrigin" defaultValue={product?.deviceOrigin || "COMPRA"}>
+                {Object.entries(DEVICE_ORIGINS).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </Select>
+            </Field>
+            <p className="text-xs text-muted sm:col-span-2">
+              Aparelho é peça única pelo IMEI: duplicado é barrado, a busca do
+              estoque/PDV acha pelo IMEI e a etiqueta pode sair com ele.
+            </p>
+          </>
+        )}
       </div>
 
       <div className={cn("grid gap-4 sm:grid-cols-2", tab !== "precos" && "hidden")}>
         <Field label="Custo">
           <Input name="costPrice" type="number" step="0.01" defaultValue={product?.costPrice ?? 0} />
         </Field>
-        <Field label="Venda">
+        <Field label="Venda (varejo)">
           <Input name="salePrice" type="number" step="0.01" defaultValue={product?.salePrice ?? 0} />
+        </Field>
+        <Field label="Atacado">
+          <Input name="wholesalePrice" type="number" step="0.01" defaultValue={product?.wholesalePrice ?? 0} />
         </Field>
         {!product && (
           <Field label="Estoque inicial">

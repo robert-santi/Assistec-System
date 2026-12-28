@@ -12,6 +12,7 @@ export function NotifyCustomer({
   status,
   highlight = false,
   reviewUrl,
+  shopName,
 }: {
   phone?: string | null;
   firstName: string;
@@ -20,6 +21,7 @@ export function NotifyCustomer({
   status: string;
   highlight?: boolean;
   reviewUrl?: string | null;
+  shopName?: string | null;
 }) {
   const text = customerStatusMessage({
     firstName,
@@ -27,11 +29,12 @@ export function NotifyCustomer({
     device,
     status,
     reviewUrl: reviewUrl || undefined,
+    shopName,
   });
   const href = waLink(phone, text);
   const reviewHref =
     status === "ENTREGUE" && reviewUrl
-      ? waLink(phone, reviewMessage({ firstName, number, device, reviewUrl }))
+      ? waLink(phone, reviewMessage({ firstName, number, device, reviewUrl, shopName }))
       : null;
   const label = OS_STATUS[status as OsStatus]?.label || status;
 

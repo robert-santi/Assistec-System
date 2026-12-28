@@ -358,7 +358,18 @@ export async function restoreCloudBackup(name: string): Promise<{ message: strin
     }
     throw new Error("O backup baixado da nuvem não é um banco válido do Assistec System.");
   }
-  requestRestore(target);
+  try {
+    // requestRestore confere integridade + tabelas antes de aceitar:
+    // backup da nuvem danificado não substitui o banco da loja.
+    requestRestore(target);
+  } catch (error) {
+    try {
+      fs.unlinkSync(target);
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  }
   return {
     message:
       "Backup da nuvem baixado. O programa vai reiniciar e restaurar os dados (as fotos das OS não fazem parte do backup na nuvem).",

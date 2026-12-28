@@ -2,6 +2,7 @@ import { Card, PageHeader, TableWrap, Td, Th, Empty, Button } from "@/components
 import { prisma } from "@/lib/prisma";
 import { money } from "@/lib/format";
 import { FollowUpWa } from "@/components/follow-up-wa";
+import { shopDisplayName } from "@/lib/tracking-sync";
 import Link from "next/link";
 
 function daysAgo(from: Date) {
@@ -9,6 +10,10 @@ function daysAgo(from: Date) {
 }
 
 export default async function FollowUpPage() {
+  const settings = await prisma.settings.findUnique({
+    where: { id: "main" },
+    select: { tradeName: true, companyName: true },
+  });
   const waiting = await prisma.workOrder.findMany({
     where: { status: "AGUARDANDO_APROVACAO" },
     orderBy: { updatedAt: "asc" },
@@ -74,6 +79,7 @@ export default async function FollowUpPage() {
                       device={`${os.device.brand} ${os.device.model}`}
                       totalLabel={money(os.total)}
                       days={days}
+                      shopName={shopDisplayName(settings?.tradeName, settings?.companyName)}
                     />
                   </Td>
                 </tr>

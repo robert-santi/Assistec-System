@@ -6,7 +6,7 @@ import { RecordActions } from "@/components/record-actions";
 import { StockMoveButton } from "@/components/stock-move";
 import { prisma } from "@/lib/prisma";
 import { money, dateTime } from "@/lib/format";
-import { PRODUCT_CATEGORIES, STOCK_MOVE_TYPES } from "@/lib/constants";
+import { PRODUCT_CATEGORIES, STOCK_MOVE_TYPES, DEVICE_CONDITIONS, DEVICE_ORIGINS } from "@/lib/constants";
 import { deleteProduct, setProductActive } from "@/lib/actions/inventory";
 import { StockImport } from "@/components/stock-import";
 import Link from "next/link";
@@ -15,9 +15,9 @@ import { productFiscalIssues } from "@/lib/fiscal-product";
 export default async function EstoquePage({
   searchParams,
 }: {
-  searchParams: Promise<{ edit?: string; novo?: string; aba?: string; filtro?: string }>;
+  searchParams: Promise<{ edit?: string; novo?: string; aba?: string; filtro?: string; q?: string }>;
 }) {
-  const { edit, novo, aba, filtro } = await searchParams;
+  const { edit, novo, aba, filtro, q } = await searchParams;
   const session = await getSession();
   const me = session
     ? await prisma.user.findUnique({
@@ -51,8 +51,21 @@ export default async function EstoquePage({
   const saleValue = active.reduce((s, p) => s + p.stock * p.salePrice, 0);
   const lowStock = active.filter((p) => p.stock <= p.minStock);
   const editing = products.find((p) => p.id === edit);
+  const query = (q || "").trim().toLowerCase();
+  const queryDigits = query.replace(/\D/g, "");
+  const searched = query
+    ? products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(query) ||
+          p.sku.toLowerCase().includes(query) ||
+          (p.barcode || "").includes(query) ||
+          (queryDigits.length >= 4 &&
+            ((p.imei1 || "").includes(queryDigits) ||
+              (p.imei2 || "").includes(queryDigits)))
+      )
+    : products;
   const visible =
-    filtro === "baixo" ? products.filter((p) => p.active && p.stock <= p.minStock) : products;
+    filtro === "baixo" ? searched.filter((p) => p.active && p.stock <= p.minStock) : searched;
   const moveProducts = products.map((p) => ({
     id: p.id,
     name: p.name,
@@ -87,7 +100,11 @@ export default async function EstoquePage({
 
       <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Produtos ativos" value={String(active.length)} hint={`${products.length - active.length} inativo(s)`} />
-        <Stat label="Custo em prateleira" value={money(value)} tone="brass" />
+        {canFiscal ? (
+          <Stat label="Custo em prateleira" value={money(value)} tone="brass" />
+        ) : (
+          <Stat label="Aparelhos (mercadoria)" value={String(active.filter((p) => p.category === "APARELHO").length)} />
+        )}
         <Stat label="Potencial de venda" value={money(saleValue)} tone="ok" />
         <Stat
           label="Estoque baixo"
@@ -97,6 +114,20 @@ export default async function EstoquePage({
         />
       </div>
 
+      <form method="get" className="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          name="q"
+          defaultValue={q || ""}
+          placeholder="Buscar por nome, SKU, código de barras ou IMEI…"
+          className="h-10 min-w-64 flex-1 rounded-xl border border-line bg-paper-2/80 px-3 text-sm outline-none focus:border-brass/60"
+        />
+        <Button size="sm" type="submit" variant="outline">Buscar</Button>
+        {q && (
+          <Link href="/estoque" className="text-xs font-semibold text-brass hover:underline">
+            limpar
+          </Link>
+        )}
+      </form>
       {filtro === "baixo" && (
         <p className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm">
           Mostrando só produtos em estoque baixo ({visible.length}).
@@ -118,7 +149,7 @@ export default async function EstoquePage({
                 <Th>SKU</Th>
                 <Th>Produto</Th>
                 <Th>Cat.</Th>
-                <Th>Custo</Th>
+                {canFiscal && <Th>Custo</Th>}
                 <Th>Venda</Th>
                 <Th>Estoque</Th>
                 <Th>Mín.</Th>
@@ -155,11 +186,21 @@ export default async function EstoquePage({
                       <p className="text-xs text-muted">
                         {p.brand} {p.supplier ? `· ${p.supplier.name}` : ""}
                       </p>
+                      {p.category === "APARELHO" && (
+                        <p className="tnum text-xs text-muted">
+                          {DEVICE_CONDITIONS[p.deviceCondition as keyof typeof DEVICE_CONDITIONS] || "Aparelho"}
+                          {p.deviceOrigin ? ` · ${DEVICE_ORIGINS[p.deviceOrigin as keyof typeof DEVICE_ORIGINS] || p.deviceOrigin}` : ""}
+                          {p.batteryHealth != null ? ` · bateria ${p.batteryHealth}%` : ""}
+                          {p.imei1 ? ` · IMEI ${p.imei1}` : ""}
+                          {p.imei2 ? ` / ${p.imei2}` : ""}
+                          {p.wholesalePrice > 0 ? ` · atacado ${money(p.wholesalePrice)}` : ""}
+                        </p>
+                      )}
                     </Td>
                     <Td className="text-muted">
                       {PRODUCT_CATEGORIES[p.category as keyof typeof PRODUCT_CATEGORIES] || p.category}
                     </Td>
-                    <Td className="tnum">{money(p.costPrice)}</Td>
+                    {canFiscal && <Td className="tnum">{money(p.costPrice)}</Td>}
                     <Td className="tnum font-medium text-ink">{money(p.salePrice)}</Td>
                     <Td>
                       <span

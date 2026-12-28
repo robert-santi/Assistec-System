@@ -63,7 +63,13 @@ export function LicenseCard({ statusText }: { statusText: string }) {
   );
 }
 
-export type BackupItem = { name: string; path: string; sizeKb: number; when: string };
+export type BackupItem = {
+  name: string;
+  path: string;
+  sizeKb: number;
+  when: string;
+  label?: string;
+};
 
 export function BackupCard({
   dir,
@@ -143,6 +149,7 @@ export function BackupCard({
           {backups.map((b) => (
             <li key={b.path} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <div>
+                {b.label && <p className="text-xs font-semibold text-ink">{b.label}</p>}
                 <p className="font-mono text-xs text-ink">{b.name}</p>
                 <p className="text-xs text-muted">
                   {b.when} · {b.sizeKb.toLocaleString("pt-BR")} KB

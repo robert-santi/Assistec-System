@@ -2,9 +2,10 @@
 // Roda com: npx tsx scripts/test-tracking-payload.ts
 // Cobre: whitelist do payload (sem senha/preço/foto/CPF), IMEI
 // mascarado, primeiro nome, mapeamento das 8 etapas, expiração de
-// 90 dias e a Edge Function `tracking` com fetch simulado (get,
-// getByCode escopado, expirado apaga e responde 410, re-sanitização
-// na saída). Não chama rede de verdade nem grava nada.
+// 90 dias e a Edge Function `tracking` com fetch simulado (get pelo
+// token, recusa de consulta por código sequencial, expirado apaga e
+// responde 410, re-sanitização na saída). Não chama rede de verdade
+// nem grava nada.
 import {
   buildTrackingPayload,
   maskImei,
@@ -197,12 +198,23 @@ async function testarEdge() {
   check("edge mascara IMEI inteiro", order.imeiMasked === "••• ••• 4821");
   check("edge etapa EM_REPARO", order.stage === 5);
 
+  // Consulta por código sequencial NÃO existe mais: com o token válido
+  // da OS-042, pedir a OS-043 (mesma loja) ou a OS-044 (outra) não pode
+  // devolver OS nenhuma — o link é a credencial daquela OS específica.
+  chamadas.length = 0;
   const byCode = await chamar({ action: "getByCode", token: "tokenficticio123456", code: "os-043" });
-  check("getByCode mesma loja", byCode.status === 200 && (byCode.data.order as Record<string, unknown>).code === "OS-043");
+  check("código de outra OS da mesma loja recusado", byCode.status !== 200 && !byCode.data.order);
   const outraLoja = await chamar({ action: "getByCode", token: "tokenficticio123456", code: "OS-044" });
-  check("getByCode não cruza loja", outraLoja.status === 404);
+  check("código de OS de outra loja recusado", outraLoja.status !== 200 && !outraLoja.data.order);
   const semToken = await chamar({ action: "getByCode", token: "naoexiste1234567890", code: "OS-043" });
-  check("getByCode sem token válido 404", semToken.status === 404);
+  check("código sem token válido recusado", semToken.status !== 200 && !semToken.data.order);
+  check(
+    "edge nunca consulta por código/loja",
+    !chamadas.some((c) => c.includes("license_id=eq.") || c.includes("payload->>code"))
+  );
+  // E o get pelo token da própria OS continua funcionando.
+  const getDeNovo = await chamar({ action: "get", token: "tokenficticio123456" });
+  check("get da própria OS continua ok", getDeNovo.status === 200);
 
   // Expirado: 410 + DELETE da linha.
   linhas = [

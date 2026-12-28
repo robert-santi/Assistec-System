@@ -3,7 +3,14 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { currentUser, formNum, formOpt, formStr, nextNumber } from "./helpers";
+import {
+  assertDiscountWithinSubtotal,
+  currentUser,
+  formNum,
+  formOpt,
+  formStr,
+  nextNumber,
+} from "./helpers";
 import {
   moneyNonNegative,
   parseItemsJson,
@@ -11,6 +18,7 @@ import {
   saleItemsSchema,
 } from "@/lib/validation";
 import { z } from "zod";
+import { validateSalePayments, type SalePaymentInput } from "@/lib/metrics";
 
 async function openRegister() {
   return prisma.cashRegister.findFirst({
@@ -90,13 +98,37 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
     const methodRaw = formStr(formData, "paymentMethod") || "PIX";
     if (methodRaw === "GATEWAY") return { ok: false, error: "Gateway online ainda não está ativo." };
     const method = parseOrThrow(
-      z.enum(["DINHEIRO", "PIX", "CREDITO", "DEBITO", "EM_ABERTO"], {
+      z.enum(["DINHEIRO", "PIX", "CREDITO", "DEBITO", "EM_ABERTO", "MULTIPLO"], {
         error: "Forma de pagamento inválida.",
       }),
       methodRaw
     );
+    // Pagamento múltiplo: linhas por forma em paymentsJson. Sem ele,
+    // vale a forma única antiga (compatibilidade).
+    let paymentInputs: SalePaymentInput[] | null = null;
+    const paymentsRaw = formStr(formData, "paymentsJson");
+    if (paymentsRaw) {
+      try {
+        const parsed = JSON.parse(paymentsRaw);
+        if (!Array.isArray(parsed)) throw new Error("bad");
+        paymentInputs = parsed.map((r) => ({
+          method: String((r as { method?: unknown })?.method || ""),
+          amount: Number((r as { amount?: unknown })?.amount) || 0,
+          receivedAmount:
+            (r as { receivedAmount?: unknown })?.receivedAmount == null
+              ? null
+              : Number((r as { receivedAmount?: unknown }).receivedAmount) || null,
+        }));
+      } catch {
+        return { ok: false, error: "Pagamento inválido. Confira as formas e valores." };
+      }
+    }
+    const isOpen = method === "EM_ABERTO";
+    if (isOpen && paymentInputs && paymentInputs.length > 0) {
+      return { ok: false, error: "Venda em aberto não combina com pagamento múltiplo." };
+    }
     const customerId = formOpt(formData, "customerId");
-    const discount = parseOrThrow(
+    const discountRaw = parseOrThrow(
       moneyNonNegative("Desconto"),
       formNum(formData, "discount")
     );
@@ -130,10 +162,24 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
           qty: i.qty,
           unitPrice: p.salePrice,
           cost: p.costPrice,
+          imei: p.imei1,
         };
       });
       const subtotal = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+      // Desconto conferido contra o subtotal REAL (preço do banco),
+      // dentro da transação: maior que os itens recusa a venda.
+      const discount = assertDiscountWithinSubtotal(discountRaw, subtotal);
       const total = Math.max(0, subtotal - discount);
+      // Conferido contra o total REAL do banco: formas somando o
+      // total, troco só no dinheiro (validateSalePayments).
+      const payments = isOpen
+        ? []
+        : validateSalePayments(
+            paymentInputs && paymentInputs.length
+              ? paymentInputs
+              : [{ method, amount: total }],
+            total
+          );
       const number = await nextNumber("sale", tx);
       const sale = await tx.sale.create({
         data: {
@@ -141,13 +187,29 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
           registerId: reg.id,
           userId: dbUser.id,
           customerId,
-          status: method === "EM_ABERTO" ? "EM_ABERTO" : "PAGA",
+          status: isOpen ? "EM_ABERTO" : "PAGA",
           subtotal,
           discount,
           total,
-          paymentMethod: method,
+          paymentMethod: isOpen
+            ? "EM_ABERTO"
+            : payments.length > 1
+              ? "MULTIPLO"
+              : payments[0].method,
         },
       });
+      for (const pay of payments) {
+        await tx.salePayment.create({
+          data: {
+            saleId: sale.id,
+            userId: dbUser.id,
+            method: pay.method,
+            amount: pay.amount,
+            receivedAmount: pay.receivedAmount,
+            changeAmount: pay.changeAmount,
+          },
+        });
+      }
       for (const line of lines) {
         await tx.saleItem.create({
           data: {
@@ -158,6 +220,7 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
             qty: line.qty,
             unitPrice: line.unitPrice,
             cost: line.cost,
+            imei: line.imei,
           },
         });
         const lowered = await tx.product.updateMany({
@@ -213,6 +276,9 @@ export async function settleOpenSale(saleId: string, formData: FormData) {
       },
     });
     if (settled.count !== 1) throw new Error("Esta venda não está em aberto.");
+    await tx.salePayment.create({
+      data: { saleId, userId: user.id, method, amount: sale.total },
+    });
     if (method === "DINHEIRO") {
       const reg = await tx.cashRegister.findFirst({
         where: { status: "ABERTO" },
@@ -245,10 +311,20 @@ export async function closeCash(formData: FormData) {
   const user = await currentUser();
   const reg = await openRegister();
   if (!reg) throw new Error("Nenhum caixa aberto.");
-  const sales = await prisma.sale.findMany({ where: { registerId: reg.id, status: "PAGA" } });
+  const sales = await prisma.sale.findMany({
+    where: { registerId: reg.id, status: "PAGA" },
+    include: { payments: { select: { method: true, amount: true } } },
+  });
   const moves = await prisma.cashMovement.findMany({ where: { registerId: reg.id } });
   const salesTotal = sales.reduce((s, x) => s + x.total, 0);
-  const cashSales = sales.filter((s) => s.paymentMethod === "DINHEIRO").reduce((s, x) => s + x.total, 0);
+  // Dinheiro na gaveta: linha DINHEIRO do pagamento múltiplo; venda
+  // antiga sem linhas vale pela forma gravada.
+  const cashSales = sales.reduce((sum, sale) => {
+    if (sale.payments.length) {
+      return sum + sale.payments.filter((p) => p.method === "DINHEIRO").reduce((a, p) => a + p.amount, 0);
+    }
+    return sum + (sale.paymentMethod === "DINHEIRO" ? sale.total : 0);
+  }, 0);
   const sangria = moves.filter((m) => m.type === "SANGRIA").reduce((s, x) => s + x.amount, 0);
   const suprimento = moves.filter((m) => m.type === "SUPRIMENTO").reduce((s, x) => s + x.amount, 0);
   const expected = reg.openingAmount + cashSales + suprimento - sangria;

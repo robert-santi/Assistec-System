@@ -11,6 +11,7 @@ CREATE TABLE "User" (
     "sessionVersion" INTEGER NOT NULL DEFAULT 0,
     "commissionPercent" REAL NOT NULL DEFAULT 0,
     "uiMode" TEXT NOT NULL DEFAULT 'GERAL',
+    "hideValues" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 );
@@ -188,6 +189,12 @@ CREATE TABLE "Product" (
     "active" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
+    "imei1" TEXT,
+    "imei2" TEXT,
+    "batteryHealth" INTEGER,
+    "deviceCondition" TEXT,
+    "deviceOrigin" TEXT,
+    "wholesalePrice" REAL NOT NULL DEFAULT 0,
     CONSTRAINT "Product_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
@@ -321,14 +328,24 @@ CREATE TABLE "Payment" (
 CREATE TABLE "Payable" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "supplierId" TEXT,
+    "customerId" TEXT,
+    "kind" TEXT NOT NULL DEFAULT 'PAGAR',
+    "category" TEXT,
     "description" TEXT NOT NULL,
     "amount" REAL NOT NULL,
+    "paidAmount" REAL NOT NULL DEFAULT 0,
     "dueDate" DATETIME NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'ABERTO',
     "paidAt" DATETIME,
+    "paymentMethod" TEXT,
+    "recurrence" TEXT,
+    "groupId" TEXT,
+    "installmentNumber" INTEGER,
+    "installmentTotal" INTEGER,
     "notes" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "Payable_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+    CONSTRAINT "Payable_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "Payable_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -452,8 +469,23 @@ CREATE TABLE "SaleItem" (
     "qty" REAL NOT NULL DEFAULT 1,
     "unitPrice" REAL NOT NULL DEFAULT 0,
     "cost" REAL NOT NULL DEFAULT 0,
+    "imei" TEXT,
     CONSTRAINT "SaleItem_saleId_fkey" FOREIGN KEY ("saleId") REFERENCES "Sale" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "SaleItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE "SalePayment" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "saleId" TEXT NOT NULL,
+    "userId" TEXT,
+    "method" TEXT NOT NULL,
+    "amount" REAL NOT NULL,
+    "receivedAmount" REAL,
+    "changeAmount" REAL NOT NULL DEFAULT 0,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "SalePayment_saleId_fkey" FOREIGN KEY ("saleId") REFERENCES "Sale" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "SalePayment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -548,6 +580,12 @@ CREATE INDEX "WorkOrderEvent_workOrderId_createdAt_idx" ON "WorkOrderEvent"("wor
 CREATE UNIQUE INDEX "Product_sku_key" ON "Product"("sku");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "Product_imei1_key" ON "Product"("imei1");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Product_imei2_key" ON "Product"("imei2");
+
+-- CreateIndex
 CREATE INDEX "Product_name_idx" ON "Product"("name");
 
 -- CreateIndex
@@ -555,6 +593,12 @@ CREATE INDEX "Product_barcode_idx" ON "Product"("barcode");
 
 -- CreateIndex
 CREATE INDEX "Product_active_category_idx" ON "Product"("active", "category");
+
+-- CreateIndex
+CREATE INDEX "Product_imei1_idx" ON "Product"("imei1");
+
+-- CreateIndex
+CREATE INDEX "Product_imei2_idx" ON "Product"("imei2");
 
 -- CreateIndex
 CREATE INDEX "StockMovement_productId_createdAt_idx" ON "StockMovement"("productId", "createdAt");
@@ -590,6 +634,15 @@ CREATE INDEX "Payment_customerId_paidAt_idx" ON "Payment"("customerId", "paidAt"
 CREATE INDEX "Payable_status_dueDate_idx" ON "Payable"("status", "dueDate");
 
 -- CreateIndex
+CREATE INDEX "Payable_kind_status_dueDate_idx" ON "Payable"("kind", "status", "dueDate");
+
+-- CreateIndex
+CREATE INDEX "Payable_groupId_idx" ON "Payable"("groupId");
+
+-- CreateIndex
+CREATE INDEX "Payable_category_idx" ON "Payable"("category");
+
+-- CreateIndex
 CREATE INDEX "CashRegister_status_openedAt_idx" ON "CashRegister"("status", "openedAt");
 
 -- CreateIndex
@@ -603,6 +656,12 @@ CREATE INDEX "Sale_registerId_status_idx" ON "Sale"("registerId", "status");
 
 -- CreateIndex
 CREATE INDEX "Sale_userId_createdAt_idx" ON "Sale"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SalePayment_saleId_idx" ON "SalePayment"("saleId");
+
+-- CreateIndex
+CREATE INDEX "SalePayment_method_createdAt_idx" ON "SalePayment"("method", "createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "StockImport_nfeKey_key" ON "StockImport"("nfeKey");

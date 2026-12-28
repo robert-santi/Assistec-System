@@ -73,7 +73,27 @@ export const PRODUCT_CATEGORIES = {
   PECA: "Peça",
   ACESSORIO: "Acessório",
   INSUMO: "Insumo",
+  APARELHO: "Aparelho (mercadoria)",
 } as const;
+
+// Aparelho como mercadoria no estoque (seminovo de vitrine etc.).
+export const DEVICE_CONDITIONS = {
+  NOVO: "Novo",
+  SEMINOVO: "Seminovo",
+  VITRINE: "Vitrine",
+} as const;
+
+export const DEVICE_ORIGINS = {
+  COMPRA: "Compra",
+  TROCA: "Troca",
+} as const;
+
+// Categorias sugeridas do financeiro (texto livre aceito também).
+export const FINANCE_CATEGORIES = [
+  "Aluguel", "Energia", "Internet/telefone", "Fornecedor de peças",
+  "Salários/comissões", "Impostos/taxas", "Marketing", "Equipamento",
+  "Serviço (OS)", "Venda de produto", "Venda de aparelho", "Outros",
+] as const;
 
 // Tipos de movimentação manual de estoque (lançamento pelo botão
 // "Lançar manualmente"). ENTRADA/AJUSTE somam; SAIDA/AJUSTE_MENOS subtraem.
@@ -94,6 +114,13 @@ export const PAYMENT_METHODS = {
   BOLETO: "Boleto",
   TRANSFERENCIA: "Transferência",
 } as const;
+
+// Rótulo de forma de pagamento incluindo os estados do PDV.
+export function paymentMethodLabel(method: string): string {
+  if (method === "EM_ABERTO") return "Em aberto";
+  if (method === "MULTIPLO") return "Múltiplo";
+  return PAYMENT_METHODS[method as keyof typeof PAYMENT_METHODS] || method;
+}
 
 export const QUOTE_STATUS = {
   RASCUNHO: "Rascunho",

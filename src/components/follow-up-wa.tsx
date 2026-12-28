@@ -10,6 +10,7 @@ export function FollowUpWa({
   device,
   totalLabel,
   days,
+  shopName,
 }: {
   phone?: string | null;
   firstName: string;
@@ -17,10 +18,11 @@ export function FollowUpWa({
   device: string;
   totalLabel: string;
   days: number;
+  shopName?: string | null;
 }) {
   const href = waLink(
     phone,
-    followUpMessage({ firstName, number, device, totalLabel, days })
+    followUpMessage({ firstName, number, device, totalLabel, days, shopName })
   );
   if (!href) return <span className="text-xs text-muted">Sem WhatsApp</span>;
   return (

@@ -99,6 +99,14 @@ export default async function ConfigPage({
     path: b.path,
     sizeKb: Math.round(b.size / 1024),
     when: dateTime(b.modifiedAt),
+    // Cópia de segurança automática aparece com nome claro na lista:
+    // é ela que permite voltar atrás depois de um restore/migração.
+    label:
+      b.kind === "pre-restore"
+        ? "Cópia de segurança (antes da restauração)"
+        : b.kind === "pre-migracao"
+          ? "Cópia de segurança (antes da atualização)"
+          : undefined,
   }));
   return (
     <div>

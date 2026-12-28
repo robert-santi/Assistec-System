@@ -31,6 +31,7 @@ import { getSession } from "@/lib/auth";
 import { hasCompletoPlan } from "@/lib/license";
 import { PlanLockedCard } from "@/components/plan-lock";
 import { canSeeFinance } from "@/lib/permissions";
+import { profitOf } from "@/lib/metrics";
 
 export default async function OsDetailPage({
   params,
@@ -48,7 +49,8 @@ export default async function OsDetailPage({
         select: { role: true },
       })
     : null;
-  const showInvoice = canSeeFinance(me?.role || "");
+  const canFinance = canSeeFinance(me?.role || "");
+  const showInvoice = canFinance;
   const os = await prisma.workOrder.findUnique({
     where: { id },
     include: {
@@ -103,6 +105,9 @@ export default async function OsDetailPage({
   ]);
 
   const paid = os.payments.filter((p) => p.status === "PAGO").reduce((s, p) => s + p.amount, 0);
+  // Lucro/margem só para quem pode ver financeiro: sem o papel, o
+  // custo nem é calculado nem vai para a tela.
+  const osProfit = canFinance ? profitOf(os.total, os.items) : null;
   const balance = Math.max(0, os.total - paid);
   let checklist: Record<string, boolean> = {};
   try {
@@ -176,6 +181,7 @@ export default async function OsDetailPage({
             status={os.status}
             highlight={avisar === "1"}
             reviewUrl={settings?.googleReviewUrl || ""}
+            shopName={shopDisplayName(settings?.tradeName, settings?.companyName)}
           />
         </div>
       </Card>
@@ -267,16 +273,19 @@ export default async function OsDetailPage({
                           )}
                         </p>
                         <p className="text-xs text-muted">
-                          {item.qty} × custo {money(item.cost)} ·{" "}
+                          {item.qty}
+                          {canFinance ? ` × custo ${money(item.cost)}` : ""} ·{" "}
                           {item.stockDeducted
                             ? "baixa feita"
                             : "baixa ao concluir/entregar"}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="font-semibold text-muted">
-                          custo {money(item.qty * item.cost)}
-                        </span>
+                        {canFinance && (
+                          <span className="font-semibold text-muted">
+                            custo {money(item.qty * item.cost)}
+                          </span>
+                        )}
                         <RemoveItemButton id={item.id} />
                       </div>
                     </li>
@@ -419,6 +428,29 @@ export default async function OsDetailPage({
             <p className="text-sm text-muted">
               Pago {money(paid)} · saldo {money(balance)}
             </p>
+            {osProfit && (
+              <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl border border-line/70 bg-paper-2/60 p-3 text-center">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Custo interno</p>
+                  <p className="tnum font-bold">{money(osProfit.cost)}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Lucro</p>
+                  <p className={`tnum font-bold ${osProfit.profit < 0 ? "text-danger" : "text-ok"}`}>
+                    {money(osProfit.profit)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Margem</p>
+                  <p className="tnum font-bold">
+                    {osProfit.margin === null ? "—" : `${osProfit.margin.toFixed(0)}%`}
+                  </p>
+                </div>
+                <p className="col-span-3 text-[11px] text-muted">
+                  Total − custo (peça interna + itens com custo). Só financeiro vê; não vai para impresso nem para o cliente.
+                </p>
+              </div>
+            )}
             <div className="mt-4">
               <PaymentForm workOrderId={os.id} customerId={os.customerId} balance={balance} />
             </div>

@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentUser, formNum, formOpt, formStr } from "./helpers";
-import { PRODUCT_CATEGORIES } from "@/lib/constants";
+import { PRODUCT_CATEGORIES, DEVICE_CONDITIONS, DEVICE_ORIGINS } from "@/lib/constants";
+import { normalizeImei } from "@/lib/metrics";
 import {
   enumOf,
   moneyNonNegative,
@@ -77,7 +78,50 @@ export async function upsertProduct(formData: FormData) {
     location: formOpt(formData, "location"),
     supplierId: formOpt(formData, "supplierId"),
     active: formStr(formData, "active") !== "false",
+    // Aparelho como mercadoria: IMEI 1/2, bateria, estado, origem,
+    // atacado. Vazios nos demais produtos.
+    imei1: normalizeImei(formStr(formData, "imei1")),
+    imei2: normalizeImei(formStr(formData, "imei2")),
+    batteryHealth: formStr(formData, "batteryHealth")
+      ? Math.min(100, Math.max(0, Math.trunc(formNum(formData, "batteryHealth"))))
+      : null,
+    deviceCondition: formOpt(formData, "deviceCondition")
+      ? parseOrThrow(
+          enumOf(DEVICE_CONDITIONS, "Estado do aparelho inválido."),
+          formStr(formData, "deviceCondition")
+        )
+      : null,
+    deviceOrigin: formOpt(formData, "deviceOrigin")
+      ? parseOrThrow(
+          enumOf(DEVICE_ORIGINS, "Origem do aparelho inválida."),
+          formStr(formData, "deviceOrigin")
+        )
+      : null,
+    wholesalePrice: parseOrThrow(
+      moneyNonNegative("Preço de atacado"),
+      formNum(formData, "wholesalePrice")
+    ),
   };
+  if (data.imei1 && data.imei1 === data.imei2) {
+    throw new Error("IMEI 1 e IMEI 2 não podem ser o mesmo número.");
+  }
+  // IMEI duplicado barrado também cruzado (IMEI 1 de um = IMEI 2 de
+  // outro). O índice único por coluna é a rede de segurança final.
+  const imeis = [data.imei1, data.imei2].filter(Boolean) as string[];
+  if (imeis.length) {
+    const clash = await prisma.product.findFirst({
+      where: {
+        ...(id ? { id: { not: id } } : {}),
+        OR: [{ imei1: { in: imeis } }, { imei2: { in: imeis } }],
+      },
+      select: { name: true, sku: true, imei1: true, imei2: true },
+    });
+    if (clash) {
+      throw new Error(
+        `IMEI já cadastrado em "${clash.name}" (SKU ${clash.sku}). Aparelho é peça única — confira se não é o mesmo aparelho.`
+      );
+    }
+  }
   if (!canFiscal) {
     for (const f of FISCAL_FIELDS) {
       delete (data as Record<string, unknown>)[f];
@@ -191,6 +235,28 @@ export async function moveStockAction(
         msg && msg.length <= 240 && !/prisma|sqlite|ENOENT|DATABASE_URL/i.test(msg)
           ? msg
           : "Não foi possível lançar o movimento. Tente novamente.",
+    };
+  }
+}
+
+// Versão para o formulário: erro de cadastro (IMEI duplicado, GTIN
+// inválido...) volta como mensagem na tela, sem derrubar a página.
+export async function upsertProductAction(
+  _prev: { error?: string },
+  formData: FormData
+): Promise<{ error?: string }> {
+  try {
+    await upsertProduct(formData);
+    return {};
+  } catch (e) {
+    const digest = (e as { digest?: unknown })?.digest;
+    if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) throw e;
+    const msg = e instanceof Error ? e.message : "";
+    return {
+      error:
+        msg && msg.length <= 300 && !/prisma|sqlite|DATABASE_URL/i.test(msg)
+          ? msg
+          : "Não foi possível salvar o produto. Confira os campos e tente de novo.",
     };
   }
 }

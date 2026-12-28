@@ -7,7 +7,7 @@ const path = require("path");
 // Versão do esquema gravada em PRAGMA user_version. Banco de versão maior
 // que esta (backup de programa mais novo) não é migrado nem restaurado:
 // abrir com código velho poderia corromper dado novo.
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 const INDEXES = [
   ["Customer_name_idx", "Customer", "name"],
@@ -351,6 +351,90 @@ async function migrate(prisma) {
       "ALTER TABLE Settings ADD COLUMN fiscalBranchPreset TEXT NOT NULL DEFAULT ''"
     );
     console.log("Migração: Settings.fiscalBranchPreset adicionada.");
+  }
+  // Fase 1 comparativo (v7, aditivo): ocultar valores por usuário,
+  // aparelho-mercadoria no estoque (IMEI único), financeiro completo
+  // (pagar/receber, categoria, recorrência/parcelas, baixa parcial) e
+  // pagamento múltiplo do PDV (SalePayment). Nada é apagado; conta
+  // antiga vira PAGAR aberta e venda antiga vale pela forma gravada.
+  const ucols7 = await prisma.$queryRawUnsafe("PRAGMA table_info(User)");
+  if (!(ucols7 || []).some((c) => c.name === "hideValues")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE User ADD COLUMN hideValues BOOLEAN NOT NULL DEFAULT false"
+    );
+    console.log("Migração: User.hideValues adicionada.");
+  }
+  const prodCols7 = await prisma.$queryRawUnsafe("PRAGMA table_info(Product)");
+  const prodNames7 = new Set((prodCols7 || []).map((c) => c.name));
+  for (const [col, type] of [
+    ["imei1", "TEXT"], ["imei2", "TEXT"], ["batteryHealth", "INTEGER"],
+    ["deviceCondition", "TEXT"], ["deviceOrigin", "TEXT"],
+    ["wholesalePrice", "REAL NOT NULL DEFAULT 0"],
+  ]) {
+    if (!prodNames7.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE Product ADD COLUMN ${col} ${type}`);
+      console.log(`Migração: Product.${col} adicionada.`);
+    }
+  }
+  await prisma.$executeRawUnsafe(
+    'CREATE UNIQUE INDEX IF NOT EXISTS "Product_imei1_key" ON "Product"("imei1")'
+  );
+  await prisma.$executeRawUnsafe(
+    'CREATE UNIQUE INDEX IF NOT EXISTS "Product_imei2_key" ON "Product"("imei2")'
+  );
+  const payCols7 = await prisma.$queryRawUnsafe("PRAGMA table_info(Payable)");
+  const payNames7 = new Set((payCols7 || []).map((c) => c.name));
+  for (const [col, type] of [
+    ["customerId", "TEXT"], ["kind", "TEXT NOT NULL DEFAULT 'PAGAR'"],
+    ["category", "TEXT"], ["paidAmount", "REAL NOT NULL DEFAULT 0"],
+    ["paymentMethod", "TEXT"], ["recurrence", "TEXT"], ["groupId", "TEXT"],
+    ["installmentNumber", "INTEGER"], ["installmentTotal", "INTEGER"],
+  ]) {
+    if (!payNames7.has(col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE Payable ADD COLUMN ${col} ${type}`);
+      console.log(`Migração: Payable.${col} adicionada.`);
+    }
+  }
+  // Conta antiga já paga: baixa cheia registrada para o relatório de
+  // despesas enxergar o valor (paidAt antigo preservado).
+  await prisma.$executeRawUnsafe(
+    "UPDATE Payable SET paidAmount = amount WHERE status = 'PAGO' AND paidAmount = 0"
+  );
+  for (const [name, columns] of [
+    ["Payable_kind_status_dueDate_idx", "kind, status, dueDate"],
+    ["Payable_groupId_idx", "groupId"],
+    ["Payable_category_idx", "category"],
+  ]) {
+    await prisma.$executeRawUnsafe(
+      `CREATE INDEX IF NOT EXISTS "${name}" ON "Payable"(${columns})`
+    );
+  }
+  const saleItemCols7 = await prisma.$queryRawUnsafe("PRAGMA table_info(SaleItem)");
+  if (!(saleItemCols7 || []).some((c) => c.name === "imei")) {
+    await prisma.$executeRawUnsafe("ALTER TABLE SaleItem ADD COLUMN imei TEXT");
+    console.log("Migração: SaleItem.imei adicionada.");
+  }
+  await prisma.$executeRawUnsafe(
+    `CREATE TABLE IF NOT EXISTS "SalePayment" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "saleId" TEXT NOT NULL,
+      "userId" TEXT,
+      "method" TEXT NOT NULL,
+      "amount" REAL NOT NULL,
+      "receivedAmount" REAL,
+      "changeAmount" REAL NOT NULL DEFAULT 0,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "SalePayment_saleId_fkey" FOREIGN KEY ("saleId") REFERENCES "Sale" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "SalePayment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+    )`
+  );
+  for (const [name, columns] of [
+    ["SalePayment_saleId_idx", "saleId"],
+    ["SalePayment_method_createdAt_idx", "method, createdAt"],
+  ]) {
+    await prisma.$executeRawUnsafe(
+      `CREATE INDEX IF NOT EXISTS "${name}" ON "SalePayment"(${columns})`
+    );
   }
   if (version < SCHEMA_VERSION) {
     await prisma.$executeRawUnsafe(`PRAGMA user_version = ${SCHEMA_VERSION}`);

@@ -6,8 +6,9 @@
 // margens e tamanho das fontes — com modelos nomeados salvos neste
 // computador (localStorage versionado, como o tema). Modelos de fábrica:
 // térmicas de rolo (1 coluna) e folha A4 adesiva (várias colunas).
-// Na impressão a grade sai em mm exatos (@page + grid), prévia em
-// tamanho real mostrando a folha/rolo como vai sair.
+// Imprimir/salvar gera documento PDF próprio no tamanho exato do modelo
+// (correção 27/12/2026: imprimir a tela do app fazia o rolo
+// girar sem sair etiqueta e o PDF saía minúsculo). Prévia em tamanho real.
 import { useEffect, useMemo, useState } from "react";
 import { Button, Input, Select } from "./ui";
 import { Barcode } from "./barcode";
@@ -17,6 +18,7 @@ export type LabelProduct = {
   name: string;
   sku: string;
   barcode: string | null;
+  imei?: string | null;
   price: string;
 };
 
@@ -37,12 +39,13 @@ export type LabelModel = {
 };
 
 const FACTORY: LabelModel[] = [
-  { id: "fab-50x30", name: "50 × 30 mm — térmica comum", factory: true, mode: "rolo", widthMm: 50, heightMm: 30, columns: 1, gapXMm: 2, gapYMm: 2, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-40x30", name: "40 × 30 mm — térmica", factory: true, mode: "rolo", widthMm: 40, heightMm: 30, columns: 1, gapXMm: 2, gapYMm: 2, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-60x40", name: "60 × 40 mm — térmica", factory: true, mode: "rolo", widthMm: 60, heightMm: 40, columns: 1, gapXMm: 2, gapYMm: 2, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-33x22x3", name: "33 × 22 mm — rolo 3 colunas", factory: true, mode: "rolo", widthMm: 33, heightMm: 22, columns: 3, gapXMm: 2, gapYMm: 2, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-100x50", name: "100 × 50 mm — térmica", factory: true, mode: "rolo", widthMm: 100, heightMm: 50, columns: 1, gapXMm: 2, gapYMm: 2, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-100x150", name: "100 × 150 mm — envio", factory: true, mode: "rolo", widthMm: 100, heightMm: 150, columns: 1, gapXMm: 2, gapYMm: 2, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  // Padrão: cabe na área imprimível (~48 mm) da térmica de 58 mm.
+  { id: "fab-40x30", name: "40 × 30 mm — térmica 58 mm (padrão)", factory: true, mode: "rolo", widthMm: 40, heightMm: 30, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-50x30", name: "50 × 30 mm — térmica comum", factory: true, mode: "rolo", widthMm: 50, heightMm: 30, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-60x40", name: "60 × 40 mm — térmica", factory: true, mode: "rolo", widthMm: 60, heightMm: 40, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-33x22x3", name: "33 × 22 mm — rolo 3 colunas", factory: true, mode: "rolo", widthMm: 33, heightMm: 22, columns: 3, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-100x50", name: "100 × 50 mm — térmica", factory: true, mode: "rolo", widthMm: 100, heightMm: 50, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-100x150", name: "100 × 150 mm — envio", factory: true, mode: "rolo", widthMm: 100, heightMm: 150, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
   { id: "fab-a4-63x38", name: "Folha A4 — 63 × 38 mm, 3 colunas", factory: true, mode: "folha", widthMm: 63, heightMm: 38, columns: 3, gapXMm: 2.5, gapYMm: 3, marginTopMm: 8, marginLeftMm: 6.5, nameFontPt: 0, priceFontPt: 0 },
   { id: "fab-a4-99x38", name: "Folha A4 — 99 × 38 mm, 2 colunas", factory: true, mode: "folha", widthMm: 99, heightMm: 38, columns: 2, gapXMm: 3, gapYMm: 3, marginTopMm: 8, marginLeftMm: 5, nameFontPt: 0, priceFontPt: 0 },
 ];
@@ -207,10 +210,24 @@ export function LabelsClient({ products, shopName }: { products: LabelProduct[];
   const m = draft;
   // Largura total da página/rolo e altura de cada linha impressa.
   const pageWidthMm = m.marginLeftMm * 2 + m.columns * m.widthMm + (m.columns - 1) * m.gapXMm;
-  const rowHeightMm = m.marginTopMm * 2 + m.heightMm;
+  const rowHeightMm = m.marginTopMm * 2 + m.heightMm + m.gapYMm;
   const namePt = m.nameFontPt > 0 ? m.nameFontPt : Math.max(7, Math.min(16, m.heightMm * 0.32));
   const pricePt = m.priceFontPt > 0 ? m.priceFontPt : Math.max(9, Math.min(22, m.heightMm * 0.45));
   const codePt = Math.max(7, Math.min(18, m.heightMm * 0.38));
+
+  const pdfUrl = (download: boolean) => {
+    const q = new URLSearchParams({
+      ids: products.map((p) => p.id).join(","),
+      copies: String(stored.copies),
+      mode: m.mode,
+      w: String(m.widthMm), h: String(m.heightMm), cols: String(m.columns),
+      gx: String(m.gapXMm), gy: String(m.gapYMm),
+      mt: String(m.marginTopMm), ml: String(m.marginLeftMm),
+      nf: String(m.nameFontPt), pf: String(m.priceFontPt),
+      ...(download ? { download: "1" } : {}),
+    });
+    return `/api/pdf/etiquetas?${q.toString()}`;
+  };
 
   const numField = (
     label: string,
@@ -234,28 +251,6 @@ export function LabelsClient({ products, shopName }: { products: LabelProduct[];
 
   return (
     <div>
-      <style>{`
-        @media print {
-          @page {
-            size: ${m.mode === "folha" ? "A4" : `${pageWidthMm}mm ${rowHeightMm}mm`};
-            margin: 0;
-          }
-          .label-sheet {
-            padding: ${m.marginTopMm}mm ${m.marginLeftMm}mm;
-            ${m.mode === "rolo" ? "padding-bottom: 0;" : ""}
-          }
-          .label-row {
-            display: grid;
-            grid-template-columns: repeat(${m.columns}, ${m.widthMm}mm);
-            column-gap: ${m.gapXMm}mm;
-            margin-bottom: ${m.gapYMm}mm;
-            ${m.mode === "rolo" ? "page-break-after: always; break-after: page;" : "page-break-inside: avoid; break-inside: avoid;"}
-          }
-          .label-row:last-child { margin-bottom: 0; page-break-after: auto; break-after: auto; }
-          .label-item { border-color: #000 !important; color: #000 !important; background: #fff !important; }
-          .label-item * { color: #000 !important; }
-        }
-      `}</style>
 
       <div className="no-print mb-4 rounded-2xl border border-line/80 bg-[linear-gradient(to_bottom,var(--card-1),var(--card-2))] p-4 shadow-[var(--card-shadow)]">
         <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
@@ -331,16 +326,26 @@ export function LabelsClient({ products, shopName }: { products: LabelProduct[];
               Excluir modelo
             </Button>
           )}
-          <Button type="button" onClick={() => window.print()}>
+          <Button type="button" onClick={() => window.open(pdfUrl(false), "_blank")}>
             Imprimir etiquetas
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => window.open(pdfUrl(true), "_blank")}>
+            Salvar PDF
           </Button>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">
           {m.mode === "rolo"
-            ? `Rolo térmico: cada linha sai numa página de ${pageWidthMm.toFixed(1).replace(".", ",")} × ${rowHeightMm.toFixed(1).replace(".", ",")} mm (${m.columns} coluna(s) de ${m.widthMm} × ${m.heightMm} mm). Se a impressora pedir o tamanho do papel, use esse tamanho de página.`
+            ? `Rolo térmico: o documento sai com uma página por linha, de ${pageWidthMm.toFixed(1).replace(".", ",")} × ${rowHeightMm.toFixed(1).replace(".", ",")} mm (${m.columns} coluna(s) de ${m.widthMm} × ${m.heightMm} mm). No diálogo de impressão, deixe o papel da impressora nesse tamanho, escala 100% e margens nenhuma.`
             : `Folha A4 adesiva: grade de ${m.columns} coluna(s) de ${m.widthMm} × ${m.heightMm} mm, margens de ${m.marginTopMm} mm no topo e ${m.marginLeftMm} mm nas laterais. Ajuste margens e espaços até casar com a folha.`}{" "}
           Modelos salvos ficam neste computador.
         </p>
+        {m.mode === "rolo" && pageWidthMm > 48 && (
+          <p className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+            Atenção: a largura total ({pageWidthMm.toFixed(0)} mm) passa da área imprimível típica
+            da térmica de 58 mm (cerca de 48 mm) — a borda pode sair cortada nela. Numa térmica
+            de 80 mm ou etiqueta maior, sem problema.
+          </p>
+        )}
         {feedback && <p className="mt-2 text-xs font-semibold text-ok">{feedback}</p>}
       </div>
 
@@ -382,13 +387,13 @@ export function LabelsClient({ products, shopName }: { products: LabelProduct[];
                   {p.name}
                 </p>
                 <div style={{ width: "88%" }}>
-                  <Barcode code={p.barcode || p.sku} heightMm={Math.max(5, m.heightMm * 0.34)} />
+                  <Barcode code={p.imei || p.barcode || p.sku} heightMm={Math.max(5, m.heightMm * 0.34)} />
                 </div>
                 <p className="font-mono tracking-[0.18em]" style={{ fontSize: `${codePt * 0.8}pt`, lineHeight: 1.15 }}>
-                  {p.barcode || p.sku}
+                  {p.imei || p.barcode || p.sku}
                 </p>
                 <p style={{ fontSize: `${Math.max(6, namePt * 0.7)}pt`, lineHeight: 1.1 }}>
-                  SKU {p.sku}
+                  {p.imei ? `IMEI · SKU ${p.sku}` : `SKU ${p.sku}`}
                 </p>
                 <p className="font-bold" style={{ fontSize: `${pricePt}pt`, lineHeight: 1.1 }}>
                   {p.price}

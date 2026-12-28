@@ -13,3 +13,15 @@ export async function setUiMode(mode: string): Promise<{ ok: boolean }> {
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+// Ocultar valores do Início do dia: preferência persistida por usuário
+// no banco (vale no próximo login/PC), não só estado da tela.
+export async function setHideValues(hide: boolean): Promise<{ ok: boolean }> {
+  const user = await currentUser();
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { hideValues: Boolean(hide) },
+  });
+  revalidatePath("/");
+  return { ok: true };
+}

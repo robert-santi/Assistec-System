@@ -86,9 +86,10 @@
     "verify": "node scripts/verify-regressions.mjs && tsc --noEmit",
     "smoke": "node scripts/smoke-standalone.mjs",
     "test:tracking": "tsx scripts/test-tracking-payload.ts",
-    "test:owner-panel": "tsx scripts/test-owner-panel.ts"
+    "test:owner-panel": "tsx scripts/test-owner-panel.ts",
+    "test:fase1": "tsx scripts/test-fase1.ts && node scripts/test-migration-v7.mjs"
   },
-  "version": "0.1.15",
+  "version": "0.1.16",
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "26.6.12",

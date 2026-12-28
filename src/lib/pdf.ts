@@ -2,6 +2,7 @@ import { PDFDocument, rgb, StandardFonts, type PDFImage, type PDFPage } from "pd
 import { prisma } from "@/lib/prisma";
 import { money, documentBr, phone, dateTime, dateOnly } from "@/lib/format";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { barcodeModules } from "@/lib/barcode";
 
 const ink = rgb(0.05, 0.07, 0.13);
 const muted = rgb(0.42, 0.39, 0.34);
@@ -915,4 +916,212 @@ async function buildInvoiceReceipt(id: string, widthMm: number) {
     ...creditLines(base)
   );
   return renderReceipt(widthMm, lines);
+}
+
+// ---------------------------------------------------------------------------
+// Etiquetas de produto como documento próprio (correção 27/12/2026, teste
+// real na POS-58 do Robert): antes imprimia a tela do app via
+// window.print(), carregando a casca (padding/altura/overflow) e refém do
+// papel do diálogo — rolo girando sem sair etiqueta e PDF minúsculo em A4.
+// Agora é PDF gerado no servidor, igual ao cupom: no rolo, uma página por
+// linha no tamanho exato do modelo (margens + colunas + espaços); na folha
+// A4 adesiva, grade paginada. Sem casca, sem escala do diálogo.
+// ---------------------------------------------------------------------------
+
+
+export type LabelPdfModel = {
+  mode: "rolo" | "folha";
+  widthMm: number;
+  heightMm: number;
+  columns: number;
+  gapXMm: number;
+  gapYMm: number;
+  marginTopMm: number;
+  marginLeftMm: number;
+  nameFontPt: number;
+  priceFontPt: number;
+};
+
+const clampNum = (v: number, min: number, max: number, fallback: number) =>
+  Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+
+/** Modelo vindo da tela, sempre limitado às faixas da personalização. */
+export function sanitizeLabelModel(m: Partial<LabelPdfModel>): LabelPdfModel {
+  return {
+    mode: m.mode === "folha" ? "folha" : "rolo",
+    widthMm: clampNum(Number(m.widthMm), 15, 210, 40),
+    heightMm: clampNum(Number(m.heightMm), 10, 300, 30),
+    columns: Math.round(clampNum(Number(m.columns), 1, 8, 1)),
+    gapXMm: clampNum(Number(m.gapXMm), 0, 30, 2),
+    gapYMm: clampNum(Number(m.gapYMm), 0, 30, 0),
+    marginTopMm: clampNum(Number(m.marginTopMm), 0, 50, 0),
+    marginLeftMm: clampNum(Number(m.marginLeftMm), 0, 50, 0),
+    nameFontPt: clampNum(Number(m.nameFontPt) || 0, 0, 40, 0),
+    priceFontPt: clampNum(Number(m.priceFontPt) || 0, 0, 60, 0),
+  };
+}
+
+/** Tamanho exato da página do rolo (uma linha por página), em mm. */
+export function labelRollPageMm(m: LabelPdfModel) {
+  return {
+    widthMm: m.marginLeftMm * 2 + m.columns * m.widthMm + (m.columns - 1) * m.gapXMm,
+    heightMm: m.marginTopMm * 2 + m.heightMm + m.gapYMm,
+  };
+}
+
+type LabelItem = { name: string; sku: string; barcode: string | null; imei?: string | null; price: number };
+
+export async function buildLabelsPdf(
+  ids: string[],
+  copies: number,
+  rawModel: Partial<LabelPdfModel>
+) {
+  const m = sanitizeLabelModel(rawModel);
+  const nCopies = Math.round(clampNum(Number(copies), 1, 50, 1));
+  const wanted = [...new Set(ids.filter(Boolean))].slice(0, 200);
+  const found = wanted.length
+    ? await prisma.product.findMany({ where: { id: { in: wanted } } })
+    : await prisma.product.findMany({ where: { active: true }, take: 24, orderBy: { name: "asc" } });
+  const byId = new Map(found.map((p) => [p.id, p]));
+  const ordered = wanted.length
+    ? wanted.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p)
+    : found;
+  if (!ordered.length) throw new Error("Nenhum produto para etiquetar");
+  const items: LabelItem[] = ordered.flatMap((p) =>
+    Array.from({ length: nCopies }, () => ({
+      name: p.name,
+      sku: p.sku,
+      barcode: p.barcode,
+      imei: p.category === "APARELHO" ? p.imei1 : null,
+      price: p.salePrice,
+    }))
+  );
+  const s = await loadSettings();
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const shop = tradeUpper(s);
+
+  const namePt = m.nameFontPt > 0 ? m.nameFontPt : Math.max(7, Math.min(14, m.heightMm * 0.28));
+  const pricePt = m.priceFontPt > 0 ? m.priceFontPt : Math.max(9, Math.min(20, m.heightMm * 0.4));
+  const codePt = Math.max(6.5, Math.min(14, m.heightMm * 0.3));
+
+  const fit = (text: string, size: number, b: boolean, maxW: number) => {
+    const f = b ? bold : font;
+    let t = latin1(text);
+    while (t.length > 1 && f.widthOfTextAtSize(t, size) > maxW) t = t.slice(0, -1);
+    return t;
+  };
+  const wrapFit = (text: string, size: number, maxW: number, maxLines: number) => {
+    const words = latin1(text).split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let cur = "";
+    for (const w of words) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (bold.widthOfTextAtSize(next, size) > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+        if (lines.length === maxLines) break;
+      } else cur = next;
+    }
+    if (lines.length < maxLines && cur) lines.push(cur);
+    return lines.slice(0, maxLines).map((l) => fit(l, size, true, maxW));
+  };
+
+  // Desenha uma etiqueta dentro do retângulo (x, yBase) de w×h pontos.
+  const drawLabel = (page: PDFPage, item: LabelItem, x: number, yBase: number) => {
+    const w = m.widthMm * MM;
+    const h = m.heightMm * MM;
+    const pad = Math.min(1.5 * MM, w * 0.05);
+    const innerW = w - pad * 2;
+    page.drawRectangle({
+      x, y: yBase, width: w, height: h,
+      borderColor: rgb(0.25, 0.25, 0.25), borderWidth: 0.5,
+    });
+    const center = (text: string, y: number, size: number, b: boolean) => {
+      const f = b ? bold : font;
+      const t = fit(text, size, b, innerW);
+      page.drawText(t, { x: x + (w - f.widthOfTextAtSize(t, size)) / 2, y, size, font: f, color: ink });
+    };
+    // Layout com orçamento de altura: fontes escalam com a etiqueta e o
+    // código de barras fica com o espaço que sobra — nada sobrepõe nem
+    // sai da borda, mesmo em etiqueta baixa (22 mm) ou nome comprido.
+    const scale = Math.min(1, Math.max(0.55, m.heightMm / 30));
+    const shopPt = Math.max(5.5, namePt * 0.65 * scale);
+    const nameS = namePt * scale;
+    const priceS = pricePt * scale;
+    const codeS = codePt * 0.8 * scale;
+    const skuPt = Math.max(5.5, namePt * 0.7 * scale);
+    const gap = 0.8 * MM * scale;
+    const bottomH = pad + priceS * 1.15 + skuPt * 1.2 + codeS * 1.25 + gap * 2;
+    let nameLines = wrapFit(item.name, nameS, innerW, h >= 28 * MM ? 2 : 1);
+    const topH = () => pad + shopPt * 1.2 + nameLines.length * nameS * 1.15 + gap;
+    if (h - topH() - bottomH < 3.5 * MM && nameLines.length > 1) {
+      nameLines = wrapFit(item.name, nameS, innerW, 1);
+    }
+    let y = yBase + h - pad - shopPt;
+    center(shop, y, shopPt, true);
+    for (const lineText of nameLines) {
+      y -= nameS * 1.15;
+      center(lineText, y, nameS, true);
+    }
+    // Código de barras: módulos oficiais com zona de silêncio, 88% da largura.
+    const code = (item.imei || item.barcode || item.sku || "0").trim();
+    const { modules } = barcodeModules(code);
+    const quiet = 8;
+    const barAreaW = innerW * 0.88;
+    const moduleW = barAreaW / (modules.length + quiet * 2);
+    const barTop = y - gap;
+    const barH = Math.max(3 * MM, Math.min(m.heightMm * 0.34 * MM, barTop - (yBase + bottomH)));
+    const barY = barTop - barH;
+    const barX = x + (w - barAreaW) / 2 + quiet * moduleW;
+    let run = 0;
+    for (let i = 0; i <= modules.length; i++) {
+      if (modules[i] === "1") run++;
+      else if (run > 0) {
+        page.drawRectangle({
+          x: barX + (i - run) * moduleW, y: barY,
+          width: run * moduleW, height: barH, color: rgb(0, 0, 0),
+        });
+        run = 0;
+      }
+    }
+    center(code, barY - codeS * 1.15, codeS, false);
+    center(item.imei ? `IMEI - SKU ${item.sku}` : `SKU ${item.sku}`, yBase + pad + priceS * 1.2, skuPt, false);
+    center(money(item.price), yBase + pad * 0.7, priceS, true);
+  };
+
+  const rows: LabelItem[][] = [];
+  for (let i = 0; i < items.length; i += m.columns) rows.push(items.slice(i, i + m.columns));
+
+  if (m.mode === "rolo") {
+    const pageMm = labelRollPageMm(m);
+    for (const row of rows) {
+      const page = doc.addPage([pageMm.widthMm * MM, pageMm.heightMm * MM]);
+      row.forEach((item, col) => {
+        const x = (m.marginLeftMm + col * (m.widthMm + m.gapXMm)) * MM;
+        const yBase = (m.marginTopMm + m.gapYMm) * MM;
+        drawLabel(page, item, x, yBase);
+      });
+    }
+  } else {
+    const pageW = 210 * MM;
+    const pageH = 297 * MM;
+    const rowsPerPage = Math.max(
+      1,
+      Math.floor((297 - m.marginTopMm * 2 + m.gapYMm) / (m.heightMm + m.gapYMm))
+    );
+    for (let start = 0; start < rows.length; start += rowsPerPage) {
+      const page = doc.addPage([pageW, pageH]);
+      rows.slice(start, start + rowsPerPage).forEach((row, r) => {
+        row.forEach((item, col) => {
+          const x = (m.marginLeftMm + col * (m.widthMm + m.gapXMm)) * MM;
+          const topMm = m.marginTopMm + r * (m.heightMm + m.gapYMm);
+          const yBase = pageH - (topMm + m.heightMm) * MM;
+          drawLabel(page, item, x, yBase);
+        });
+      });
+    }
+  }
+  return doc.save();
 }

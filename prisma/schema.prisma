@@ -24,6 +24,8 @@ model User {
   // Apresentação escolhida pelo funcionário: GERAL (completo) ou SIMPLES
   // (enxuto, vidro fosco). Mesmo banco/permissões — só muda a tela.
   uiMode             String   @default("GERAL")
+  // Ocultar valores no Início do dia (persistido por usuário).
+  hideValues         Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -39,6 +41,7 @@ model User {
   sales                 Sale[]
   settledSales          Sale[]           @relation("SettledSales")
   cashMoves             CashMovement[]
+  salePayments          SalePayment[]
 }
 
 model Customer {
@@ -69,6 +72,7 @@ model Customer {
   quotes     Quote[]
   invoices   Invoice[]
   payments   Payment[]
+  payables   Payable[]
   @@index([name])
   @@index([document])
   @@index([phone])
@@ -248,6 +252,16 @@ model Product {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  // Aparelho como mercadoria (categoria APARELHO): IMEI 1/2 únicos,
+  // saúde da bateria, estado, origem e preço de atacado. Nulos nos
+  // demais produtos — cadastro antigo não muda.
+  imei1         String?  @unique
+  imei2         String?  @unique
+  batteryHealth Int?
+  deviceCondition String?
+  deviceOrigin  String?
+  wholesalePrice Float   @default(0)
+
   supplier   Supplier?         @relation(fields: [supplierId], references: [id])
   movements  StockMovement[]
   items      WorkOrderItem[]
@@ -256,6 +270,8 @@ model Product {
   @@index([name])
   @@index([barcode])
   @@index([active, category])
+  @@index([imei1])
+  @@index([imei2])
 }
 
 model StockMovement {
@@ -396,19 +412,35 @@ model Payment {
   @@index([customerId, paidAt])
 }
 
+// Conta a pagar (kind PAGAR) ou a receber manual (kind RECEBER).
+// Recorrência/parcelas geram linhas irmãs ligadas por groupId;
+// paidAmount guarda a baixa parcial (status PARCIAL até quitar).
 model Payable {
-  id          String    @id @default(cuid())
-  supplierId  String?
-  description String
-  amount      Float
-  dueDate     DateTime
-  status      String    @default("ABERTO")
-  paidAt      DateTime?
-  notes       String?
-  createdAt   DateTime  @default(now())
+  id                String    @id @default(cuid())
+  supplierId        String?
+  customerId        String?
+  kind              String    @default("PAGAR")
+  category          String?
+  description       String
+  amount            Float
+  paidAmount        Float     @default(0)
+  dueDate           DateTime
+  status            String    @default("ABERTO")
+  paidAt            DateTime?
+  paymentMethod     String?
+  recurrence        String?
+  groupId           String?
+  installmentNumber Int?
+  installmentTotal  Int?
+  notes             String?
+  createdAt         DateTime  @default(now())
 
   supplier Supplier? @relation(fields: [supplierId], references: [id])
+  customer Customer? @relation(fields: [customerId], references: [id])
   @@index([status, dueDate])
+  @@index([kind, status, dueDate])
+  @@index([groupId])
+  @@index([category])
 }
 
 model Settings {
@@ -532,6 +564,7 @@ model Sale {
   user      User         @relation(fields: [userId], references: [id])
   settledBy User?        @relation("SettledSales", fields: [settledById], references: [id])
   items     SaleItem[]
+  payments  SalePayment[]
 
   @@index([status, createdAt])
   @@index([registerId, status])
@@ -547,9 +580,30 @@ model SaleItem {
   qty         Float  @default(1)
   unitPrice   Float  @default(0)
   cost        Float  @default(0)
+  // IMEI do aparelho vendido (foto do cadastro na hora da venda).
+  imei        String?
 
   sale    Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id])
+}
+
+// Pagamento de uma venda do PDV, uma linha por forma (pagamento
+// múltiplo). receivedAmount/changeAmount só no dinheiro (troco).
+// Venda antiga sem linhas vale pelo Sale.paymentMethod.
+model SalePayment {
+  id             String   @id @default(cuid())
+  saleId         String
+  userId         String?
+  method         String
+  amount         Float
+  receivedAmount Float?
+  changeAmount   Float    @default(0)
+  createdAt      DateTime @default(now())
+
+  sale Sale  @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+  @@index([saleId])
+  @@index([method, createdAt])
 }
 
 // Registro de importações de estoque (XML de NF-e ou planilha).

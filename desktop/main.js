@@ -268,6 +268,10 @@ function deviceIdentity(userData) {
 // A cópia diária e a troca de arquivo da restauração acontecem aqui, com o
 // servidor parado, para o banco nunca ser copiado/trocado em uso.
 const BACKUP_RE = /^assistec-backup-\d{8}-\d{6}\.db$/;
+// Restauráveis: backup normal + cópias de segurança (pré-restore e
+// pré-migração) — mesma regra de src/lib/backup.ts, manter em sincronia.
+const RESTORABLE_RE =
+  /^assistec-(backup|pre-restore|pre-migracao)-\d{8}-\d{6}\.db$/;
 const BACKUP_KEEP = 14;
 
 function stamp(d = new Date()) {
@@ -341,6 +345,76 @@ function isValidBackupFile(filePath) {
   }
 }
 
+// Tabelas que todo banco do Assistec tem desde as primeiras versões.
+const ESSENTIAL_TABLES = ["User", "Customer", "WorkOrder", "Product"];
+
+// Confere o candidato a restore de verdade antes da troca: abre uma
+// CÓPIA temporária (nunca o original) e roda integrity_check + tabelas
+// essenciais. Arquivo truncado ou SQLite de outro programa é recusado
+// e o banco atual fica intacto. Mesma checagem de src/lib/backup.ts
+// (validateBackupDatabase) — manter as duas em sincronia.
+// Sem node:sqlite no runtime (não é o caso do Electron atual), devolve
+// ok para não travar a recuperação: cabeçalho/versão já foram checados.
+function validateBackupDatabase(filePath) {
+  let DatabaseSync;
+  try {
+    DatabaseSync = require("node:sqlite").DatabaseSync;
+  } catch {
+    return { ok: true };
+  }
+  let tmpDir = "";
+  try {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "assistec-restore-check-"));
+    const copy = path.join(tmpDir, "candidate.db");
+    fs.copyFileSync(filePath, copy);
+    if (fs.existsSync(filePath + "-wal")) {
+      fs.copyFileSync(filePath + "-wal", copy + "-wal");
+    }
+    const db = new DatabaseSync(copy, { readOnly: true });
+    try {
+      const row = db.prepare("PRAGMA integrity_check").get();
+      const result = row ? String(Object.values(row)[0]) : "";
+      if (result !== "ok") {
+        return {
+          ok: false,
+          reason:
+            "Restauração cancelada: o arquivo de backup está danificado (falhou na conferência de integridade). Os dados atuais foram mantidos.",
+        };
+      }
+      const tables = new Set(
+        db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .all()
+          .map((t) => t.name)
+      );
+      if (!ESSENTIAL_TABLES.every((t) => tables.has(t))) {
+        return {
+          ok: false,
+          reason:
+            "Restauração cancelada: o arquivo não é um backup do Assistec System. Os dados atuais foram mantidos.",
+        };
+      }
+      return { ok: true };
+    } finally {
+      db.close();
+    }
+  } catch {
+    return {
+      ok: false,
+      reason:
+        "Restauração cancelada: não foi possível abrir o arquivo de backup para conferir (pode estar truncado ou danificado). Os dados atuais foram mantidos.",
+    };
+  } finally {
+    if (tmpDir) {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        /* temporário esquecido não pode quebrar a abertura */
+      }
+    }
+  }
+}
+
 // Cópia diária ao abrir. Falha aqui NUNCA trava a abertura: registra o erro
 // na configuração (a tela de Configurações mostra o aviso) e segue.
 function dailyBackup(userData, dbPath) {
@@ -365,6 +439,11 @@ function dailyBackup(userData, dbPath) {
 
 // Restauração pendente (pedida na tela de Configurações): troca o arquivo
 // antes de subir o servidor, guardando cópia de segurança do banco atual.
+// O candidato é conferido (integridade + tabelas) ANTES da troca; a
+// troca em si é cópia para temporário na mesma pasta + rename, e a flag
+// só sai depois da cópia confirmada (queda no meio não perde o pedido;
+// arquivo definitivamente inválido cancela e limpa a flag para não
+// repetir o erro a cada abertura).
 function processPendingRestore(userData, dbPath) {
   const flagPath = path.join(userData, "restore-pending.json");
   let flag;
@@ -373,15 +452,41 @@ function processPendingRestore(userData, dbPath) {
   } catch {
     return;
   }
+  const clearFlag = () => {
+    try {
+      fs.unlinkSync(flagPath);
+    } catch {
+      /* ignore */
+    }
+  };
   try {
-    fs.unlinkSync(flagPath);
-  } catch {
-    /* ignore */
-  }
-  try {
-    if (!flag.source || !isValidBackupFile(flag.source)) {
+    const source = flag.source ? path.resolve(flag.source) : "";
+    const allowedDirs = [
+      path.resolve(backupDir(userData)),
+      path.resolve(path.join(userData, "backups")),
+    ];
+    const insideAllowed = allowedDirs.some((dir) =>
+      source.startsWith(dir + path.sep)
+    );
+    if (
+      !source ||
+      !insideAllowed ||
+      !RESTORABLE_RE.test(path.basename(source)) ||
+      !isValidBackupFile(source)
+    ) {
       log.error("Restauração cancelada: arquivo inválido", flag.source);
-      writeBackupConfig(userData, { lastError: "Restauração cancelada: arquivo de backup inválido." });
+      writeBackupConfig(userData, {
+        lastError:
+          "Restauração cancelada: arquivo de backup inválido. Os dados atuais foram mantidos.",
+      });
+      clearFlag();
+      return;
+    }
+    const check = validateBackupDatabase(source);
+    if (!check.ok) {
+      log.error("Restauração cancelada na conferência:", source, check.reason);
+      writeBackupConfig(userData, { lastError: check.reason });
+      clearFlag();
       return;
     }
     const dir = backupDir(userData);
@@ -389,7 +494,12 @@ function processPendingRestore(userData, dbPath) {
     if (fs.existsSync(dbPath)) {
       copyDbConsistent(dbPath, path.join(dir, `assistec-pre-restore-${stamp()}.db`));
     }
-    fs.copyFileSync(flag.source, dbPath);
+    // Cópia para temporário ao lado do banco + rename atômico: queda de
+    // energia no meio nunca deixa o banco da loja pela metade.
+    const tmpPath = dbPath + ".restore-tmp";
+    fs.copyFileSync(source, tmpPath);
+    const hasWal = fs.existsSync(source + "-wal");
+    if (hasWal) fs.copyFileSync(source + "-wal", tmpPath + "-wal");
     for (const suffix of ["-wal", "-shm"]) {
       // WAL antigo não pode ser reaplicado sobre o banco restaurado.
       try {
@@ -397,12 +507,16 @@ function processPendingRestore(userData, dbPath) {
       } catch {
         /* ignore */
       }
-      if (fs.existsSync(flag.source + suffix)) {
-        fs.copyFileSync(flag.source + suffix, dbPath + suffix);
-      }
     }
-    log.info("Banco restaurado de", flag.source);
+    fs.renameSync(tmpPath, dbPath);
+    if (hasWal) fs.renameSync(tmpPath + "-wal", dbPath + "-wal");
+    clearFlag();
+    writeBackupConfig(userData, { lastError: "" });
+    log.info("Banco restaurado de", source);
   } catch (err) {
+    // Erro de cópia/rename pode ser passageiro (arquivo travado, disco):
+    // a flag fica para tentar de novo na próxima abertura, com o erro
+    // visível em Configurações. O banco atual não foi trocado.
     log.error("Restauração falhou:", err);
     writeBackupConfig(userData, {
       lastError: `Restauração falhou: ${err && err.message ? err.message : err}`,

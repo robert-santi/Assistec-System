@@ -16,6 +16,7 @@ import { getSession } from "@/lib/auth";
 import { canAccessArea } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { SimpleDashboard } from "@/components/simple-dashboard";
+import { DaySummaryCard } from "@/components/day-summary-card";
 
 const TILES = [
   { href: "/caixa", label: "Caixa", icon: ShoppingCart, color: "from-[#1f8a4d] to-[#3ddc97]", featured: true },
@@ -41,7 +42,7 @@ export default async function HomeLauncher({
   const me = session
     ? await prisma.user.findUnique({
         where: { id: session.id },
-        select: { role: true, uiMode: true },
+        select: { role: true, uiMode: true, hideValues: true },
       })
     : null;
   const role = me?.role || session?.role || "";
@@ -56,12 +57,14 @@ export default async function HomeLauncher({
             se precisar dela.
           </p>
         )}
+        <DaySummaryCard role={role} hideValues={Boolean(me?.hideValues)} />
         <SimpleDashboard firstName={first} />
       </>
     );
   }
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center px-2 py-4">
+    <div className="flex flex-col items-center px-2 py-4">
+      <DaySummaryCard role={role} hideValues={Boolean(me?.hideValues)} />
       <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brass">Assistec System</p>
       <h1 className="display mt-2 text-center text-3xl text-ink sm:text-4xl">Olá, {first}</h1>
       <p className="mt-1 text-center text-sm text-muted">O que você vai fazer agora?</p>
