@@ -89,7 +89,7 @@
     "test:owner-panel": "tsx scripts/test-owner-panel.ts",
     "test:fase1": "tsx scripts/test-fase1.ts && node scripts/test-migration-v7.mjs"
   },
-  "version": "0.1.16",
+  "version": "0.1.17",
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "26.6.12",

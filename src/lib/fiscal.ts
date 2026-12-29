@@ -546,7 +546,7 @@ export function buildDpsXml(input: {
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${input.layoutVersion}">` +
     `<infDPS Id="${id}">` +
     `<tpAmb>${tpAmb}</tpAmb><dhEmi>${dhEmi}</dhEmi>` +
-    `<verAplic>AssistecSystem-0.1.16</verAplic>` +
+    `<verAplic>AssistecSystem-0.1.17</verAplic>` +
     `<serie>${input.series}</serie><nDPS>${input.number}</nDPS>` +
     `<dCompet>${dCompet}</dCompet><tpEmit>1</tpEmit>` +
     `<cLocEmi>${input.cityCode}</cLocEmi>` +
@@ -784,7 +784,7 @@ export const nfseNacionalProvider: FiscalProvider = {
     const now = new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, "-03:00");
     const xml =
       `<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
-      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.16</verAplic>` +
+      `<infPedReg Id="${id}"><tpAmb>${tpAmb}</tpAmb><verAplic>AssistecSystem-0.1.17</verAplic>` +
       `<dhEvento>${now}</dhEvento>` +
       (docDigits.length === 14 ? `<CNPJAutor>${docDigits}</CNPJAutor>` : `<CPFAutor>${docDigits}</CPFAutor>`) +
       `<chNFSe>${doc.accessKey}</chNFSe>` +
