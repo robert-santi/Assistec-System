@@ -4,8 +4,10 @@ import { dataDir, deviceHash, getActivatedLicense, hasCompletoPlan } from "./lic
 import { ownerApiUrl, ownerPublishableKey } from "./owner-sync";
 import { writePrivateFileSync } from "./secure-file";
 
-// Conta do dono no Painel do administrador (Fase 1): email + senha
-// próprios do painel, criados a partir daqui (Configurações, só ADMIN).
+// Conta do dono e dos funcionários no App Assistec System (Fase 1 +
+// Fase D): email + senha próprios do app, criados a partir daqui
+// (Configurações, só ADMIN). Funcionário tem permissões próprias
+// (os/clientes/estoque/vendas/financeiro) conferidas no servidor.
 //
 // Segurança: a senha digitada aqui viaja uma única vez, por HTTPS, para a
 // Edge Function `owner-panel`, que guarda só o hash forte (PBKDF2) no
@@ -151,24 +153,53 @@ async function callOwnerPanel(
   }
 }
 
-/** Cria ou atualiza (email/senha) a conta do dono. Derruba sessões abertas. */
+export type AppPermissions = {
+  os: boolean;
+  clientes: boolean;
+  estoque: boolean;
+  vendas: boolean;
+  financeiro: boolean;
+};
+
+/**
+ * Cria ou atualiza (email/senha/permissões) a conta do dono ou de um
+ * funcionário. Derruba as sessões daquela conta (a do dono derruba
+ * todas). A senha é própria do app: nunca é a senha local de ninguém.
+ */
 export async function registerOwnerPanelAccount(
   email: string,
-  password: string
+  password: string,
+  opts?: { role?: "dono" | "funcionario"; permissions?: AppPermissions }
 ): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
   const normalized = normalizeOwnerEmail(email);
+  const role = opts?.role === "funcionario" ? "funcionario" : "dono";
   const result = await callOwnerPanel("account_register", {
     email: normalized,
     password,
+    role,
+    permissions: opts?.permissions,
   });
   if (!result.ok) return result;
-  const now = new Date().toISOString();
-  writeOwnerPanelAccountState({
-    email: normalized,
-    registeredAt: readOwnerPanelAccountState().registeredAt || now,
-    updatedAt: now,
-  });
+  if (role === "dono") {
+    const now = new Date().toISOString();
+    writeOwnerPanelAccountState({
+      email: normalized,
+      registeredAt: readOwnerPanelAccountState().registeredAt || now,
+      updatedAt: now,
+    });
+  }
   return { ok: true, email: normalized };
+}
+
+/** Desativa um funcionário do app: não entra mais, sessões caem. */
+export async function deactivateAppEmployee(
+  email: string
+): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  const normalized = normalizeOwnerEmail(email);
+  const result = await callOwnerPanel("account_deactivate", {
+    email: normalized,
+  });
+  return result.ok ? { ok: true, email: normalized } : result;
 }
 
 /** Estado no servidor (email cadastrado), sem expor senha/hash. */

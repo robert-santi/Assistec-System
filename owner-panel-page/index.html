@@ -4,535 +4,348 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0a0f1c">
-<meta name="description" content="Painel do administrador da loja: relatórios, ordens de serviço, caixa, financeiro e estoque do Assistec System, de qualquer lugar.">
+<meta name="theme-color" content="#0b1220">
+<meta name="description" content="App Assistec System: ordens de serviço, caixa, clientes, estoque, financeiro e relatórios da sua loja, de qualquer lugar.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://pvceewmmhnsjebdjfwlj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
-<title>Painel do administrador · Assistec System</title>
+<title>App Assistec System</title>
 <link rel="icon" href="logo.png">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Painel Assistec">
+<meta name="apple-mobile-web-app-title" content="App Assistec">
 <style>
-  :root{
-    --bg:#0a0f1c; --bg2:#0e1628; --card:#121c33; --card2:#16223d;
-    --line:#223258; --text:#f2f5fb; --muted:#9db0d3; --accent:#2b8fff;
-    --accent2:#1f6fd6; --ok:#2fd68a; --warn:#ffb648; --bad:#ff6b6b;
-    --radius:16px;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html{scroll-behavior:smooth}
-  body{
-    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
-    background:radial-gradient(1100px 520px at 80% -10%,#173a6e55,transparent),var(--bg);
-    color:var(--text);line-height:1.5;min-height:100dvh;
-    -webkit-tap-highlight-color:transparent;
-  }
-  [hidden]{display:none !important}
-  button{font-family:inherit;cursor:pointer}
-  input{font-family:inherit}
-  .wrap{max-width:1120px;margin:0 auto;padding:0 16px}
-
-  /* ---------- Login ---------- */
-  .login{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 16px}
-  .login .logo{width:96px;height:96px;object-fit:contain;filter:drop-shadow(0 18px 34px #2b8fff55)}
-  .login h1{font-size:clamp(26px,6vw,36px);font-weight:800;text-align:center;margin-top:14px;line-height:1.15}
-  .login h1 em{color:var(--accent);font-style:normal}
-  .login .sub{color:var(--muted);text-align:center;max-width:440px;margin:10px auto 26px;font-size:15px}
-  .login-card{
-    width:100%;max-width:460px;background:linear-gradient(180deg,var(--card2),var(--card));
-    border:1px solid var(--line);border-radius:20px;padding:26px 24px;
-    box-shadow:0 30px 80px #0009;
-  }
-  .login-card label{display:block;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:9px}
-  .key-row{display:flex;gap:8px}
-  .key-input{
-    flex:1;min-width:0;background:#0c1426;border:1.5px solid var(--line);color:var(--text);
-    border-radius:13px;padding:15px 14px;font-size:16px;font-weight:600;letter-spacing:.03em;
-    text-transform:uppercase;outline:none;transition:border-color .15s;
-  }
-  .key-input::placeholder{color:#5f7296;font-weight:500;text-transform:none;letter-spacing:0}
-  .key-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #2b8fff33}
-  .icon-btn{
-    flex:none;width:52px;border-radius:13px;border:1.5px solid var(--line);
-    background:#0c1426;color:var(--muted);display:flex;align-items:center;justify-content:center;
-  }
-  .icon-btn svg{width:20px;height:20px}
-  .icon-btn:hover{color:var(--text)}
-  .btn{
-    display:flex;align-items:center;justify-content:center;gap:9px;width:100%;
-    background:var(--accent);color:#fff;font-weight:700;font-size:16px;
-    padding:15px 22px;border-radius:13px;border:0;margin-top:16px;
-    box-shadow:0 12px 28px #2b8fff44;transition:background .15s,opacity .15s;
-  }
-  .btn:hover{background:var(--accent2)}
-  .btn:disabled{opacity:.55;cursor:wait}
-  .btn svg{width:19px;height:19px;flex:none}
-  .login-error{
-    margin-top:16px;border-radius:13px;padding:14px 16px;font-size:14px;line-height:1.55;
-    background:#ff6b6b1a;border:1px solid #ff6b6b55;color:#ffc9c9;
-  }
-  .login-error.warn{background:#ffb6481a;border-color:#ffb64855;color:#ffe1b0}
-  .login-error b{display:block;color:#fff;margin-bottom:3px;font-size:14.5px}
-  .login-hint{margin-top:16px;color:var(--muted);font-size:13px;line-height:1.6;text-align:center}
-  .login-hint b{color:var(--text);font-weight:600}
-  .install-btn{
-    margin-top:18px;background:none;border:1px solid var(--line);color:var(--muted);
-    border-radius:999px;padding:9px 18px;font-size:13.5px;font-weight:600;
-    display:flex;align-items:center;gap:8px;
-  }
-  .install-btn svg{width:16px;height:16px}
-  .install-btn:hover{color:var(--text);border-color:var(--accent)}
-  .login footer{margin-top:30px;color:#64789c;font-size:12.5px;text-align:center;line-height:1.6}
-  .login footer strong{color:var(--muted)}
-
-  .login-tabs{display:flex;gap:6px;background:#0c1426;border:1px solid var(--line);border-radius:13px;padding:5px;margin-bottom:18px}
-  .login-tabs button{flex:1;border:0;background:none;color:var(--muted);font-weight:700;font-size:14.5px;padding:11px 8px;border-radius:9px}
-  .login-tabs button.on{background:var(--accent);color:#fff;box-shadow:0 8px 20px #2b8fff44}
-  .field{margin-bottom:14px}
-  .field input{width:100%;background:#0c1426;border:1.5px solid var(--line);color:var(--text);border-radius:13px;padding:15px 14px;font-size:16px;outline:none}
-  .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #2b8fff33}
-  .field input::placeholder{color:#5f7296}
-  .link-btn{background:none;border:0;color:var(--accent);font-weight:600;font-size:13.5px;padding:6px 2px}
-  .period-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-  .period-row button{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:8px 16px;font-weight:700;font-size:13.5px}
-  .period-row button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-  .chart{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:8px}
-  .chart .col{flex:1;min-width:4px;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
-  .chart .col i{display:block;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--accent),var(--accent2));min-height:2px}
-  .chart-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px;margin-top:6px}
-  .readonly-tag{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ok);border:1px solid #2fd68a55;background:#2fd68a14;border-radius:999px;padding:3px 10px}
-
-  /* ---------- Dashboard ---------- */
-  header.top{
-    position:sticky;top:0;z-index:50;background:#0a0f1ce8;backdrop-filter:blur(10px);
-    border-bottom:1px solid var(--line);
-  }
-  .top-row{display:flex;align-items:center;gap:12px;padding:11px 0}
-  .top-row img{width:40px;height:40px;border-radius:10px;flex:none}
-  .top-row .shop{min-width:0;flex:1}
-  .top-row .shop b{font-size:16.5px;display:block;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .top-row .shop span{color:var(--muted);font-size:12.5px;display:block;line-height:1.25}
-  .top-row .shop span.stale{color:var(--warn)}
-  .top-btn{
-    flex:none;display:flex;align-items:center;gap:7px;background:var(--card);
-    border:1px solid var(--line);color:var(--text);border-radius:11px;
-    padding:9px 14px;font-size:13.5px;font-weight:600;
-  }
-  .top-btn svg{width:16px;height:16px}
-  .top-btn:hover{border-color:var(--accent)}
-  .top-btn:disabled{opacity:.55;cursor:wait}
-  .top-btn .spin{animation:spin .8s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  nav.sections{display:flex;gap:8px;padding:0 0 11px;overflow-x:auto;scrollbar-width:none}
-  nav.sections::-webkit-scrollbar{display:none}
-  nav.sections a{
-    flex:none;color:var(--muted);text-decoration:none;font-size:13.5px;font-weight:600;
-    border:1px solid var(--line);border-radius:999px;padding:6px 15px;background:var(--card);
-  }
-  nav.sections a:hover{color:var(--text);border-color:var(--accent)}
-  main.dash{padding:20px 0 44px}
-  .banner{
-    border-radius:13px;padding:13px 16px;font-size:14px;margin-bottom:16px;line-height:1.55;
-    background:#ffb6481a;border:1px solid #ffb64855;color:#ffe1b0;
-  }
-  .banner.error{background:#ff6b6b1a;border-color:#ff6b6b55;color:#ffc9c9}
-  section.block{margin-bottom:30px;scroll-margin-top:118px}
-  .block-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:13px}
-  .block-head h2{font-size:20px;font-weight:700}
-  .block-head .hint{color:var(--muted);font-size:13px}
-  .panel{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:18px}
-  .search{
-    width:100%;background:#0c1426;border:1.5px solid var(--line);color:var(--text);
-    border-radius:12px;padding:12px 14px 12px 42px;font-size:15px;outline:none;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239db0d3' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E");
-    background-repeat:no-repeat;background-position:13px center;background-size:18px;
-  }
-  .search:focus{border-color:var(--accent);box-shadow:0 0 0 3px #2b8fff33}
-  .search::placeholder{color:#5f7296}
-  .empty{color:var(--muted);text-align:center;padding:26px 12px;font-size:14.5px;line-height:1.6}
-
-  /* Status cards / filtro */
-  .status-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-bottom:14px}
-  .status-card{
-    text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:14px;
-    padding:12px 13px;color:var(--text);transition:border-color .15s,background .15s;
-  }
-  .status-card:hover{border-color:var(--accent)}
-  .status-card.on{border-color:var(--accent);background:#2b8fff1f;box-shadow:0 0 0 2px #2b8fff44}
-  .status-card .n{font-size:24px;font-weight:800;line-height:1.1;display:flex;align-items:center;gap:8px}
-  .status-card .dot{width:10px;height:10px;border-radius:50%;flex:none}
-  .status-card .l{color:var(--muted);font-size:12px;font-weight:600;line-height:1.3;margin-top:3px;display:block}
-  .status-card.zero{opacity:.45}
-  .status-card.zero.on{opacity:1}
-
-  /* Lista de OS */
-  .os-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
-  .os-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-  .os-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .os-code{font-weight:800;font-size:16px;color:var(--accent)}
-  .pill{padding:2.5px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
-  .os-total{margin-left:auto;font-weight:700;font-size:15.5px;text-align:right}
-  .os-total small{display:block;color:var(--warn);font-weight:600;font-size:12px}
-  .os-who{margin-top:5px;font-size:14.5px;font-weight:600}
-  .os-who span{color:var(--muted);font-weight:500}
-  .os-meta{margin-top:3px;color:var(--muted);font-size:12.5px;display:flex;gap:14px;flex-wrap:wrap}
-  .os-meta .late{color:var(--bad);font-weight:600}
-  .list-note{color:var(--muted);font-size:13px;text-align:center;margin-top:14px}
-
-  /* Caixa */
-  .cash-state{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-  .cash-badge{padding:4px 13px;border-radius:999px;font-size:13px;font-weight:700}
-  .cash-badge.open{background:#2fd68a22;color:var(--ok)}
-  .cash-badge.closed{background:#ff6b6b1f;color:var(--bad)}
-  .cash-state span{color:var(--muted);font-size:13px}
-  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-  .stat{background:#0c1426;border:1px solid var(--line);border-radius:14px;padding:15px 16px}
-  .stat .k{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;display:block}
-  .stat .v{font-size:clamp(17px,4.6vw,23px);font-weight:800;display:block;margin-top:3px;white-space:nowrap}
-  .stat.hero{border-color:#2b8fff66;background:#2b8fff14}
-  .stat.hero .v{color:var(--accent)}
-  .sub-h{font-size:14px;font-weight:700;margin:20px 0 10px}
-  .method-row{display:flex;align-items:center;gap:12px;padding:7px 0;font-size:14px}
-  .method-row .m{flex:none;width:132px;color:var(--muted);font-weight:500}
-  .method-row .bar{flex:1;height:8px;border-radius:99px;background:#0c1426;overflow:hidden}
-  .method-row .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent2),var(--accent))}
-  .method-row .amt{flex:none;font-weight:700;min-width:92px;text-align:right}
-  .rows{display:flex;flex-direction:column}
-  .row-item{display:flex;align-items:center;gap:11px;padding:10px 2px;border-bottom:1px solid #22325888;font-size:14px}
-  .row-item:last-child{border-bottom:0}
-  .row-item .main{flex:1;min-width:0}
-  .row-item .main b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .row-item .main span{color:var(--muted);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .row-item .amt{flex:none;font-weight:700;text-align:right}
-  .row-item .amt.pos{color:var(--ok)}
-  .row-item .amt.neg{color:var(--bad)}
-  .row-item .amt small{display:block;color:var(--muted);font-weight:500;font-size:12px}
-
-  /* Estoque */
-  .stock-summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-  .stock-summary .stat{flex:1;min-width:140px}
-  .stat.alert{border-color:#ffb64866;background:#ffb64812}
-  .stat.alert .v{color:var(--warn)}
-  .stock-list{margin-top:6px}
-  .stock-item .qty{flex:none;text-align:right}
-  .stock-item .qty b{font-size:16px}
-  .stock-item .qty span{display:block;color:var(--muted);font-size:12px}
-  .stock-item.low{background:#ffb6480d;border-radius:10px;padding-left:10px;padding-right:10px}
-  .stock-item.low .qty b{color:var(--warn)}
-  .low-tag{padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:#ffb64822;color:var(--warn);white-space:nowrap}
-  .out-tag{background:#ff6b6b22;color:var(--bad)}
-
-  .dash footer{color:#64789c;font-size:12.5px;text-align:center;line-height:1.7;padding-bottom:8px}
-  .dash footer strong{color:var(--muted)}
-
-  .loading{display:flex;flex-direction:column;align-items:center;gap:14px;padding:64px 16px;color:var(--muted)}
-  .spinner{width:44px;height:44px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
-
-  @media (min-width:860px){
-    .cols{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start}
-    .status-grid{grid-template-columns:repeat(auto-fill,minmax(142px,1fr))}
-    .os-list{display:grid;grid-template-columns:1fr 1fr;align-items:start}
-  }
-  .stock-item .main b{white-space:normal;overflow:visible}
-  @media (max-width:560px){
-    .status-grid{grid-template-columns:repeat(3,1fr);gap:8px}
-    .status-card{padding:10px 11px}
-    .status-card .n{font-size:20px}
-    .status-card .l{font-size:11.5px}
-  }
-  @media (max-width:480px){
-    .top-btn .lbl{display:none}
-    .top-btn{padding:9px 11px}
-    .method-row .m{width:104px}
-    .method-row .amt{min-width:82px}
-    .panel{padding:15px 14px}
-  }
-</style>
-</head>
-<body>
-
-<!-- ===================== LOGIN ===================== -->
-<div id="view-login" class="login" hidden>
-  <img class="logo" src="logo.png" alt="Assistec System">
-  <h1>Painel do <em>administrador</em></h1>
-  <p class="sub">Relatórios, ordens de serviço, caixa, financeiro e estoque da sua loja de qualquer lugar, direto do celular.</p>
-
-  <div class="login-card">
-    <div class="login-tabs" role="tablist" aria-label="Forma de entrar">
-      <button type="button" id="tab-email" class="on" role="tab" aria-selected="true">Email e senha</button>
-      <button type="button" id="tab-key" role="tab" aria-selected="false">Chave de licença</button>
-    </div>
-
-    <form id="login-email-form" autocomplete="on">
-      <div class="field">
-        <label for="login-email">Email do dono</label>
-        <input id="login-email" type="email" name="email" placeholder="dono@minhaloja.com.br"
-               autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next">
-      </div>
-      <div class="field">
-        <label for="login-password">Senha do painel</label>
-        <input id="login-password" type="password" name="password" placeholder="Sua senha do painel"
-               autocomplete="current-password" enterkeyhint="go">
-      </div>
-      <div class="login-error" id="login-email-error" hidden role="alert"></div>
-      <button class="btn" id="btn-login-email" type="submit">
-        <span id="btn-login-email-label">Entrar no painel</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-      </button>
-      <p class="login-hint">O acesso é criado no programa da loja, em <b>Configurações → Painel do administrador</b>.<br>
-      <button type="button" class="link-btn" id="btn-forgot">Esqueci a senha do painel</button></p>
-    </form>
-
-    <form id="login-form" autocomplete="off" hidden>
-      <label for="license-key">Chave de licença da loja</label>
-      <div class="key-row">
-        <input class="key-input" id="license-key" type="password" name="license-key"
-               placeholder="Cole a chave da sua licença" autocomplete="off"
-               autocapitalize="characters" spellcheck="false" enterkeyhint="go">
-        <button class="icon-btn" id="btn-toggle-key" type="button" aria-label="Mostrar ou esconder a chave">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-      </div>
-      <div class="login-error" id="login-error" hidden role="alert"></div>
-      <button class="btn" id="btn-login" type="submit">
-        <span id="btn-login-label">Entrar no painel</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-      </button>
-      <p class="login-hint">É a mesma chave que ativa o Assistec System no computador da loja.<br>
-      <b>A chave não fica salva</b> neste aparelho — só a sessão do painel.</p>
-    </form>
-
-    <form id="reset-form" autocomplete="off" hidden>
-      <p class="login-hint" style="margin:0 0 16px;text-align:left">Recupere com a <b>chave de licença da loja</b>: cole a chave, confirme o email do dono e crie uma senha nova do painel. As sessões abertas são encerradas.</p>
-      <div class="field">
-        <label for="reset-key">Chave de licença da loja</label>
-        <input id="reset-key" type="password" placeholder="Cole a chave da sua licença"
-               autocomplete="off" autocapitalize="characters" spellcheck="false">
-      </div>
-      <div class="field">
-        <label for="reset-email">Email do dono</label>
-        <input id="reset-email" type="email" placeholder="dono@minhaloja.com.br"
-               autocomplete="username" autocapitalize="none" spellcheck="false">
-      </div>
-      <div class="field">
-        <label for="reset-password">Nova senha do painel</label>
-        <input id="reset-password" type="password" placeholder="Pelo menos 10 caracteres, letras e números"
-               autocomplete="new-password">
-      </div>
-      <div class="login-error" id="reset-error" hidden role="alert"></div>
-      <button class="btn" id="btn-reset" type="submit">
-        <span id="btn-reset-label">Criar senha nova</span>
-      </button>
-      <p class="login-hint"><button type="button" class="link-btn" id="btn-reset-back">Voltar para entrar</button></p>
-    </form>
-  </div>
-
-  <button class="install-btn" id="btn-install" type="button" hidden>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
-    Instalar o painel no celular
-  </button>
-
-  <footer>Painel gerado pelo <strong>Assistec System</strong><br>Só o dono da loja entra aqui — com email e senha ou com a chave.</footer>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b1220;--surface:#131c2e;--surface2:#1a2740;--line:#243453;--text:#eef4ff;--muted:#9db1cf;--accent:#2b8fff;--green:#25c26e;--amber:#f5a623;--red:#ff5c5c}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:#060b16;color:var(--text);height:100dvh;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:28px;padding:20px;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+.side{max-width:340px;min-width:0;flex:0 1 340px}
+.side h1{font-size:28px;line-height:1.2}.side p{color:var(--muted);margin-top:12px;line-height:1.55;font-size:15px}
+.side .tag{display:inline-block;background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--accent);font-weight:600;margin-bottom:14px}
+.phonewrap{position:relative;flex:none;width:390px;max-width:100%}
+.phone{width:390px;height:min(844px,calc(100dvh - 40px));background:var(--bg);border:1px solid var(--line);border-radius:38px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.55);flex:none}
+.status{display:flex;justify-content:space-between;padding:12px 22px 4px;font-size:13px;color:var(--muted)}
+main{flex:1;min-height:0;min-width:0;width:100%;overflow-y:auto;overflow-x:hidden;padding:14px 18px 18px;scrollbar-width:none}main::-webkit-scrollbar{display:none}
+.screen{display:none;min-width:0;max-width:100%}.screen.on{display:block;animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+h2{font-size:24px;font-weight:700}h3{font-size:16px;font-weight:600;margin:20px 0 10px}
+.sub{color:var(--muted);font-size:14px;margin-top:3px;line-height:1.45}
+.top{display:flex;align-items:center;gap:12px}.top .grow{flex:1;min-width:0}
+.avatar{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,var(--accent),#1559b8);display:grid;place-items:center;font-weight:800;font-size:18px;flex:none}
+.iconbtn{width:42px;height:42px;border-radius:13px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:18px;cursor:pointer;flex:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:12px}
+.hero{background:linear-gradient(145deg,#173a6b,#10233f);border-color:#26518f}
+.label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.big{font-size:34px;font-weight:800;margin-top:4px}
+.row{display:flex;align-items:center;gap:12px}.row .grow{flex:1;min-width:0}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.grid2 .card{margin-top:12px}
+.num{font-size:21px;font-weight:700;margin-top:3px}.small{font-size:13px;color:var(--muted);line-height:1.45}
+.pill{display:inline-block;flex:none;white-space:nowrap;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--surface2);color:var(--muted)}
+.pill.blue{background:rgba(43,143,255,.16);color:#7db9ff}.pill.green{background:rgba(37,194,110,.15);color:#5ee0a0}
+.pill.amber{background:rgba(245,166,35,.15);color:#ffc65e}.pill.red{background:rgba(255,92,92,.14);color:#ff9a9a}
+.btn{display:block;width:100%;border:0;border-radius:15px;padding:16px;font:inherit;font-weight:700;font-size:16px;background:var(--accent);color:#fff;cursor:pointer;margin-top:14px;text-align:center}
+.btn.ghost{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+.btn.green{background:#1fae5c}.btn:active{transform:scale(.99)}.btn:disabled{opacity:.55;cursor:default}
+.chips{display:flex;gap:8px;overflow-x:auto;max-width:100%;padding:14px 0 2px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:9px 15px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.item{display:flex;gap:13px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:15px;margin-top:10px;cursor:pointer;width:100%;text-align:left;color:var(--text);font:inherit}
+.item .thumb{width:48px;height:48px;border-radius:14px;background:var(--surface2);display:grid;place-items:center;font-size:22px;flex:none}
+.item b{font-size:16px}.item .grow{flex:1;min-width:0}.chev{color:var(--muted);font-size:20px}
+input,select,textarea{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:15px;color:var(--text);font:inherit;font-size:16px;margin-top:8px}
+label{font-size:13px;color:var(--muted);font-weight:600;display:block;margin-top:16px}
+.search{margin-top:14px}
+nav{display:flex;border-top:1px solid var(--line);background:#0e1729;padding:8px 6px calc(10px + env(safe-area-inset-bottom))}
+nav button{flex:1;min-width:0;background:none;border:0;color:var(--muted);font:inherit;font-size:11px;font-weight:600;cursor:pointer;padding:6px 0;border-radius:12px}
+nav button span{display:block;font-size:21px;margin-bottom:2px}
+nav button.on{color:var(--accent)}
+.fab{position:relative}.fab span{width:46px;height:46px;margin:-18px auto 2px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:26px;box-shadow:0 8px 22px rgba(43,143,255,.45)}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}.kv:last-child{border:0}.kv span{color:var(--muted);flex:none}.kv b{text-align:right;min-width:0}
+.total{display:flex;justify-content:space-between;font-size:19px;font-weight:800;padding-top:12px}
+.notice{border-radius:16px;padding:14px 16px;margin-top:14px;font-size:14px;line-height:1.5;background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.4);color:#ffd9a0}
+.notice.blue{background:rgba(43,143,255,.12);border-color:rgba(43,143,255,.4);color:#bcd9ff}
+.notice.red{background:rgba(255,92,92,.12);border-color:rgba(255,92,92,.4);color:#ffc4c4}
+.toggle{width:52px;height:30px;border-radius:99px;background:var(--accent);position:relative;flex:none;cursor:pointer;border:0}
+.toggle:after{content:"";position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#fff}
+.toggle.off{background:var(--line)}.toggle.off:after{right:auto;left:3px}
+.logoimg{width:84px;height:84px;object-fit:contain;display:block;margin:36px auto 16px;filter:drop-shadow(0 14px 30px rgba(43,143,255,.35))}
+.center{text-align:center}
+.q{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:16px;padding:17px;font:inherit;font-size:17px;font-weight:600;margin-top:11px;cursor:pointer}
+.q small{display:block;color:var(--muted);font-weight:400;font-size:13px;margin-top:3px}
+.bar{height:9px;border-radius:99px;background:var(--surface2);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.toast{position:absolute;left:18px;right:18px;bottom:96px;background:#173a6b;border:1px solid #2b5ea8;color:#fff;border-radius:14px;padding:14px 16px;font-size:14px;display:none;z-index:5}
+.banner{border-radius:14px;padding:13px 15px;margin-bottom:12px;font-size:14px;line-height:1.5;background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.4);color:#ffd9a0}
+.banner.error{background:rgba(255,92,92,.12);border-color:rgba(255,92,92,.4);color:#ffc4c4}
+.spinner{width:34px;height:34px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);margin:60px auto 14px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tabs{display:flex;gap:8px;margin-top:18px}
+.tabs button{flex:1;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:13px;padding:12px 6px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.keyrow{display:flex;gap:8px}.keyrow input{flex:1}.keyrow .iconbtn{width:52px;height:auto;margin-top:8px}
+.hint{color:var(--muted);font-size:13px;line-height:1.55;margin-top:14px;text-align:center}
+.linkbtn{background:none;border:0;color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px}
+.chart{display:flex;align-items:flex-end;gap:8px;height:90px;margin-top:12px}
+.chart .col{flex:1;display:flex;align-items:flex-end;height:100%}
+.chart .col i{display:block;width:100%;background:var(--surface2);border-radius:8px 8px 0 0;min-height:3px}
+.chart .col.today i{background:var(--accent)}
+.chartlabels{display:flex;gap:8px;margin-top:6px}
+.chartlabels span{flex:1;text-align:center;font-size:12px;color:var(--muted)}
+.mrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.mrow:last-child{border:0}.mrow .m{flex:none;min-width:86px}.mrow .bar{flex:1;margin-top:0}.mrow .amt{flex:none;font-weight:700}
+.empty{color:var(--muted);font-size:14px;line-height:1.5;padding:14px 2px}
+@media(max-width:820px){body{padding:0}.side{display:none}.phonewrap{width:100%;height:100dvh;flex:1}.phone{width:100%;height:100%;border:0;border-radius:0}}
+</style></head><body>
+<aside class="side">
+<span class="tag">App Assistec System · plano Completo</span>
+<h1>Sua loja no bolso</h1>
+<p>Ordens de serviço, caixa, clientes, estoque, financeiro e relatórios sincronizados com o programa do PC da loja.</p>
+<p><b style="color:var(--text)">Leitura + alterações pela fila.</b> O que você salva pelo celular fica com o selo “aguardando o PC da loja” e entra no programa quando o PC sincronizar — o PC continua sendo a fonte da verdade.</p>
+<p>Só o dono entra, com email e senha do app ou com a chave de licença. Senha do aparelho, foto da OS e custo interno nunca sobem pra nuvem.</p>
+</aside>
+<div class="phonewrap"><div class="phone">
+<div class="status"><span id="status-clock"></span><span>Assistec · Completo</span><span id="status-sync"></span></div>
+<main id="main">
+<div class="banner" id="dash-banner" hidden role="alert"></div>
+<section class="screen" id="login">
+<img class="logoimg" src="logo.png" alt="Assistec System">
+<h2 class="center">App Assistec System</h2>
+<p class="sub center">Sua loja no bolso, sincronizada<br>com o programa do PC.</p>
+<div class="tabs" role="tablist" aria-label="Forma de entrar">
+<button type="button" id="tab-email" class="on" role="tab" aria-selected="true">Email e senha</button>
+<button type="button" id="tab-key" role="tab" aria-selected="false">Chave de licença</button>
 </div>
-
-<!-- ===================== DASHBOARD ===================== -->
-<div id="view-dash" hidden>
-  <header class="top">
-    <div class="wrap">
-      <div class="top-row">
-        <img src="logo.png" alt="">
-        <div class="shop">
-          <b id="shop-name">Minha loja</b>
-          <span id="synced-at">Carregando…</span>
-        </div>
-        <button class="top-btn" id="btn-refresh" type="button" aria-label="Atualizar agora">
-          <svg id="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
-          <span class="lbl">Atualizar</span>
-        </button>
-        <button class="top-btn" id="btn-logout" type="button" aria-label="Sair do painel">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-          <span class="lbl">Sair</span>
-        </button>
-      </div>
-      <nav class="sections" aria-label="Seções do painel">
-        <a href="#sec-relatorios">Relatórios</a>
-        <a href="#sec-os">Ordens de serviço</a>
-        <a href="#sec-caixa">Caixa</a>
-        <a href="#sec-financeiro">Financeiro</a>
-        <a href="#sec-estoque">Estoque</a>
-      </nav>
-    </div>
-  </header>
-
-  <main class="dash wrap">
-    <div class="banner" id="dash-banner" hidden role="alert"></div>
-
-    <div class="loading" id="dash-loading">
-      <div class="spinner" aria-hidden="true"></div>
-      <p>Buscando os dados da loja…</p>
-    </div>
-
-    <div id="dash-content" hidden>
-      <!-- Relatórios (somente leitura) -->
-      <section class="block" id="sec-relatorios">
-        <div class="block-head">
-          <h2>Relatórios</h2>
-          <span class="readonly-tag">Somente leitura</span>
-          <span class="hint" id="reports-hint"></span>
-        </div>
-        <div class="period-row" role="group" aria-label="Período do relatório">
-          <button type="button" data-period="1">Hoje</button>
-          <button type="button" data-period="7">7 dias</button>
-          <button type="button" data-period="30" class="on">30 dias</button>
-          <button type="button" data-period="90">90 dias</button>
-        </div>
-        <div class="stats" style="margin-bottom:12px">
-          <div class="stat hero"><span class="k">Vendas no período</span><span class="v" id="rep-sales">—</span></div>
-          <div class="stat hero"><span class="k">Recebido no período</span><span class="v" id="rep-received">—</span></div>
-          <div class="stat"><span class="k">Ticket médio</span><span class="v" id="rep-ticket">—</span></div>
-          <div class="stat"><span class="k">OS abertas / prontas</span><span class="v" id="rep-os-open">—</span></div>
-        </div>
-        <div class="cols">
-          <div class="panel">
-            <h3 class="sub-h" style="margin-top:0">Vendas por dia</h3>
-            <div class="chart" id="rep-chart" aria-label="Gráfico de vendas por dia"></div>
-            <div class="chart-labels"><span id="rep-chart-start"></span><span id="rep-chart-end"></span></div>
-            <h3 class="sub-h">Recebido por forma de pagamento</h3>
-            <div id="rep-methods"></div>
-          </div>
-          <div class="panel">
-            <h3 class="sub-h" style="margin-top:0">Vendas e comissão por vendedor</h3>
-            <div class="rows" id="rep-sellers"></div>
-            <h3 class="sub-h">Ordens de serviço</h3>
-            <div class="rows" id="rep-os"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- OS -->
-      <section class="block" id="sec-os">
-        <div class="block-head">
-          <h2>Ordens de serviço</h2>
-          <span class="hint" id="os-count-hint"></span>
-        </div>
-        <div class="status-grid" id="status-grid" role="group" aria-label="Filtrar por status"></div>
-        <input class="search" id="os-search" type="search" placeholder="Buscar por código, cliente ou aparelho…" autocomplete="off">
-        <div class="os-list" id="os-list"></div>
-        <p class="list-note" id="os-list-note" hidden></p>
-      </section>
-
-      <div class="cols">
-        <!-- Caixa -->
-        <section class="block" id="sec-caixa">
-          <div class="block-head"><h2>Caixa</h2></div>
-          <div class="panel">
-            <div class="cash-state" id="cash-state"></div>
-            <div class="stats">
-              <div class="stat hero"><span class="k">Vendas de hoje</span><span class="v" id="cash-today-sales">—</span></div>
-              <div class="stat hero"><span class="k">Recebido hoje</span><span class="v" id="cash-today-received">—</span></div>
-              <div class="stat"><span class="k">Últimos 7 dias</span><span class="v" id="cash-7">—</span></div>
-              <div class="stat"><span class="k">Últimos 30 dias</span><span class="v" id="cash-30">—</span></div>
-            </div>
-            <h3 class="sub-h">Recebido hoje, por forma de pagamento</h3>
-            <div id="cash-methods"></div>
-            <h3 class="sub-h">Vendas recentes</h3>
-            <div class="rows" id="cash-sales"></div>
-            <h3 class="sub-h">Movimentações recentes</h3>
-            <div class="rows" id="cash-movements"></div>
-          </div>
-        </section>
-
-        <!-- Financeiro -->
-        <section class="block" id="sec-financeiro">
-          <div class="block-head"><h2>Financeiro</h2></div>
-          <div class="panel">
-            <div class="stats">
-              <div class="stat hero"><span class="k">A receber</span><span class="v" id="fin-receivable">—</span></div>
-              <div class="stat"><span class="k">A pagar em aberto</span><span class="v" id="fin-payable">—</span></div>
-              <div class="stat" id="fin-overdue-stat"><span class="k">A pagar vencido</span><span class="v" id="fin-overdue">—</span></div>
-              <div class="stat"><span class="k">Vence em 30 dias</span><span class="v" id="fin-next30">—</span></div>
-            </div>
-            <h3 class="sub-h">Próximas contas a pagar</h3>
-            <div class="rows" id="fin-upcoming"></div>
-          </div>
-        </section>
-
-        <!-- Estoque -->
-        <section class="block" id="sec-estoque">
-          <div class="block-head"><h2>Estoque</h2></div>
-          <div class="stock-summary">
-            <div class="stat"><span class="k">Produtos cadastrados</span><span class="v" id="stock-total">—</span></div>
-            <div class="stat" id="stock-low-stat"><span class="k">Estoque baixo</span><span class="v" id="stock-low">—</span></div>
-            <div class="stat"><span class="k">Valor em estoque (preço de venda)</span><span class="v" id="stock-value">—</span></div>
-            <div class="stat"><span class="k">Itens vendidos (90 dias)</span><span class="v" id="stock-sold">—</span></div>
-          </div>
-          <div class="panel">
-            <input class="search" id="stock-search" type="search" placeholder="Buscar por nome ou SKU…" autocomplete="off">
-            <h3 class="sub-h" style="margin-top:0">Mais vendidos (90 dias)</h3>
-            <div class="rows" id="stock-top"></div>
-            <h3 class="sub-h">Produtos</h3>
-            <div class="rows stock-list" id="stock-list"></div>
-            <p class="list-note" id="stock-list-note" hidden></p>
-          </div>
-        </section>
-      </div>
-
-      <footer>
-        Os dados vêm do programa da loja e atualizam sozinhos a cada minuto.<br>
-        Painel gerado pelo <strong>Assistec System</strong>
-      </footer>
-    </div>
-  </main>
+<form id="login-email-form" autocomplete="on">
+<label for="login-email">Email do dono</label>
+<input id="login-email" type="email" name="email" placeholder="dono@minhaloja.com.br" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next">
+<label for="login-password">Senha do app</label>
+<input id="login-password" type="password" name="password" placeholder="Sua senha do app" autocomplete="current-password" enterkeyhint="go">
+<div class="notice red" id="login-email-error" hidden role="alert"></div>
+<button class="btn" id="btn-login-email" type="submit"><span id="btn-login-email-label">Entrar</span></button>
+<p class="hint">O acesso é criado no programa da loja, em <b>Configurações</b>.<br>
+<button type="button" class="linkbtn" id="btn-forgot">Esqueci a senha do app</button></p>
+</form>
+<form id="login-form" autocomplete="off" hidden>
+<label for="license-key">Chave de licença da loja</label>
+<div class="keyrow">
+<input id="license-key" type="password" name="license-key" placeholder="Cole a chave da sua licença" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+<button class="iconbtn" id="btn-toggle-key" type="button" aria-label="Mostrar ou esconder a chave">👁️</button>
 </div>
-
+<div class="notice red" id="login-error" hidden role="alert"></div>
+<button class="btn" id="btn-login" type="submit"><span id="btn-login-label">Entrar</span></button>
+<p class="hint">É a mesma chave que ativa o Assistec System no computador da loja.<br><b>A chave não fica salva</b> neste aparelho — só a sessão do app.</p>
+</form>
+<form id="reset-form" autocomplete="off" hidden>
+<p class="hint" style="text-align:left;margin-top:16px">Recupere com a <b>chave de licença da loja</b>: cole a chave, confirme o email do dono e crie uma senha nova do app. As sessões abertas são encerradas.</p>
+<label for="reset-key">Chave de licença da loja</label>
+<input id="reset-key" type="password" placeholder="Cole a chave da sua licença" autocomplete="off" autocapitalize="characters" spellcheck="false">
+<label for="reset-email">Email do dono</label>
+<input id="reset-email" type="email" placeholder="dono@minhaloja.com.br" autocomplete="username" autocapitalize="none" spellcheck="false">
+<label for="reset-password">Nova senha do app</label>
+<input id="reset-password" type="password" placeholder="Pelo menos 10 caracteres, letras e números" autocomplete="new-password">
+<div class="notice red" id="reset-error" hidden role="alert"></div>
+<button class="btn" id="btn-reset" type="submit"><span id="btn-reset-label">Criar senha nova</span></button>
+<p class="hint"><button type="button" class="linkbtn" id="btn-reset-back">Voltar para entrar</button></p>
+</form>
+<button class="btn ghost" id="btn-install" type="button" hidden>📲 Instalar o app no celular</button>
+<div class="notice blue">Incluso no <b>plano Completo</b>. A conta é criada de dentro do Assistec no PC — a senha do app é separada e nenhuma senha de funcionário sobe pra nuvem. Alterações pelo celular ficam aguardando o PC da loja aplicar.</div>
+</section>
+<section class="screen" id="inicio">
+<div class="top"><div class="avatar" id="ini-avatar">A</div><div class="grow"><div class="small" id="ini-greet">Olá 👋</div><b style="font-size:18px" id="ini-shop">Minha loja</b></div>
+<button class="iconbtn" id="btn-hide-values" type="button" title="Ocultar valores" aria-label="Ocultar valores">👁️</button></div>
+<div id="ini-content"></div>
+</section>
+<section class="screen" id="os">
+<div class="top"><div class="grow"><h2>Ordens de serviço</h2><p class="sub" id="os-sub">Carregando…</p></div>
+<button class="iconbtn" type="button" data-go="novaos" aria-label="Nova OS">＋</button></div>
+<input class="search" id="os-search" type="search" placeholder="🔎 Buscar cliente, aparelho ou OS" autocomplete="off">
+<div class="chips" id="os-chips"></div>
+<div id="os-list"></div>
+<p class="small" id="os-note" style="margin-top:12px"></p>
+</section>
+<section class="screen" id="osdetalhe">
+<div class="top"><button class="iconbtn" type="button" data-go="os" aria-label="Voltar">‹</button>
+<div class="grow"><h2 id="det-title">OS</h2><p class="sub" id="det-sub"></p></div><span class="pill" id="det-pill"></span></div>
+<div class="card" id="det-card"></div>
+<div id="det-pending"></div>
+<label for="det-status">Mudar status da OS</label>
+<select id="det-status"></select>
+<button class="btn" type="button" data-action="save-status" id="btn-save-status">Salvar status</button>
+<label for="det-note">Observação interna</label>
+<textarea id="det-note" rows="2" placeholder="Ex.: cliente avisada, aguardando retorno…"></textarea>
+<button class="btn ghost" type="button" data-action="save-note" id="btn-save-note">Salvar observação</button>
+<div class="notice blue" id="det-msg" hidden></div>
+<p class="small" style="margin-top:12px">Alterações salvas pelo celular entram na fila e valem quando o PC da loja aplicar — até lá, o selo “aguardando o PC da loja” fica visível. Defeito, senha do aparelho, foto e IMEI não sobem pra nuvem: ficam só no PC.</p>
+</section>
+<section class="screen" id="novaos">
+<div class="top"><button class="iconbtn" type="button" data-go="os" aria-label="Voltar">‹</button>
+<div class="grow"><h2>Nova OS</h2><p class="sub">Criada pelo celular, aplicada pelo PC da loja</p></div></div>
+<label for="nova-customer">Cliente</label>
+<select id="nova-customer"></select>
+<div id="nova-new-wrap" hidden>
+<label for="nova-name">Nome do cliente novo</label>
+<input id="nova-name" name="customerName" type="text" placeholder="Nome completo" autocomplete="off">
+<label for="nova-phone">Telefone / WhatsApp (opcional)</label>
+<input id="nova-phone" name="customerPhone" type="tel" placeholder="(51) 99999-0000" autocomplete="off">
+</div>
+<label for="nova-brand">Marca do aparelho</label>
+<input id="nova-brand" name="brand" type="text" placeholder="Ex.: Samsung, Apple, Motorola" autocomplete="off">
+<label for="nova-model">Modelo</label>
+<input id="nova-model" name="model" type="text" placeholder="Ex.: Galaxy A14, iPhone 11" autocomplete="off">
+<label for="nova-issue">Defeito informado</label>
+<textarea id="nova-issue" name="reportedIssue" rows="2" placeholder="Ex.: não carrega, só vibra"></textarea>
+<p class="small" style="margin-top:6px">⚠️ Não digite a senha do aparelho aqui — senha nunca sobe pra nuvem.</p>
+<label for="nova-total">Valor do serviço (opcional)</label>
+<input id="nova-total" type="text" inputmode="decimal" placeholder="Ex.: 180,00" autocomplete="off">
+<label for="nova-forecast">Previsão de entrega (opcional)</label>
+<input id="nova-forecast" type="datetime-local">
+<button class="btn" type="button" data-action="save-os" id="btn-save-os">Criar OS</button>
+<div class="notice blue" id="nova-msg" hidden></div>
+<div class="notice blue">Ao salvar, a OS entra na <b>fila</b> com o selo <b>“aguardando o PC da loja”</b>. Quando o PC sincronizar, ele cria a OS de verdade no programa — se algo conflitar, o pedido volta recusado com o motivo.</div>
+</section>
+<section class="screen" id="caixa">
+<h2>Caixa · Vender</h2><p class="sub">Venda pelo celular entra na fila — o estoque só baixa quando o PC aplicar</p>
+<input class="search" id="sale-search" name="saleSearch" type="search" placeholder="🔎 Buscar produto ou SKU" autocomplete="off">
+<div id="sale-results"></div>
+<h3>Carrinho</h3>
+<div class="card" id="sale-cart"></div>
+<label for="sale-discount">Desconto (R$)</label>
+<input id="sale-discount" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off">
+<h3>Pagamento</h3>
+<div class="chips" id="sale-methods" style="padding-top:2px"></div>
+<div class="row" style="margin-top:14px"><div class="grow"><b>Pagamento múltiplo</b><div class="small">Dividir em duas formas</div></div>
+<button class="toggle off" type="button" id="toggle-split" aria-label="Pagamento múltiplo"></button></div>
+<div id="sale-split" hidden>
+<label for="sale-amount1">Valor na primeira forma</label>
+<input id="sale-amount1" type="text" inputmode="decimal" placeholder="Ex.: 50,00" autocomplete="off">
+<label for="sale-method2">Segunda forma</label>
+<select id="sale-method2"></select>
+<p class="small" id="sale-split-rest" style="margin-top:8px"></p>
+</div>
+<button class="btn" type="button" data-action="finish-sale" id="btn-finish-sale">Finalizar venda</button>
+<div class="notice blue" id="sale-msg" hidden></div>
+<p class="small" style="margin-top:12px">Ao finalizar, a venda fica com o selo <b>“aguardando o PC da loja”</b>. Se faltar estoque quando o PC aplicar, o comando volta recusado com o motivo — nada é vendido duas vezes. Pagamento é registrado, não processado: nada de maquininha no app.</p>
+<h3>Hoje no caixa</h3>
+<div id="caixa-content"></div>
+</section>
+<section class="screen" id="clientes">
+<div class="top"><div class="grow"><h2>Clientes</h2><p class="sub" id="cli-sub">Clientes com OS no espelho</p></div></div>
+<input class="search" id="cli-search" type="search" placeholder="🔎 Buscar nome" autocomplete="off">
+<div id="cli-list"></div>
+<h3>Cadastrar cliente pelo celular</h3>
+<label for="cli-name">Nome</label>
+<input id="cli-name" type="text" placeholder="Nome completo" autocomplete="off">
+<label for="cli-phone">Telefone / WhatsApp</label>
+<input id="cli-phone" type="tel" placeholder="(51) 99999-0000" autocomplete="off">
+<button class="btn" type="button" data-action="save-customer" id="btn-save-customer">Cadastrar cliente</button>
+<div class="notice blue" id="cli-msg" hidden></div>
+<p class="small" style="margin-top:12px">A lista acima é parcial: são os clientes com OS no espelho do PC, sem telefone/email. Cliente cadastrado pelo celular entra na fila e aparece no programa quando o PC aplicar.</p>
+</section>
+<section class="screen" id="estoque">
+<div class="top"><div class="grow"><h2>Estoque</h2><p class="sub" id="est-sub">Somente leitura</p></div></div>
+<input class="search" id="est-search" type="search" placeholder="🔎 Buscar produto ou SKU" autocomplete="off">
+<div class="chips" id="est-chips"></div>
+<div id="est-list"></div>
+<p class="small" style="margin-top:12px">Categoria e IMEI não sobem no espelho. Estoque muda no programa do PC — venda pelo celular, com baixa automática, chega na próxima etapa.</p>
+</section>
+<section class="screen" id="financeiro">
+<h2>Financeiro</h2><p class="sub">Contas a pagar e receber · Somente leitura</p>
+<div id="fin-content"></div>
+</section>
+<section class="screen" id="relatorios">
+<h2>Relatórios</h2><p class="sub">Pergunta direta, resposta direta · Somente leitura</p>
+<div class="chips" id="rel-chips">
+<button type="button" class="chip" data-period="1">Hoje</button>
+<button type="button" class="chip" data-period="7">7 dias</button>
+<button type="button" class="chip on" data-period="30">30 dias</button>
+<button type="button" class="chip" data-period="90">90 dias</button>
+</div>
+<div id="rel-content"></div>
+</section>
+<section class="screen" id="mais">
+<h2>Mais</h2><p class="sub" id="mais-shop">Plano Completo</p>
+<button class="item" type="button" data-go="clientes"><span class="thumb">👥</span><span class="grow"><b>Clientes</b></span><span class="chev">›</span></button>
+<button class="item" type="button" data-go="financeiro"><span class="thumb">💰</span><span class="grow"><b>Financeiro</b></span><span class="chev">›</span></button>
+<button class="item" type="button" data-go="relatorios"><span class="thumb">📊</span><span class="grow"><b>Relatórios</b></span><span class="chev">›</span></button>
+<h3>Sincronização</h3>
+<div class="card" id="mais-sync"></div>
+<button class="btn ghost" type="button" id="btn-refresh">🔄 Atualizar agora</button>
+<h3>Alterações pelo celular</h3>
+<div id="mais-commands"></div>
+<h3>Notificações</h3>
+<div class="card" id="mais-notifications"></div>
+<h3>Preferências</h3>
+<div class="card">
+<div class="row"><div class="grow"><b>Ocultar valores ao abrir</b><div class="small">Pra ninguém ver seu faturamento de relance</div></div>
+<button class="toggle off" type="button" id="toggle-hide-open" aria-label="Ocultar valores ao abrir"></button></div>
+</div>
+<h3>Como ele nasce</h3>
+<div class="card">
+<div class="kv"><span>Agora</span><b>Leitura completa + alterações pela fila</b></div>
+<div class="kv"><span>Próxima etapa</span><b>Caixa e venda pelo celular</b></div>
+<div class="kv"><span>Depois</span><b>Avisos no celular e funcionários</b></div>
+</div>
+<button class="btn ghost" type="button" data-action="logout" id="btn-logout">Sair</button>
+<p class="small" style="margin-top:12px">Sair encerra a sessão neste aparelho e revoga o acesso no servidor.</p>
+</section>
+<div id="loading" hidden><div class="spinner" aria-hidden="true"></div><p class="sub center">Buscando os dados da loja…</p></div>
+</main>
+<div class="toast" id="toast"></div>
+<nav id="nav" style="display:none">
+<button type="button" data-t="inicio"><span>🏠</span>Início</button>
+<button type="button" data-t="os"><span>🔧</span>OS</button>
+<button type="button" class="fab" data-t="caixa"><span>＋</span>Vender</button>
+<button type="button" data-t="estoque"><span>📦</span>Estoque</button>
+<button type="button" data-t="mais"><span>☰</span>Mais</button>
+</nav>
+</div></div>
 <script>
 (function () {
   "use strict";
-
-  // Edge Function do painel do administrador (projeto Assistec-Nuvem). A chave
-  // abaixo é a publishable (pública, a mesma do backup/Acompanhar OS);
-  // quem protege os dados é a chave de licença da loja, trocada por uma
-  // sessão temporária no login. A chave de licença nunca é salva aqui.
+  // App Assistec System (plano Completo). Leitura do espelho do PC +
+  // alterações pela fila de comandos (o PC aplica e continua sendo a
+  // fonte da verdade). Mesma Edge Function/sessão do painel anterior:
+  // a chave abaixo é a publishable (pública); quem protege os dados é
+  // o login do dono / a chave de licença, trocados por sessão de 4h.
+  // Senha/chave nunca ficam salvas neste aparelho.
   var API_URL = "https://pvceewmmhnsjebdjfwlj.supabase.co/functions/v1/owner-panel";
   var API_KEY = "sb_publishable_I2uc4AdUyO7bVaYrk2oEow_Szew8MVn";
   var SESSION_STORAGE_KEY = "assistec-owner-panel-session";
+  var HIDE_PREF_KEY = "assistec-app-hide-on-open";
   var AUTO_REFRESH_MS = 60000;
-  var OS_RENDER_LIMIT = 100;
-  var STOCK_RENDER_LIMIT = 100;
+  var LIST_LIMIT = 100;
 
-  // Mesmos status e rótulos do programa (src/lib/constants.ts).
-  var STATUS_ORDER = [
-    "ABERTA", "TRIAGEM", "DIAGNOSTICO", "AGUARDANDO_APROVACAO",
-    "AGUARDANDO_PECA", "EM_REPARO", "CONTROLE_QUALIDADE", "PRONTA",
-    "ENTREGUE", "GARANTIA", "CANCELADA"
-  ];
+  var STATUS_ORDER = ["ABERTA","TRIAGEM","DIAGNOSTICO","AGUARDANDO_APROVACAO",
+    "AGUARDANDO_PECA","EM_REPARO","CONTROLE_QUALIDADE","PRONTA","ENTREGUE",
+    "GARANTIA","CANCELADA"];
   var STATUS = {
-    ABERTA:               { label: "Aberta",                color: "#94a3b8" },
-    TRIAGEM:              { label: "Triagem",               color: "#38bdf8" },
-    DIAGNOSTICO:          { label: "Diagnóstico",           color: "#818cf8" },
-    AGUARDANDO_APROVACAO: { label: "Aguardando aprovação",  color: "#ffb648" },
-    AGUARDANDO_PECA:      { label: "Aguardando peça",       color: "#fb923c" },
-    EM_REPARO:            { label: "Em reparo",             color: "#2b8fff" },
-    CONTROLE_QUALIDADE:   { label: "Controle de qualidade", color: "#a78bfa" },
-    PRONTA:               { label: "Pronta",                color: "#2fd68a" },
-    ENTREGUE:             { label: "Entregue",              color: "#2dd4bf" },
-    GARANTIA:             { label: "Garantia",              color: "#fb7185" },
-    CANCELADA:            { label: "Cancelada",             color: "#a1a1aa" }
+    ABERTA:{label:"Aberta",pill:""}, TRIAGEM:{label:"Triagem",pill:"blue"},
+    DIAGNOSTICO:{label:"Diagnóstico",pill:"blue"},
+    AGUARDANDO_APROVACAO:{label:"Aguardando aprovação",pill:"amber"},
+    AGUARDANDO_PECA:{label:"Aguardando peça",pill:"amber"},
+    EM_REPARO:{label:"Em reparo",pill:"blue"},
+    CONTROLE_QUALIDADE:{label:"Controle de qualidade",pill:"blue"},
+    PRONTA:{label:"Pronta",pill:"green"}, ENTREGUE:{label:"Entregue",pill:""},
+    GARANTIA:{label:"Garantia",pill:"red"}, CANCELADA:{label:"Cancelada",pill:""}
   };
-  var PAYMENT_METHODS = {
-    PIX: "PIX", DINHEIRO: "Dinheiro", CREDITO: "Cartão de crédito",
-    DEBITO: "Cartão de débito", BOLETO: "Boleto", TRANSFERENCIA: "Transferência"
-  };
-  var MOVEMENT_TYPES = {
-    ABERTURA: "Abertura de caixa", FECHAMENTO: "Fechamento de caixa",
-    SANGRIA: "Sangria", SUPRIMENTO: "Suprimento", REFORCO: "Suprimento",
-    ENTRADA: "Entrada", SAIDA: "Saída", VENDA: "Venda",
-    RECEBIMENTO: "Recebimento", DESPESA: "Despesa", AJUSTE: "Ajuste"
-  };
-  var NEGATIVE_MOVEMENTS = { SANGRIA: 1, SAIDA: 1, DESPESA: 1, FECHAMENTO: 1 };
+  var PAYMENT_METHODS = { PIX:"PIX", DINHEIRO:"Dinheiro", CREDITO:"Cartão de crédito",
+    DEBITO:"Cartão de débito", BOLETO:"Boleto", TRANSFERENCIA:"Transferência" };
+  var MOVEMENT_TYPES = { ABERTURA:"Abertura de caixa", FECHAMENTO:"Fechamento de caixa",
+    SANGRIA:"Sangria", SUPRIMENTO:"Suprimento", REFORCO:"Suprimento", ENTRADA:"Entrada",
+    SAIDA:"Saída", VENDA:"Venda", RECEBIMENTO:"Recebimento", DESPESA:"Despesa", AJUSTE:"Ajuste" };
+  var NEGATIVE_MOVEMENTS = { SANGRIA:1, SAIDA:1, DESPESA:1, FECHAMENTO:1 };
+  var COMMAND_LABELS = { create_order:"Nova OS", create_customer:"Novo cliente",
+    update_order_status:"Mudança de status", add_order_note:"Observação na OS",
+    create_sale:"Venda pelo celular" };
+  // Push com o app fechado exige servidor de push (VAPID). Sem a chave
+  // pública configurada aqui, a inscrição fica desativada e a tela avisa
+  // com honestidade — notificação local (app aberto) funciona sem ela.
+  var VAPID_PUBLIC_KEY = ""; // preenchida via action push_config (servidor)
+  var SCREENS = ["login","inicio","os","osdetalhe","novaos","caixa","clientes",
+    "estoque","financeiro","relatorios","mais"];
+  var NAV_MAP = { inicio:"inicio", os:"os", osdetalhe:"os", novaos:"os",
+    caixa:"caixa", estoque:"estoque", clientes:"mais", financeiro:"mais",
+    relatorios:"mais", mais:"mais", login:"" };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -543,64 +356,65 @@
   }
   function norm(s) {
     return String(s == null ? "" : s).toLowerCase()
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      .normalize("NFD").replace(/[̀-ͯ]/g, "");
   }
-  var moneyFmt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-  function money(v) {
-    var n = Number(v);
-    return moneyFmt.format(isFinite(n) ? n : 0);
-  }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  var moneyFmt = new Intl.NumberFormat("pt-BR", { style:"currency", currency:"BRL" });
+  function money(v) { return state.hidden ? "R$ ••••" : moneyFmt.format(num(v)); }
   function parseDate(iso) {
     if (!iso) return null;
     var d = new Date(iso);
     return isNaN(d.getTime()) ? null : d;
   }
   function fmtTime(d) {
-    return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(d);
+    return new Intl.DateTimeFormat("pt-BR", { hour:"2-digit", minute:"2-digit" }).format(d);
   }
   function fmtDayTime(iso) {
     var d = parseDate(iso);
     if (!d) return "—";
-    var today = new Date(); today.setHours(0, 0, 0, 0);
-    var day = new Date(d); day.setHours(0, 0, 0, 0);
+    var today = new Date(); today.setHours(0,0,0,0);
+    var day = new Date(d); day.setHours(0,0,0,0);
     var diff = Math.round((day - today) / 86400000);
     if (diff === 0) return "hoje, às " + fmtTime(d);
     if (diff === 1) return "amanhã, às " + fmtTime(d);
     if (diff === -1) return "ontem, às " + fmtTime(d);
-    return new Intl.DateTimeFormat("pt-BR", {
-      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
-    }).format(d).replace(",", " às");
+    return new Intl.DateTimeFormat("pt-BR", { day:"2-digit", month:"2-digit",
+      hour:"2-digit", minute:"2-digit" }).format(d).replace(",", " às");
   }
   function prettify(key) {
     var s = String(key || "").replace(/_/g, " ").toLowerCase();
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : "—";
   }
   function methodLabel(m) { return PAYMENT_METHODS[m] || prettify(m); }
+  function statusInfo(s) { return STATUS[s] || { label: prettify(s), pill: "" }; }
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.style.display = "block";
+    clearTimeout(t._h); t._h = setTimeout(function () { t.style.display = "none"; }, 3400);
+  }
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+      var r = Math.random() * 16 | 0;
+      return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
 
-  // ---------- API ----------
+  // ---------- API / sessão ----------
   function api(body) {
     return fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: API_KEY },
-      body: JSON.stringify(body),
-      cache: "no-store"
+      body: JSON.stringify(body), cache: "no-store"
     }).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
         return { status: res.status, data: data };
       });
     });
   }
-
-  // ---------- Sessão (só a sessão; a chave de licença nunca é salva) ----------
-  // sessionStorage, não localStorage: fechar a aba/app encerra a sessão
-  // no aparelho. Sessões antigas gravadas em localStorage são apagadas
-  // na leitura (não migradas) — entra de novo colando a licença.
   function saveSession(session, expiresAt, shopName) {
-    try {
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
-        session: session, expiresAt: expiresAt || null, shopName: shopName || ""
-      }));
-    } catch (e) { /* sem storage: sessão vive só nesta aba */ }
+    try { sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+      session: session, expiresAt: expiresAt || null, shopName: shopName || "" })); }
+    catch (e) { /* sem storage: sessão vive só nesta aba */ }
   }
   function loadSession() {
     try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
@@ -619,78 +433,98 @@
     try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
   }
 
-  // ---------- Estado ----------
   var state = {
-    session: null,
-    shopName: "",
-    data: null,
-    statusFilter: "TODAS",
-    osQuery: "",
-    stockQuery: "",
-    refreshing: false,
-    timer: null,
-    periodDays: 30
+    session: null, shopName: "", data: null, screen: "login",
+    selectedOrderId: null, detDirty: false,
+    osFilter: "TODAS", osQuery: "", stockFilter: "tudo", stockQuery: "",
+    clientQuery: "", periodDays: 30, refreshing: false, timer: null,
+    hidden: false, hideOnOpen: false,
+    commands: [], commandsUnavailable: false, saving: false,
+    role: null, permissions: null,
+    cart: [], saleQuery: "", saleMethod: "PIX", saleSplit: false
   };
+  try { state.hideOnOpen = localStorage.getItem(HIDE_PREF_KEY) === "1"; } catch (e) {}
+  state.hidden = state.hideOnOpen;
 
-  function showLogin() {
-    stopAutoRefresh();
-    $("view-dash").hidden = true;
-    $("view-login").hidden = false;
+  // Papel/permissões: dono vê tudo. Funcionário só vê financeiro/
+  // relatórios se o servidor devolver a permissão; sem permissão
+  // devolvida, esconde (seguro por padrão).
+  function canSee(area) {
+    if (state.role !== "employee" && state.role !== "funcionario") return true;
+    var p = state.permissions || {};
+    return p[area] === true;
   }
-  function showDash() {
-    $("view-login").hidden = true;
-    $("view-dash").hidden = false;
+  function valuesAllowed() {
+    if (state.role !== "employee" && state.role !== "funcionario") return true;
+    return !state.permissions || state.permissions.values !== false;
   }
+
+  // ---------- Navegação (hash nunca pula o login) ----------
+  function go(id) {
+    if (SCREENS.indexOf(id) < 0) id = "inicio";
+    if (!state.session) id = "login";
+    else if (id === "login") id = "inicio";
+    if (state.session && id === "financeiro" && !canSee("finance")) id = "mais";
+    if (state.session && id === "relatorios" && !canSee("reports")) id = "mais";
+    state.screen = id;
+    SCREENS.forEach(function (s) { $(s).classList.toggle("on", s === id); });
+    document.querySelectorAll("nav button").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.t === NAV_MAP[id]);
+    });
+    $("nav").style.display = id === "login" ? "none" : "flex";
+    $("main").scrollTop = 0;
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+  }
+  window.addEventListener("hashchange", function () {
+    go(location.hash.slice(1) || (state.session ? "inicio" : "login"));
+  });
+  document.querySelectorAll("nav button").forEach(function (b) {
+    b.addEventListener("click", function () { go(b.dataset.t); });
+  });
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest ? ev.target.closest("[data-go]") : null;
+    if (t) go(t.getAttribute("data-go"));
+  });
+
+  function showBanner(msg, isError) {
+    var b = $("dash-banner");
+    b.textContent = msg;
+    b.className = "banner" + (isError ? " error" : "");
+    b.hidden = false;
+  }
+  function hideBanner() { $("dash-banner").hidden = true; }
 
   // ---------- Login ----------
-  function loginError(title, msg, warn) {
-    var box = $("login-error");
+  function formError(boxId, title, msg, warn) {
+    var box = $(boxId);
     box.innerHTML = "";
-    box.className = "login-error" + (warn ? " warn" : "");
-    if (title) box.appendChild(el("b", null, title));
+    box.className = "notice " + (warn ? "blue" : "red");
+    if (title) box.appendChild(el("b", null, title + " — "));
     box.appendChild(document.createTextNode(msg));
     box.hidden = false;
   }
-  function hideLoginError() { $("login-error").hidden = true; }
-
   function describeLoginFailure(reason) {
     switch (reason) {
-      case "not_synced":
-        return {
-          warn: true,
-          title: "A loja ainda não sincronizou",
-          msg: "Abra o Assistec System atualizado no computador da loja, com a licença ativada, e deixe o programa aberto por alguns minutos. Depois volte aqui e tente entrar de novo."
-        };
+      case "not_synced": return { warn:true, title:"A loja ainda não sincronizou",
+        msg:"Abra o Assistec System atualizado no computador da loja, com a licença ativada, e deixe o programa aberto por alguns minutos. Depois volte aqui e tente entrar de novo." };
       case "invalid_license": case "invalid_key": case "not_found":
       case "license_not_found": case "unauthorized":
-        return {
-          title: "Chave não reconhecida",
-          msg: "Confira se copiou a chave inteira, sem espaços, e tente de novo. É a mesma chave que ativa o programa no computador da loja."
-        };
+        return { title:"Chave não reconhecida",
+          msg:"Confira se copiou a chave inteira, sem espaços, e tente de novo. É a mesma chave que ativa o programa no computador da loja." };
       case "expired": case "license_expired":
-        return {
-          title: "Licença vencida",
-          msg: "A licença desta loja venceu. Renove a licença para voltar a usar o programa e o painel."
-        };
+        return { title:"Licença vencida",
+          msg:"A licença desta loja venceu. Renove a licença para voltar a usar o programa e o app." };
       case "inactive": case "blocked": case "suspended": case "revoked":
-        return {
-          title: "Licença inativa",
-          msg: "Esta licença está inativa no momento. Fale com o suporte do Assistec System para regularizar."
-        };
+        return { title:"Licença inativa",
+          msg:"Esta licença está inativa no momento. Fale com o suporte do Assistec System para regularizar." };
       case "rate_limited": case "too_many_attempts":
-        return {
-          warn: true,
-          title: "Muitas tentativas",
-          msg: "Aguarde alguns minutos e tente entrar novamente."
-        };
+        return { warn:true, title:"Muitas tentativas",
+          msg:"Aguarde alguns minutos e tente entrar novamente." };
       default:
-        return {
-          title: "Não deu para entrar",
-          msg: "Algo falhou do nosso lado. Confira sua internet e tente de novo em instantes."
-        };
+        return { title:"Não deu para entrar",
+          msg:"Algo falhou do nosso lado. Confira sua internet e tente de novo em instantes." };
     }
   }
-
   function showLoginForm(which) {
     $("login-email-form").hidden = which !== "email";
     $("login-form").hidden = which !== "key";
@@ -704,25 +538,22 @@
   $("tab-key").addEventListener("click", function () { showLoginForm("key"); });
   $("btn-forgot").addEventListener("click", function () { showLoginForm("reset"); });
   $("btn-reset-back").addEventListener("click", function () { showLoginForm("email"); });
-
-  function formError(boxId, title, msg, warn) {
-    var box = $(boxId);
-    box.innerHTML = "";
-    box.className = "login-error" + (warn ? " warn" : "");
-    if (title) box.appendChild(el("b", null, title));
-    box.appendChild(document.createTextNode(msg));
-    box.hidden = false;
-  }
+  $("btn-toggle-key").addEventListener("click", function () {
+    var input = $("license-key");
+    input.type = input.type === "password" ? "text" : "password";
+    input.focus();
+  });
 
   function finishLogin(data) {
     $("license-key").value = "";
     $("login-password").value = "";
     state.session = data.session;
     state.shopName = data.shopName || "";
+    state.role = data.role || null;
+    state.permissions = data.permissions || null;
     saveSession(data.session, data.expiresAt, data.shopName);
-    enterDash();
+    enterApp();
   }
-
   $("login-email-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var email = $("login-email").value.trim();
@@ -730,19 +561,18 @@
     $("login-email-error").hidden = true;
     if (!email || !password) {
       formError("login-email-error", "Falta email ou senha",
-        "Preencha o email do dono e a senha do painel — ou entre com a chave de licença.");
+        "Preencha o email do dono e a senha do app — ou entre com a chave de licença.");
       return;
     }
-    var btn = $("btn-login-email");
-    btn.disabled = true;
+    var btn = $("btn-login-email"); btn.disabled = true;
     $("btn-login-email-label").textContent = "Entrando…";
-    api({ action: "login_email", email: email, password: password }).then(function (r) {
+    api({ action:"login_email", email:email, password:password }).then(function (r) {
       var data = r.data;
       if (data && data.ok === true && data.session) { finishLogin(data); return; }
       var reason = data && data.reason;
       if (reason === "invalid_credentials") {
         formError("login-email-error", "Email ou senha não conferem",
-          "Confira e tente de novo. Se ainda não criou o acesso, crie no programa da loja em Configurações → Painel do administrador, ou entre com a chave de licença.");
+          "Confira e tente de novo. Se ainda não criou o acesso, crie no programa da loja em Configurações, ou entre com a chave de licença.");
       } else if (reason === "multiple_shops") {
         formError("login-email-error", "Mais de uma loja com esse acesso",
           (data && data.message) || "Entre com a chave de licença da loja que você quer ver.", true);
@@ -755,10 +585,32 @@
         "Não deu para falar com o servidor. Confira sua internet e tente de novo.");
     }).then(function () {
       btn.disabled = false;
-      $("btn-login-email-label").textContent = "Entrar no painel";
+      $("btn-login-email-label").textContent = "Entrar";
     });
   });
-
+  $("login-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var key = $("license-key").value.trim();
+    $("login-error").hidden = true;
+    if (!key) {
+      formError("login-error", "Cole a chave de licença", "O campo está vazio. Cole a chave da loja para entrar.");
+      $("license-key").focus(); return;
+    }
+    var btn = $("btn-login"); btn.disabled = true;
+    $("btn-login-label").textContent = "Entrando…";
+    api({ action:"login", licenseKey:key }).then(function (r) {
+      var data = r.data;
+      if (data && data.ok === true && data.session) { finishLogin(data); return; }
+      var f = describeLoginFailure(data && data.reason);
+      formError("login-error", f.title, f.msg, f.warn);
+    }).catch(function () {
+      formError("login-error", "Sem conexão",
+        "Não deu para falar com o servidor. Confira sua internet e tente de novo.");
+    }).then(function () {
+      btn.disabled = false;
+      $("btn-login-label").textContent = "Entrar";
+    });
+  });
   $("reset-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var key = $("reset-key").value.trim();
@@ -767,18 +619,16 @@
     $("reset-error").hidden = true;
     if (!key || !email || !password) {
       formError("reset-error", "Preencha os três campos",
-        "Chave de licença, email do dono e a senha nova do painel.");
+        "Chave de licença, email do dono e a senha nova do app.");
       return;
     }
-    var btn = $("btn-reset");
-    btn.disabled = true;
+    var btn = $("btn-reset"); btn.disabled = true;
     $("btn-reset-label").textContent = "Criando senha…";
-    api({ action: "account_reset_with_key", licenseKey: key, email: email, password: password })
+    api({ action:"account_reset_with_key", licenseKey:key, email:email, password:password })
       .then(function (r) {
         var data = r.data;
         if (data && data.ok === true) {
-          $("reset-key").value = "";
-          $("reset-password").value = "";
+          $("reset-key").value = ""; $("reset-password").value = "";
           $("login-email").value = email;
           showLoginForm("email");
           formError("login-email-error", "Senha nova criada",
@@ -796,127 +646,75 @@
       });
   });
 
-  $("btn-toggle-key").addEventListener("click", function () {
-    var input = $("license-key");
-    input.type = input.type === "password" ? "text" : "password";
-    input.focus();
-  });
-
-  $("login-form").addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    var key = $("license-key").value.trim();
-    hideLoginError();
-    if (!key) {
-      loginError("Cole a chave de licença", "O campo está vazio. Cole a chave da loja para entrar.");
-      $("license-key").focus();
-      return;
-    }
-    var btn = $("btn-login");
-    btn.disabled = true;
-    $("btn-login-label").textContent = "Entrando…";
-    api({ action: "login", licenseKey: key }).then(function (r) {
-      var data = r.data;
-      if (data && data.ok === true && data.session) {
-        // A chave sai da tela e nunca é salva; fica só a sessão.
-        finishLogin(data);
-        return;
-      }
-      var f = describeLoginFailure(data && data.reason);
-      loginError(f.title, f.msg, f.warn);
-    }).catch(function () {
-      loginError("Sem conexão", "Não deu para falar com o servidor. Confira sua internet e tente de novo.");
-    }).then(function () {
-      btn.disabled = false;
-      $("btn-login-label").textContent = "Entrar no painel";
-    });
-  });
-
-  $("btn-logout").addEventListener("click", function () {
-    // Revoga a sessão no servidor (não só neste aparelho) e limpa a tela.
-    if (state.session) api({ action: "logout", session: state.session }).catch(function () {});
+  function logout() {
+    if (state.session) api({ action:"logout", session:state.session }).catch(function () {});
     clearSession();
-    state.session = null;
-    state.data = null;
-    state.statusFilter = "TODAS";
-    state.osQuery = "";
-    state.stockQuery = "";
-    $("os-search").value = "";
-    $("stock-search").value = "";
-    hideLoginError();
-    showLogin();
-  });
+    state.session = null; state.data = null; state.commands = [];
+    state.role = null; state.permissions = null; state.cart = [];
+    state.selectedOrderId = null; state.osFilter = "TODAS";
+    state.osQuery = ""; state.stockQuery = ""; state.clientQuery = "";
+    $("os-search").value = ""; $("est-search").value = ""; $("cli-search").value = "";
+    $("login-error").hidden = true;
+    stopAutoRefresh(); hideBanner();
+    state.screen = "login";
+    SCREENS.forEach(function (s) { $(s).classList.toggle("on", s === "login"); });
+    $("nav").style.display = "none";
+    try { history.replaceState(null, "", "#login"); } catch (e) {}
+  }
+  $("btn-logout").addEventListener("click", logout);
 
-  // ---------- Dashboard ----------
-  function enterDash() {
-    showDash();
-    $("shop-name").textContent = state.shopName || "Minha loja";
-    $("dash-content").hidden = !state.data;
-    $("dash-loading").hidden = !!state.data;
+  // ---------- Dados / atualização ----------
+  function enterApp() {
     hideBanner();
+    var target = location.hash.slice(1);
+    go(SCREENS.indexOf(target) > 0 ? target : "inicio");
+    $("loading").hidden = !!state.data;
     refresh();
     startAutoRefresh();
   }
-
-  function showBanner(msg, isError) {
-    var b = $("dash-banner");
-    b.textContent = msg;
-    b.className = "banner" + (isError ? " error" : "");
-    b.hidden = false;
-  }
-  function hideBanner() { $("dash-banner").hidden = true; }
-
   function sessionExpired() {
     clearSession();
-    state.session = null;
-    state.data = null;
-    showLogin();
-    formError("login-email-error", "Sessão expirada", "Por segurança, entre de novo com email e senha — ou com a chave de licença.", true);
+    state.session = null; state.data = null; state.commands = [];
+    stopAutoRefresh(); hideBanner();
+    state.screen = "login";
+    SCREENS.forEach(function (s) { $(s).classList.toggle("on", s === "login"); });
+    $("nav").style.display = "none";
     showLoginForm("email");
+    formError("login-email-error", "Sessão expirada",
+      "Por segurança, entre de novo com email e senha — ou com a chave de licença.", true);
   }
-
   function refresh() {
     if (!state.session || state.refreshing) return;
     state.refreshing = true;
-    var btn = $("btn-refresh");
-    btn.disabled = true;
-    $("refresh-icon").classList.add("spin");
-    api({ action: "dashboard", session: state.session }).then(function (r) {
+    var btn = $("btn-refresh"); btn.disabled = true;
+    api({ action:"dashboard", session:state.session }).then(function (r) {
       var data = r.data;
       if (data && data.ok === true) {
         state.data = data;
-        hideBanner();
-        render(data);
+        if (data.role) state.role = data.role;
+        if (data.permissions) state.permissions = data.permissions;
+        if (!valuesAllowed()) state.hidden = true;
+        hideBanner(); renderAll();
+        loadCommands();
         return;
       }
       var reason = data && data.reason;
-      if (r.status === 401 || r.status === 403 ||
-          reason === "session_expired" || reason === "invalid_session" ||
-          reason === "unauthorized" || reason === "expired") {
-        sessionExpired();
-        return;
+      if (r.status === 401 || r.status === 403 || reason === "session_expired" ||
+          reason === "invalid_session" || reason === "unauthorized" || reason === "expired") {
+        sessionExpired(); return;
       }
-      if (state.data) {
-        showBanner("Não deu para atualizar agora. Mostrando os últimos dados recebidos — tente de novo em instantes.", true);
-      } else {
-        $("dash-loading").hidden = true;
-        showBanner("Não deu para carregar os dados da loja. Confira sua internet e toque em Atualizar.", true);
-      }
+      if (state.data) showBanner("Não deu para atualizar agora. Mostrando os últimos dados recebidos — tente de novo em instantes.", true);
+      else { $("loading").hidden = true;
+        showBanner("Não deu para carregar os dados da loja. Confira sua internet e toque em Atualizar em Mais.", true); }
     }).catch(function () {
-      if (state.data) {
-        showBanner("Sem conexão no momento. Mostrando os últimos dados recebidos.", true);
-      } else {
-        $("dash-loading").hidden = true;
-        showBanner("Sem conexão. Confira sua internet e toque em Atualizar.", true);
-      }
+      if (state.data) showBanner("Sem conexão no momento. Mostrando os últimos dados recebidos.", true);
+      else { $("loading").hidden = true;
+        showBanner("Sem conexão. Confira sua internet e toque em Atualizar em Mais.", true); }
     }).then(function () {
-      state.refreshing = false;
-      btn.disabled = false;
-      $("refresh-icon").classList.remove("spin");
+      state.refreshing = false; btn.disabled = false;
     });
   }
-
   $("btn-refresh").addEventListener("click", refresh);
-
   function startAutoRefresh() {
     stopAutoRefresh();
     state.timer = setInterval(function () {
@@ -927,74 +725,782 @@
     if (state.timer) { clearInterval(state.timer); state.timer = null; }
   }
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && state.session && !$("view-dash").hidden) refresh();
+    if (!document.hidden && state.session) refresh();
   });
 
-  // ---------- Render ----------
-  function render(data) {
-    $("dash-loading").hidden = true;
-    $("dash-content").hidden = false;
-
-    var shop = data.shop || {};
-    if (shop.name) {
-      state.shopName = shop.name;
-      $("shop-name").textContent = shop.name;
+  // ---------- Fila de comandos (Fase B) ----------
+  function normalizeCommand(c) {
+    if (!c || typeof c !== "object") return null;
+    return {
+      id: c.id || c.clientId || "",
+      clientId: c.clientId || c.id || "",
+      type: c.type || "",
+      status: c.status || "pending",
+      reason: c.reason || c.message || c.error || "",
+      payload: c.payload || {},
+      createdAt: c.createdAt || c.created_at || null
+    };
+  }
+  function loadCommands() {
+    if (!state.session) return;
+    api({ action:"command_list", session:state.session }).then(function (r) {
+      var data = r.data;
+      if (data && data.ok === true && Array.isArray(data.commands)) {
+        state.commandsUnavailable = false;
+        var previous = {};
+        state.commands.forEach(function (c) { previous[c.clientId || c.id] = c.status; });
+        var next = data.commands.map(normalizeCommand).filter(Boolean);
+        next.forEach(function (c) {
+          var before = previous[c.clientId || c.id];
+          if (before && before !== c.status &&
+              (c.status === "applied" || c.status === "rejected")) {
+            notifyCommand(c);
+          }
+        });
+        state.commands = next;
+      } else {
+        // Função ainda sem a fila (pacote não publicado): leitura segue
+        // normal e a tela avisa, sem fingir que salvou.
+        state.commandsUnavailable = true;
+      }
+      renderCommands();
+    }).catch(function () { /* mantém o que já tem na tela */ });
+  }
+  function commandSummary(c) {
+    var p = c.payload || {};
+    switch (c.type) {
+      case "create_order":
+        return "Nova OS · " + (p.customerName || "cliente") + " · " +
+          [p.deviceBrand, p.deviceModel].filter(Boolean).join(" ");
+      case "create_customer": return "Novo cliente · " + (p.name || "");
+      case "update_order_status":
+        return (p.orderCode || "OS") + " → " + statusInfo(p.status).label;
+      case "add_order_note": return "Observação · " + (p.orderCode || "OS");
+      case "create_sale": {
+        var items = p.items || [];
+        var qty = items.reduce(function (a, i) { return a + (Number(i.qty) || 0); }, 0);
+        return "Venda pelo celular · " + qty + (qty === 1 ? " item" : " itens");
+      }
+      default: return COMMAND_LABELS[c.type] || "Alteração pelo celular";
     }
-    renderSyncedAt(data.syncedAt);
-    renderReports(data.reports || null);
-    renderOrders(data.orders || []);
-    renderCash(data.cash || {});
-    renderFinance((data.reports || {}).finance || null);
-    renderStock(data.stock || {}, (data.reports || {}).stock || null);
+  }
+  function commandPill(c) {
+    if (c.status === "applied") return el("span", "pill green", "Aplicado no PC ✓");
+    if (c.status === "rejected") return el("span", "pill red", "Recusado");
+    return el("span", "pill amber", "Aguardando o PC da loja");
+  }
+  // Salva um comando. msgBoxId recebe o retorno honesto na própria tela.
+  function saveCommand(type, payload, baseUpdatedAt, msgBoxId, btn, done) {
+    if (state.saving) return;
+    state.saving = true;
+    if (btn) btn.disabled = true;
+    var command = { clientId: uuid(), type: type, payload: payload };
+    if (baseUpdatedAt) command.baseUpdatedAt = baseUpdatedAt;
+    function showMsg(text, isError) {
+      var box = $(msgBoxId);
+      box.className = "notice " + (isError ? "red" : "blue");
+      box.textContent = text; box.hidden = false;
+    }
+    api({ action:"command_create", session:state.session, command:command })
+      .then(function (r) {
+        var data = r.data;
+        if (data && data.ok === true) {
+          var saved = normalizeCommand(data.command) || {
+            id: command.clientId, clientId: command.clientId, type: type,
+            status: "pending", reason: "", payload: payload,
+            createdAt: new Date().toISOString()
+          };
+          if (!saved.payload || !Object.keys(saved.payload).length) saved.payload = payload;
+          state.commands = [saved].concat(state.commands.filter(function (c) {
+            return c.clientId !== saved.clientId;
+          }));
+          state.commandsUnavailable = false;
+          showMsg("Salvo na fila ✓ — aguardando o PC da loja aplicar. Quando o PC sincronizar, entra no programa.", false);
+          toast("Aguardando o PC da loja ⏳");
+          renderAll();
+          if (done) done(true);
+          return;
+        }
+        var reason = data && data.reason;
+        if (r.status === 401 || r.status === 403 || reason === "session_expired" ||
+            reason === "invalid_session") { sessionExpired(); return; }
+        if (reason === "invalid_action" || r.status === 404 || r.status === 501) {
+          state.commandsUnavailable = true;
+          showMsg("Salvar pelo celular entra quando o pacote for publicado — por enquanto nada foi salvo. Continue usando o programa do PC para alterar.", true);
+          renderCommands();
+        } else {
+          showMsg((data && data.message) ||
+            "Não deu para salvar agora. Nada foi alterado — confira a internet e tente de novo.", true);
+        }
+        if (done) done(false);
+      }).catch(function () {
+        showMsg("Sem conexão: nada foi salvo. Confira a internet e tente de novo.", true);
+        if (done) done(false);
+      }).then(function () {
+        state.saving = false;
+        if (btn) btn.disabled = false;
+      });
+  }
+  function notifyCommand(c) {
+    var title = c.status === "applied"
+      ? "Aplicado no PC ✓" : "Alteração recusada pelo PC";
+    var body = commandSummary(c) + (c.reason ? " — " + c.reason : "");
+    toast(title + " · " + body);
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (reg && reg.showNotification) {
+          reg.showNotification(title, { body: body, icon: "icon-192.png" });
+        } else { new Notification(title, { body: body }); }
+      }).catch(function () {});
+    } else {
+      try { new Notification(title, { body: body }); } catch (e) {}
+    }
+  }
+  function pendingCommands(type) {
+    return state.commands.filter(function (c) {
+      return c.status === "pending" && (!type || c.type === type);
+    });
   }
 
-  function renderSyncedAt(iso) {
-    var node = $("synced-at");
-    var d = parseDate(iso);
-    if (!d) {
-      node.textContent = "Painel do administrador";
-      node.className = "";
-      return;
-    }
+  // ---------- Helpers de tela ----------
+  function orders() { return (state.data && state.data.orders) || []; }
+  function isOpenOrder(o) { return o.status !== "ENTREGUE" && o.status !== "CANCELADA"; }
+  function isLate(o) {
+    var f = parseDate(o.forecastAt);
+    return !!(f && f.getTime() < Date.now() && isOpenOrder(o) && o.status !== "PRONTA");
+  }
+  function syncText() {
+    var d = state.data && parseDate(state.data.syncedAt);
+    if (!d) return "Ainda sem sincronização do PC";
     var ageMin = Math.round((Date.now() - d.getTime()) / 60000);
-    var today = new Date(); today.setHours(0, 0, 0, 0);
-    var sameDay = d.getTime() >= today.getTime();
-    var text = sameDay
-      ? "Atualizado às " + fmtTime(d)
-      : "Atualizado em " + fmtDayTime(iso);
-    if (ageMin >= 2 && ageMin < 60) text += " · há " + ageMin + " min";
-    else if (ageMin >= 60 && ageMin < 60 * 24) {
+    var base = "Sincronizado com o PC " + fmtDayTime(state.data.syncedAt);
+    if (ageMin >= 2 && ageMin < 60) base += " · há " + ageMin + " min";
+    else if (ageMin >= 60 && ageMin < 1440) {
       var h = Math.floor(ageMin / 60);
-      text += " · há " + h + (h === 1 ? " hora" : " horas");
+      base += " · há " + h + (h === 1 ? " hora" : " horas");
+    } else if (ageMin >= 1440) {
+      var days = Math.floor(ageMin / 1440);
+      base += " · há " + days + (days === 1 ? " dia" : " dias");
     }
-    node.textContent = text;
-    node.className = ageMin > 30 ? "stale" : "";
-    if (ageMin > 30) {
-      showBanner("Os dados estão parados há um tempo. Para atualizar, deixe o Assistec System aberto no computador da loja, com internet.", false);
-    }
+    return base;
+  }
+  function kv(parent, label, value) {
+    var row = el("div", "kv");
+    row.appendChild(el("span", null, label));
+    row.appendChild(el("b", null, value));
+    parent.appendChild(row);
+    return row;
+  }
+  function itemBtn(thumb, title, detail, rightNode, onClick) {
+    var b = el("button", "item"); b.type = "button";
+    b.appendChild(el("span", "thumb", thumb));
+    var grow = el("span", "grow");
+    grow.appendChild(el("b", null, title));
+    if (detail) grow.appendChild(el("div", "small", detail));
+    b.appendChild(grow);
+    if (rightNode) b.appendChild(rightNode);
+    if (onClick) b.addEventListener("click", onClick);
+    return b;
+  }
+  function derivedCustomers() {
+    var byName = {};
+    orders().forEach(function (o) {
+      var name = (o.customerName || "").trim();
+      if (!name) return;
+      var key = norm(name);
+      var c = byName[key] || { name: name, count: 0, open: 0, balance: 0, last: null };
+      c.count += 1;
+      if (isOpenOrder(o)) c.open += 1;
+      c.balance += Math.max(0, num(o.balance));
+      var t = parseDate(o.updatedAt) || parseDate(o.createdAt);
+      if (t && (!c.last || t > c.last)) c.last = t;
+      byName[key] = c;
+    });
+    return Object.keys(byName).map(function (k) { return byName[k]; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); });
   }
 
-  // ----- Relatórios (somente leitura) -----
-  function dayKey(d) {
-    var m = String(d.getMonth() + 1).padStart(2, "0");
-    var day = String(d.getDate()).padStart(2, "0");
-    return d.getFullYear() + "-" + m + "-" + day;
+  // ---------- Início ----------
+  function renderInicio() {
+    var data = state.data || {};
+    var shop = data.shop || {};
+    var name = shop.name || state.shopName || "Minha loja";
+    state.shopName = name;
+    $("ini-shop").textContent = name;
+    $("ini-avatar").textContent = (name.trim().charAt(0) || "A").toUpperCase();
+    var hour = new Date().getHours();
+    $("ini-greet").textContent =
+      (hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite") + " 👋";
+    $("btn-hide-values").textContent = state.hidden ? "🙈" : "👁️";
+
+    var cash = data.cash || {};
+    var fin = (data.reports && data.reports.finance) || {};
+    var stock = data.stock || {};
+    var open = orders().filter(isOpenOrder);
+    var ready = orders().filter(function (o) { return o.status === "PRONTA"; });
+    var late = orders().filter(isLate);
+
+    var box = $("ini-content"); box.innerHTML = "";
+    var hero = el("div", "card hero");
+    var hrow = el("div", "row");
+    hrow.appendChild(el("span", "label", "Vendas de hoje"));
+    hrow.appendChild(el("span", "grow"));
+    hrow.appendChild(el("span", "pill " + (cash.open ? "green" : ""),
+      cash.open ? "Caixa aberto" : "Caixa fechado"));
+    hero.appendChild(hrow);
+    hero.appendChild(el("div", "big", money(cash.todaySales)));
+    var sub = el("div", "row"); sub.style.marginTop = "10px";
+    var left = el("div", "grow");
+    left.appendChild(el("div", "label", "Recebido hoje"));
+    left.appendChild(el("div", "num", money(cash.todayReceived)));
+    var right = el("div");
+    right.appendChild(el("div", "label", "Últimos 7 dias"));
+    right.appendChild(el("div", "num", money(cash.last7Sales)));
+    sub.appendChild(left); sub.appendChild(right);
+    hero.appendChild(sub);
+    box.appendChild(hero);
+
+    var grid = el("div", "grid2");
+    var c1 = el("div", "card");
+    c1.appendChild(el("div", "label", "OS abertas"));
+    c1.appendChild(el("div", "num", String(open.length)));
+    c1.appendChild(el("div", "small", ready.length +
+      (ready.length === 1 ? " pronta pra retirar" : " prontas pra retirar")));
+    var c2 = el("div", "card");
+    c2.appendChild(el("div", "label", "A receber"));
+    c2.appendChild(el("div", "num", money(fin.receivableTotal)));
+    c2.appendChild(el("div", "small", late.length
+      ? late.length + (late.length === 1 ? " OS atrasada" : " OS atrasadas")
+      : "nenhuma OS atrasada"));
+    grid.appendChild(c1); grid.appendChild(c2);
+    box.appendChild(grid);
+
+    box.appendChild(el("h3", null, "Atalhos"));
+    var shortcuts = el("div", "grid2");
+    [["🧾","Nova OS","novaos"],["💰","Caixa de hoje","caixa"],
+     ["🔧","Bancada","os"],["📦","Estoque","estoque"]].forEach(function (s) {
+      var b = itemBtn(s[0], s[1], null, null, function () { go(s[2]); });
+      b.style.marginTop = "0";
+      shortcuts.appendChild(b);
+    });
+    box.appendChild(shortcuts);
+
+    var attention = [];
+    ready.slice(0, 3).forEach(function (o) {
+      attention.push(itemBtn("✅", (o.code || "OS") + " pronta",
+        (o.customerName || "") + " · " + (o.deviceLabel || "") + " · aguardando retirada",
+        el("span", "chev", "›"), function () { openOrder(o.id); }));
+    });
+    late.slice(0, 2).forEach(function (o) {
+      attention.push(itemBtn("⏰", (o.code || "OS") + " atrasada",
+        (o.customerName || "") + " · previsão " + fmtDayTime(o.forecastAt),
+        el("span", "pill red", "Atrasada"), function () { openOrder(o.id); }));
+    });
+    if (num(stock.lowCount) > 0) {
+      attention.push(itemBtn("⚠️", "Estoque baixo",
+        stock.lowCount + (stock.lowCount === 1 ? " produto" : " produtos") + " no limite ou abaixo",
+        el("span", "chev", "›"), function () {
+          state.stockFilter = "baixo"; go("estoque"); renderEstoque();
+        }));
+    }
+    var rejected = state.commands.filter(function (c) { return c.status === "rejected"; });
+    if (rejected.length) {
+      attention.push(itemBtn("↩️", "Alteração recusada pelo PC",
+        commandSummary(rejected[0]) + (rejected[0].reason ? " · " + rejected[0].reason : ""),
+        el("span", "chev", "›"), function () { go("mais"); }));
+    }
+    var pending = pendingCommands();
+    if (pending.length) {
+      attention.push(itemBtn("⏳", pending.length +
+        (pending.length === 1 ? " alteração aguardando" : " alterações aguardando"),
+        "Aguardando o PC da loja aplicar",
+        el("span", "chev", "›"), function () { go("mais"); }));
+    }
+    if (attention.length) {
+      box.appendChild(el("h3", null, "Precisa de atenção"));
+      attention.forEach(function (n) { box.appendChild(n); });
+    }
+    var sync = el("p", "small", "☁️ " + syncText());
+    sync.style.marginTop = "16px";
+    box.appendChild(sync);
   }
-  function periodCutoff(days) {
-    var d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - (days - 1));
-    return dayKey(d);
+
+  // ---------- OS lista ----------
+  function renderOsChips() {
+    var counts = {};
+    orders().forEach(function (o) { counts[o.status] = (counts[o.status] || 0) + 1; });
+    var chips = $("os-chips"); chips.innerHTML = "";
+    function chip(value, label) {
+      var b = el("button", "chip" + (state.osFilter === value ? " on" : ""), label);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        state.osFilter = value; renderOs();
+      });
+      chips.appendChild(b);
+    }
+    chip("TODAS", "Todas (" + orders().length + ")");
+    STATUS_ORDER.forEach(function (s) {
+      if (counts[s]) chip(s, STATUS[s].label + " (" + counts[s] + ")");
+    });
   }
-  function methodBars(box, entries) {
-    box.innerHTML = "";
-    if (!entries.length) {
-      box.appendChild(el("p", "empty", "Nenhum recebimento no período."));
+  function renderOs() {
+    var open = orders().filter(isOpenOrder).length;
+    $("os-sub").textContent = orders().length
+      ? open + " em andamento · " + orders().length + " no espelho"
+      : "Nenhuma OS no espelho ainda";
+    renderOsChips();
+    var q = norm(state.osQuery).trim();
+    var filtered = orders().filter(function (o) {
+      if (state.osFilter !== "TODAS" && o.status !== state.osFilter) return false;
+      if (!q) return true;
+      return norm(o.code).indexOf(q) >= 0 || norm(o.customerName).indexOf(q) >= 0 ||
+        norm(o.deviceLabel).indexOf(q) >= 0;
+    }).slice().sort(function (a, b) {
+      var da = parseDate(a.updatedAt) || parseDate(a.createdAt);
+      var db = parseDate(b.updatedAt) || parseDate(b.createdAt);
+      return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+    });
+    var list = $("os-list"); list.innerHTML = "";
+    // OS criadas pelo celular ainda na fila aparecem no topo, com selo.
+    pendingCommands("create_order").forEach(function (c) {
+      var p = c.payload || {};
+      list.appendChild(itemBtn("🧾",
+        "Nova OS · " + (p.customerName || "cliente"),
+        [p.deviceBrand, p.deviceModel].filter(Boolean).join(" ") +
+          " · criada pelo celular",
+        el("span", "pill amber", "Aguardando o PC da loja"),
+        function () { go("mais"); }));
+    });
+    if (!filtered.length) {
+      list.appendChild(el("p", "empty", orders().length
+        ? "Nenhuma OS encontrada com esse filtro. Toque em “Todas” ou limpe a busca."
+        : "Nenhuma ordem de serviço por aqui ainda. Assim que a loja abrir uma OS no programa, ela aparece aqui."));
+    }
+    filtered.slice(0, LIST_LIMIT).forEach(function (o) {
+      var info = statusInfo(o.status);
+      var detail = [o.deviceLabel || "",
+        num(o.balance) > 0 ? "falta " + money(o.balance) : "",
+        o.forecastAt && isOpenOrder(o) ? "previsão " + fmtDayTime(o.forecastAt) : ""]
+        .filter(Boolean).join(" · ");
+      list.appendChild(itemBtn("📱",
+        (o.code || "OS") + " · " + (o.customerName || "Cliente"), detail,
+        el("span", "pill " + info.pill, info.label),
+        function () { openOrder(o.id); }));
+    });
+    $("os-note").textContent = filtered.length > LIST_LIMIT
+      ? "Mostrando as " + LIST_LIMIT + " mais recentes de " + filtered.length +
+        ". Use a busca ou o filtro de status."
+      : "";
+  }
+  $("os-search").addEventListener("input", function (ev) {
+    state.osQuery = ev.target.value; renderOs();
+  });
+
+  // ---------- OS detalhe ----------
+  function openOrder(id) {
+    state.selectedOrderId = id;
+    state.detDirty = false;
+    $("det-msg").hidden = true;
+    renderDetalhe();
+    go("osdetalhe");
+  }
+  function selectedOrder() {
+    return orders().filter(function (o) {
+      return String(o.id) === String(state.selectedOrderId);
+    })[0] || null;
+  }
+  function renderDetalhe() {
+    var o = selectedOrder();
+    var card = $("det-card"); card.innerHTML = "";
+    var pendingBox = $("det-pending"); pendingBox.innerHTML = "";
+    if (!o) {
+      $("det-title").textContent = "OS";
+      $("det-sub").textContent = "Selecione uma OS na lista";
+      $("det-pill").textContent = "";
+      card.appendChild(el("p", "empty", "Esta OS não está mais no espelho. Volte pra lista e atualize."));
       return;
     }
-    var max = entries[0].value;
+    var info = statusInfo(o.status);
+    $("det-title").textContent = o.code || "OS";
+    $("det-sub").textContent = (o.customerName || "Cliente") +
+      (o.createdAt ? " · aberta " + fmtDayTime(o.createdAt) : "");
+    var pill = $("det-pill");
+    pill.className = "pill " + info.pill;
+    pill.textContent = info.label;
+    var total = num(o.total), balance = num(o.balance);
+    kv(card, "Cliente", o.customerName || "—");
+    kv(card, "Aparelho", o.deviceLabel || "—");
+    kv(card, "Status atual", info.label);
+    kv(card, "Total", total > 0 ? money(total) : "—");
+    kv(card, "Já pago", money(Math.max(0, total - balance)));
+    kv(card, "Saldo", balance > 0 ? money(balance) : money(0));
+    kv(card, "Previsão", o.forecastAt ? fmtDayTime(o.forecastAt) : "—");
+    kv(card, "Abertura", o.createdAt ? fmtDayTime(o.createdAt) : "—");
+    kv(card, "Última atualização", o.updatedAt ? fmtDayTime(o.updatedAt) : "—");
+
+    state.commands.filter(function (c) {
+      return c.payload && String(c.payload.orderId) === String(o.id) &&
+        c.status !== "applied";
+    }).forEach(function (c) {
+      var note = el("div", "notice" + (c.status === "rejected" ? " red" : ""));
+      note.appendChild(el("b", null, commandSummary(c) + " — "));
+      note.appendChild(document.createTextNode(c.status === "rejected"
+        ? "recusado pelo PC" + (c.reason ? ": " + c.reason : "")
+        : "aguardando o PC da loja aplicar"));
+      pendingBox.appendChild(note);
+    });
+
+    var select = $("det-status");
+    if (!select.options.length) {
+      STATUS_ORDER.forEach(function (s) {
+        var opt = el("option", null, STATUS[s].label);
+        opt.value = s;
+        select.appendChild(opt);
+      });
+    }
+    if (!state.detDirty) {
+      select.value = STATUS[o.status] ? o.status : "ABERTA";
+      $("det-note").value = "";
+    }
+  }
+  $("det-status").addEventListener("change", function () { state.detDirty = true; });
+  $("det-note").addEventListener("input", function () { state.detDirty = true; });
+  $("btn-save-status").addEventListener("click", function () {
+    var o = selectedOrder();
+    if (!o) return;
+    var status = $("det-status").value;
+    if (status === o.status) {
+      var box = $("det-msg");
+      box.className = "notice blue";
+      box.textContent = "Esse já é o status atual da OS — escolha outro pra salvar.";
+      box.hidden = false;
+      return;
+    }
+    saveCommand("update_order_status",
+      { orderId: o.id, orderCode: o.code || "", status: status },
+      o.updatedAt || null, "det-msg", $("btn-save-status"),
+      function (ok) { if (ok) state.detDirty = false; });
+  });
+  $("btn-save-note").addEventListener("click", function () {
+    var o = selectedOrder();
+    if (!o) return;
+    var note = $("det-note").value.trim();
+    if (!note) {
+      var box = $("det-msg");
+      box.className = "notice blue";
+      box.textContent = "Escreva a observação antes de salvar.";
+      box.hidden = false;
+      return;
+    }
+    saveCommand("add_order_note",
+      { orderId: o.id, orderCode: o.code || "", note: note },
+      o.updatedAt || null, "det-msg", $("btn-save-note"),
+      function (ok) { if (ok) { $("det-note").value = ""; state.detDirty = false; } });
+  });
+
+  // ---------- Nova OS ----------
+  function renderNovaOsCustomers() {
+    var select = $("nova-customer");
+    var current = select.value;
+    select.innerHTML = "";
+    var placeholder = el("option", null, "Escolha o cliente…");
+    placeholder.value = "";
+    select.appendChild(placeholder);
+    derivedCustomers().forEach(function (c) {
+      var opt = el("option", null, c.name);
+      opt.value = c.name;
+      select.appendChild(opt);
+    });
+    var novo = el("option", null, "＋ Cliente novo");
+    novo.value = "__novo__";
+    select.appendChild(novo);
+    if (current) select.value = current;
+    $("nova-new-wrap").hidden = select.value !== "__novo__";
+  }
+  $("nova-customer").addEventListener("change", function () {
+    $("nova-new-wrap").hidden = $("nova-customer").value !== "__novo__";
+  });
+  $("btn-save-os").addEventListener("click", function () {
+    var box = $("nova-msg");
+    function warn(text) {
+      box.className = "notice red"; box.textContent = text; box.hidden = false;
+    }
+    var isNew = $("nova-customer").value === "__novo__" ||
+      (!$("nova-customer").value && $("nova-name").value.trim());
+    var customerName = isNew ? $("nova-name").value.trim() : $("nova-customer").value;
+    var brand = $("nova-brand").value.trim();
+    var model = $("nova-model").value.trim();
+    var issue = $("nova-issue").value.trim();
+    if (!customerName) { warn("Escolha o cliente ou cadastre um novo."); return; }
+    if (!brand && !model) { warn("Informe marca e/ou modelo do aparelho."); return; }
+    if (!issue) { warn("Informe o defeito relatado pelo cliente."); return; }
+    var payload = { customerName: customerName, deviceBrand: brand,
+      deviceModel: model, reportedIssue: issue };
+    if (isNew && $("nova-phone").value.trim())
+      payload.customerPhone = $("nova-phone").value.trim();
+    var totalRaw = $("nova-total").value.trim().replace(/\./g, "").replace(",", ".");
+    if (totalRaw) {
+      var total = Number(totalRaw);
+      if (!isFinite(total) || total < 0) { warn("Valor do serviço inválido."); return; }
+      payload.total = total;
+    }
+    if ($("nova-forecast").value) {
+      var f = new Date($("nova-forecast").value);
+      if (!isNaN(f.getTime())) payload.forecastAt = f.toISOString();
+    }
+    saveCommand("create_order", payload, null, "nova-msg", $("btn-save-os"),
+      function (ok) {
+        if (!ok) return;
+        $("nova-brand").value = ""; $("nova-model").value = "";
+        $("nova-issue").value = ""; $("nova-total").value = "";
+        $("nova-forecast").value = "";
+        if (isNew) { $("nova-name").value = ""; $("nova-phone").value = ""; }
+      });
+  });
+
+  // ---------- Clientes ----------
+  function renderClientes() {
+    var customers = derivedCustomers();
+    $("cli-sub").textContent = customers.length +
+      (customers.length === 1 ? " cliente com OS no espelho" : " clientes com OS no espelho") +
+      " (lista parcial)";
+    var q = norm(state.clientQuery).trim();
+    var list = $("cli-list"); list.innerHTML = "";
+    pendingCommands("create_customer").forEach(function (c) {
+      list.appendChild(itemBtn("👤", (c.payload && c.payload.name) || "Cliente",
+        "Cadastrado pelo celular",
+        el("span", "pill amber", "Aguardando o PC da loja"),
+        function () { go("mais"); }));
+    });
+    var filtered = customers.filter(function (c) {
+      return !q || norm(c.name).indexOf(q) >= 0;
+    });
+    if (!filtered.length) {
+      list.appendChild(el("p", "empty", customers.length
+        ? "Nenhum cliente encontrado com essa busca."
+        : "Nenhum cliente com OS no espelho ainda."));
+    }
+    filtered.slice(0, LIST_LIMIT).forEach(function (c) {
+      var detail = c.count + (c.count === 1 ? " OS" : " OS") +
+        (c.open ? " · " + c.open + " em andamento" : "") +
+        (c.balance > 0 ? " · saldo " + money(c.balance) : "") +
+        (c.last ? " · última " + fmtDayTime(c.last.toISOString()) : "");
+      list.appendChild(itemBtn("👤", c.name, detail,
+        c.balance > 0 ? el("span", "pill amber", "Deve") : el("span", "chev", "›"),
+        function () {
+          state.osQuery = c.name; $("os-search").value = c.name;
+          state.osFilter = "TODAS"; renderOs(); go("os");
+        }));
+    });
+  }
+  $("cli-search").addEventListener("input", function (ev) {
+    state.clientQuery = ev.target.value; renderClientes();
+  });
+  $("btn-save-customer").addEventListener("click", function () {
+    var name = $("cli-name").value.trim();
+    var phone = $("cli-phone").value.trim();
+    if (!name) {
+      var box = $("cli-msg");
+      box.className = "notice red";
+      box.textContent = "Informe o nome do cliente.";
+      box.hidden = false;
+      return;
+    }
+    saveCommand("create_customer", { name: name, phone: phone }, null,
+      "cli-msg", $("btn-save-customer"), function (ok) {
+        if (ok) { $("cli-name").value = ""; $("cli-phone").value = ""; }
+      });
+  });
+
+  // ---------- Caixa / venda pelo celular (Fase C) ----------
+  function stockItems() {
+    return (state.data && state.data.stock && state.data.stock.items) || [];
+  }
+  function isLow(item) {
+    var stock = num(item.stock), min = num(item.minStock);
+    return min > 0 ? stock <= min : stock <= 0;
+  }
+  function parseMoneyInput(raw) {
+    var s = String(raw || "").trim().replace(/\./g, "").replace(",", ".");
+    if (!s) return 0;
+    var n = Number(s);
+    return isFinite(n) ? n : NaN;
+  }
+  function cartTotals() {
+    var subtotal = state.cart.reduce(function (a, i) {
+      return a + i.qty * i.unitPrice;
+    }, 0);
+    var discount = parseMoneyInput($("sale-discount").value);
+    if (isNaN(discount) || discount < 0) discount = 0;
+    discount = Math.min(discount, subtotal);
+    return { subtotal: subtotal, discount: discount,
+      total: Math.max(0, subtotal - discount) };
+  }
+  function renderSale() {
+    var q = norm(state.saleQuery).trim();
+    var results = $("sale-results"); results.innerHTML = "";
+    if (q) {
+      var found = stockItems().filter(function (i) {
+        return norm(i.name).indexOf(q) >= 0 || norm(i.sku).indexOf(q) >= 0;
+      }).slice(0, 20);
+      if (!found.length) {
+        results.appendChild(el("p", "empty",
+          "Nenhum produto do espelho com essa busca."));
+      }
+      found.forEach(function (i) {
+        var out = num(i.stock) <= 0;
+        results.appendChild(itemBtn("📦", i.name || "Produto",
+          [i.sku ? "SKU " + i.sku : "", money(i.price),
+           out ? "sem estoque no espelho" : num(i.stock) + " un no espelho"]
+            .filter(Boolean).join(" · "),
+          el("span", "pill " + (out ? "red" : "blue"), out ? "Sem estoque" : "Adicionar"),
+          function () {
+            var existing = state.cart.filter(function (c) {
+              return String(c.productId) === String(i.id);
+            })[0];
+            if (existing) existing.qty += 1;
+            else state.cart.push({ productId: i.id,
+              description: i.name || "Produto", qty: 1, unitPrice: num(i.price) });
+            renderSale();
+          }));
+      });
+    }
+    var cart = $("sale-cart"); cart.innerHTML = "";
+    if (!state.cart.length) {
+      cart.appendChild(el("p", "empty",
+        "Carrinho vazio — busque um produto acima e toque em Adicionar."));
+    }
+    state.cart.forEach(function (item, idx) {
+      var row = el("div", "kv");
+      var left = el("span", null, item.description + " × " + item.qty);
+      left.style.color = "var(--text)"; left.style.flex = "1"; left.style.minWidth = "0";
+      row.appendChild(left);
+      var minus = el("button", "iconbtn", "−"); minus.type = "button";
+      minus.style.width = "36px"; minus.style.height = "36px";
+      minus.setAttribute("aria-label", "Diminuir quantidade");
+      minus.addEventListener("click", function () {
+        item.qty -= 1;
+        if (item.qty <= 0) state.cart.splice(idx, 1);
+        renderSale();
+      });
+      var plus = el("button", "iconbtn", "＋"); plus.type = "button";
+      plus.style.width = "36px"; plus.style.height = "36px";
+      plus.setAttribute("aria-label", "Aumentar quantidade");
+      plus.addEventListener("click", function () { item.qty += 1; renderSale(); });
+      row.appendChild(minus); row.appendChild(plus);
+      row.appendChild(el("b", null, money(item.qty * item.unitPrice)));
+      cart.appendChild(row);
+    });
+    var totals = cartTotals();
+    if (state.cart.length) {
+      kv(cart, "Subtotal", money(totals.subtotal));
+      if (totals.discount > 0) kv(cart, "Desconto", "− " + money(totals.discount));
+      var totalRow = el("div", "total");
+      totalRow.appendChild(el("span", null, "Total"));
+      totalRow.appendChild(el("span", null, money(totals.total)));
+      cart.appendChild(totalRow);
+    }
+    // Métodos de pagamento
+    var methods = $("sale-methods"); methods.innerHTML = "";
+    ["PIX","DINHEIRO","DEBITO","CREDITO"].forEach(function (m) {
+      var b = el("button", "chip" + (state.saleMethod === m ? " on" : ""),
+        methodLabel(m));
+      b.type = "button";
+      b.addEventListener("click", function () {
+        state.saleMethod = m; renderSale();
+      });
+      methods.appendChild(b);
+    });
+    var method2 = $("sale-method2");
+    if (!method2.options.length) {
+      ["PIX","DINHEIRO","DEBITO","CREDITO"].forEach(function (m) {
+        var opt = el("option", null, methodLabel(m));
+        opt.value = m; method2.appendChild(opt);
+      });
+      method2.value = "DINHEIRO";
+    }
+    $("toggle-split").className = "toggle" + (state.saleSplit ? "" : " off");
+    $("sale-split").hidden = !state.saleSplit;
+    if (state.saleSplit) {
+      var amount1 = parseMoneyInput($("sale-amount1").value);
+      var rest = totals.total - (isNaN(amount1) ? 0 : amount1);
+      $("sale-split-rest").textContent = "Restante na segunda forma: " +
+        money(Math.max(0, rest)) +
+        (rest < 0 ? " — o primeiro valor passou do total." : "");
+    }
+    // Vendas aguardando o PC
+    pendingCommands("create_sale").forEach(function (c) {
+      var note = el("div", "notice");
+      note.appendChild(el("b", null, commandSummary(c) + " — "));
+      note.appendChild(document.createTextNode(
+        "aguardando o PC da loja aplicar (estoque baixa na aplicação)"));
+      cart.appendChild(note);
+    });
+  }
+  $("sale-search").addEventListener("input", function (ev) {
+    state.saleQuery = ev.target.value; renderSale();
+  });
+  $("sale-discount").addEventListener("input", renderSale);
+  $("sale-amount1").addEventListener("input", renderSale);
+  $("toggle-split").addEventListener("click", function () {
+    state.saleSplit = !state.saleSplit; renderSale();
+  });
+  $("btn-finish-sale").addEventListener("click", function () {
+    var box = $("sale-msg");
+    function warn(text) {
+      box.className = "notice red"; box.textContent = text; box.hidden = false;
+    }
+    if (!state.cart.length) { warn("Carrinho vazio — adicione um produto antes de finalizar."); return; }
+    var totals = cartTotals();
+    if (totals.total <= 0) { warn("Total zerado — confira itens e desconto."); return; }
+    var payments;
+    if (state.saleSplit) {
+      var amount1 = parseMoneyInput($("sale-amount1").value);
+      if (isNaN(amount1) || amount1 <= 0 || amount1 >= totals.total) {
+        warn("No pagamento múltiplo, o valor da primeira forma precisa ser maior que zero e menor que o total.");
+        return;
+      }
+      var method2 = $("sale-method2").value;
+      if (method2 === state.saleMethod) {
+        warn("Escolha duas formas diferentes no pagamento múltiplo.");
+        return;
+      }
+      payments = [
+        { method: state.saleMethod, amount: Math.round(amount1 * 100) / 100 },
+        { method: method2, amount: Math.round((totals.total - amount1) * 100) / 100 }
+      ];
+    } else {
+      payments = [{ method: state.saleMethod,
+        amount: Math.round(totals.total * 100) / 100 }];
+    }
+    var payload = {
+      items: state.cart.map(function (i) {
+        return { productId: i.productId, description: i.description,
+          qty: i.qty, unitPrice: i.unitPrice };
+      }),
+      discount: Math.round(totals.discount * 100) / 100,
+      payments: payments
+    };
+    saveCommand("create_sale", payload, null, "sale-msg",
+      $("btn-finish-sale"), function (ok) {
+        if (!ok) return;
+        state.cart = [];
+        $("sale-discount").value = ""; $("sale-amount1").value = "";
+        $("sale-search").value = ""; state.saleQuery = "";
+        renderSale();
+      });
+  });
+
+  function methodBars(entries) {
+    var box = el("div");
+    if (!entries.length) {
+      box.appendChild(el("p", "empty", "Nenhum recebimento registrado."));
+      return box;
+    }
+    var max = entries[0].value || 1;
     entries.forEach(function (e) {
-      var row = el("div", "method-row");
+      var row = el("div", "mrow");
       row.appendChild(el("span", "m", methodLabel(e.key)));
       var bar = el("span", "bar");
       var fill = el("i");
@@ -1004,389 +1510,85 @@
       row.appendChild(el("span", "amt", money(e.value)));
       box.appendChild(row);
     });
+    return box;
   }
-  function reportRow(box, title, detail, amount) {
-    var row = el("div", "row-item");
-    var main = el("div", "main");
-    main.appendChild(el("b", null, title));
-    if (detail) main.appendChild(el("span", null, detail));
-    row.appendChild(main);
-    if (amount != null) row.appendChild(el("span", "amt", amount));
-    box.appendChild(row);
-  }
-
-  function renderReports(reports) {
-    var hint = $("reports-hint");
-    if (!reports) {
-      hint.textContent = "Atualize o programa da loja para ver os relatórios completos.";
-      $("rep-sales").textContent = "—";
-      $("rep-received").textContent = "—";
-      $("rep-ticket").textContent = "—";
-      $("rep-os-open").textContent = "—";
-      $("rep-chart").innerHTML = "";
-      $("rep-methods").innerHTML = "";
-      $("rep-sellers").innerHTML = "";
-      $("rep-os").innerHTML = "";
-      return;
-    }
-    hint.textContent = "Últimos " + (reports.periodDays || 90) + " dias do programa da loja" +
-      ((reports.salesTruncated || reports.receiptsTruncated)
-        ? " · loja com movimento alto: período pode estar parcial"
-        : "");
-    var cutoff = periodCutoff(state.periodDays);
-    var sales = (reports.sales || []).filter(function (v) { return v.date >= cutoff; });
-    var receipts = (reports.receipts || []).filter(function (v) { return v.date >= cutoff; });
-    var salesTotal = sales.reduce(function (sum, v) { return sum + (Number(v.total) || 0); }, 0);
-    var receiptsTotal = receipts.reduce(function (sum, v) { return sum + (Number(v.total) || 0); }, 0);
-    $("rep-sales").textContent = money(salesTotal);
-    // Recebido = vendas do balcão + pagamentos de OS/nota (sem contar duas vezes).
-    $("rep-received").textContent = money(salesTotal + receiptsTotal);
-    $("rep-ticket").textContent = sales.length ? money(salesTotal / sales.length) : "—";
-    var os = reports.os || {};
-    $("rep-os-open").textContent = (os.openCount || 0) + " / " + (os.readyCount || 0);
-
-    // Gráfico de vendas por dia no período.
-    var byDay = {};
-    sales.forEach(function (v) { byDay[v.date] = (byDay[v.date] || 0) + (Number(v.total) || 0); });
-    var chart = $("rep-chart");
-    chart.innerHTML = "";
-    var days = [];
-    var cursor = new Date();
-    cursor.setHours(0, 0, 0, 0);
-    cursor.setDate(cursor.getDate() - (state.periodDays - 1));
-    for (var i = 0; i < state.periodDays; i++) {
-      days.push(dayKey(cursor));
-      cursor.setDate(cursor.getDate() + 1);
-    }
-    var maxDay = Math.max.apply(null, days.map(function (d) { return byDay[d] || 0; }).concat([1]));
-    days.forEach(function (d) {
-      var col = el("span", "col");
-      var bar = el("i");
-      bar.style.height = Math.max(2, Math.round(((byDay[d] || 0) / maxDay) * 100)) + "%";
-      bar.title = d.split("-").reverse().join("/") + ": " + money(byDay[d] || 0);
-      col.appendChild(bar);
-      chart.appendChild(col);
+  function renderCaixa() {
+    renderSale();
+    var cash = (state.data && state.data.cash) || {};
+    var box = $("caixa-content"); box.innerHTML = "";
+    var stateCard = el("div", "card");
+    var row = el("div", "row");
+    row.appendChild(el("span", "pill " + (cash.open ? "green" : ""),
+      cash.open ? "Caixa aberto" : "Caixa fechado"));
+    row.appendChild(el("span", "small", cash.open && cash.openedAt
+      ? "aberto " + fmtDayTime(cash.openedAt)
+      : "abra o caixa no programa pra registrar as vendas do dia"));
+    stateCard.appendChild(row);
+    box.appendChild(stateCard);
+    var grid = el("div", "grid2");
+    [["Vendas de hoje", money(cash.todaySales)],
+     ["Recebido hoje", money(cash.todayReceived)],
+     ["Últimos 7 dias", money(cash.last7Sales)],
+     ["Últimos 30 dias", money(cash.last30Sales)]].forEach(function (s) {
+      var c = el("div", "card");
+      c.appendChild(el("div", "label", s[0]));
+      c.appendChild(el("div", "num", s[1]));
+      grid.appendChild(c);
     });
-    $("rep-chart-start").textContent = days[0].split("-").reverse().join("/");
-    $("rep-chart-end").textContent = days[days.length - 1].split("-").reverse().join("/");
-
-    var byMethod = {};
-    sales.concat(receipts).forEach(function (v) {
-      byMethod[v.method] = (byMethod[v.method] || 0) + (Number(v.total) || 0);
-    });
-    methodBars($("rep-methods"), Object.keys(byMethod)
-      .map(function (k) { return { key: k, value: byMethod[k] }; })
-      .filter(function (e) { return e.value !== 0; })
-      .sort(function (a, b) { return b.value - a.value; }));
-
-    var bySeller = {};
-    sales.forEach(function (v) {
-      var name = v.seller || "Sem vendedor";
-      var row = bySeller[name] || { name: name, count: 0, total: 0, commission: 0 };
-      row.count += 1;
-      row.total += Number(v.total) || 0;
-      row.commission += ((Number(v.total) || 0) * (Number(v.commissionPercent) || 0)) / 100;
-      bySeller[name] = row;
-    });
-    var sellersBox = $("rep-sellers");
-    sellersBox.innerHTML = "";
-    var sellers = Object.values(bySeller).sort(function (a, b) { return b.total - a.total; });
-    if (!sellers.length) sellersBox.appendChild(el("p", "empty", "Nenhuma venda no período."));
-    sellers.forEach(function (v) {
-      reportRow(sellersBox, v.name,
-        v.count + (v.count === 1 ? " venda" : " vendas") +
-          (v.commission > 0 ? " · comissão estimada " + money(v.commission) : ""),
-        money(v.total));
-    });
-
-    var osBox = $("rep-os");
-    osBox.innerHTML = "";
-    var opened = (os.daily || []).filter(function (d) { return d.date >= cutoff; })
-      .reduce(function (sum, d) { return sum + (Number(d.opened) || 0); }, 0);
-    var delivered = (os.daily || []).filter(function (d) { return d.date >= cutoff; })
-      .reduce(function (sum, d) { return sum + (Number(d.delivered) || 0); }, 0);
-    reportRow(osBox, "Abertas no período", null, String(opened));
-    reportRow(osBox, "Entregues no período", null, String(delivered));
-    reportRow(osBox, "Prontas aguardando retirada", null, String(os.readyCount || 0));
-    reportRow(osBox, "Atrasadas (previsão vencida)", null, String(os.lateCount || 0));
-    reportRow(osBox, "Tempo médio de reparo",
-      os.avgRepairCount ? os.avgRepairCount + " OS concluídas em 90 dias" : "sem OS concluída com início registrado",
-      os.avgRepairHours != null ? String(os.avgRepairHours).replace(".", ",") + " h" : "—");
-  }
-
-  document.querySelectorAll("[data-period]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      state.periodDays = Number(btn.getAttribute("data-period")) || 30;
-      document.querySelectorAll("[data-period]").forEach(function (b) {
-        b.className = b === btn ? "on" : "";
-      });
-      if (state.data) renderReports(state.data.reports || null);
-    });
-  });
-
-  // ----- Financeiro -----
-  function renderFinance(fin) {
-    if (!fin) {
-      ["fin-receivable", "fin-payable", "fin-overdue", "fin-next30"].forEach(function (id) {
-        $(id).textContent = "—";
-      });
-      $("fin-upcoming").innerHTML = "";
-      $("fin-upcoming").appendChild(el("p", "empty",
-        "Atualize o programa da loja para ver o financeiro aqui."));
-      return;
-    }
-    $("fin-receivable").textContent = money(fin.receivableTotal);
-    $("fin-payable").textContent = money(fin.payableOpen);
-    $("fin-overdue").textContent = money(fin.payableOverdue);
-    $("fin-overdue-stat").className = "stat" + (Number(fin.payableOverdue) > 0 ? " alert" : "");
-    $("fin-next30").textContent = money(fin.payableNext30);
-    var box = $("fin-upcoming");
-    box.innerHTML = "";
-    var upcoming = fin.upcomingPayables || [];
-    if (!upcoming.length) box.appendChild(el("p", "empty", "Nenhuma conta a pagar em aberto."));
-    upcoming.forEach(function (p) {
-      reportRow(box, p.description,
-        [p.supplier || "", p.dueDate ? "vence " + fmtDayTime(p.dueDate) : "",
-         p.overdue ? "VENCIDA" : ""].filter(Boolean).join(" · "),
-        money(p.amount));
-    });
-  }
-
-  // ----- OS -----
-  function statusInfo(status) {
-    return STATUS[status] || { label: prettify(status), color: "#9db0d3" };
-  }
-
-  function renderOrders(orders) {
-    var counts = {};
-    orders.forEach(function (o) { counts[o.status] = (counts[o.status] || 0) + 1; });
-    var open = orders.filter(function (o) {
-      return o.status !== "ENTREGUE" && o.status !== "CANCELADA";
-    }).length;
-    $("os-count-hint").textContent = orders.length
-      ? open + " em andamento · " + orders.length + " no total"
-      : "";
-
-    var grid = $("status-grid");
-    grid.innerHTML = "";
-    grid.appendChild(statusCard("TODAS", "Todas", orders.length, "#2b8fff"));
-    STATUS_ORDER.forEach(function (s) {
-      grid.appendChild(statusCard(s, STATUS[s].label, counts[s] || 0, STATUS[s].color));
-    });
-    renderOrderList(orders);
-  }
-
-  function statusCard(value, label, count, color) {
-    var btn = el("button", "status-card" +
-      (state.statusFilter === value ? " on" : "") +
-      (count === 0 && value !== "TODAS" ? " zero" : ""));
-    btn.type = "button";
-    btn.setAttribute("aria-pressed", state.statusFilter === value ? "true" : "false");
-    var n = el("span", "n");
-    var dot = el("span", "dot");
-    dot.style.background = color;
-    n.appendChild(dot);
-    n.appendChild(document.createTextNode(String(count)));
-    btn.appendChild(n);
-    btn.appendChild(el("span", "l", label));
-    btn.addEventListener("click", function () {
-      state.statusFilter = state.statusFilter === value && value !== "TODAS" ? "TODAS" : value;
-      if (state.data) renderOrders(state.data.orders || []);
-    });
-    return btn;
-  }
-
-  function renderOrderList(orders) {
-    var q = norm(state.osQuery).trim();
-    var filtered = orders.filter(function (o) {
-      if (state.statusFilter !== "TODAS" && o.status !== state.statusFilter) return false;
-      if (!q) return true;
-      return norm(o.code).indexOf(q) >= 0 ||
-             norm(o.customerName).indexOf(q) >= 0 ||
-             norm(o.deviceLabel).indexOf(q) >= 0;
-    }).slice().sort(function (a, b) {
-      var da = parseDate(a.updatedAt) || parseDate(a.createdAt);
-      var db = parseDate(b.updatedAt) || parseDate(b.createdAt);
-      return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
-    });
-
-    var list = $("os-list");
-    list.innerHTML = "";
-    if (!filtered.length) {
-      var msg = orders.length
-        ? "Nenhuma OS encontrada com esse filtro. Toque em “Todas” ou limpe a busca."
-        : "Nenhuma ordem de serviço por aqui ainda. Assim que a loja abrir uma OS no programa, ela aparece neste painel.";
-      var empty = el("p", "empty", msg);
-      empty.style.gridColumn = "1 / -1";
-      list.appendChild(empty);
-    }
-    filtered.slice(0, OS_RENDER_LIMIT).forEach(function (o) {
-      list.appendChild(orderItem(o));
-    });
-    var note = $("os-list-note");
-    if (filtered.length > OS_RENDER_LIMIT) {
-      note.textContent = "Mostrando as " + OS_RENDER_LIMIT + " mais recentes de " +
-        filtered.length + ". Use a busca ou o filtro de status para achar uma OS específica.";
-      note.hidden = false;
-    } else {
-      note.hidden = true;
-    }
-  }
-
-  function orderItem(o) {
-    var info = statusInfo(o.status);
-    var item = el("article", "os-item");
-
-    var top = el("div", "os-top");
-    top.appendChild(el("span", "os-code", o.code || "OS"));
-    var pill = el("span", "pill", info.label);
-    pill.style.background = info.color + "26";
-    pill.style.color = info.color;
-    top.appendChild(pill);
-    var totalValue = Number(o.total) || 0;
-    var total = el("span", "os-total", totalValue > 0 ? money(totalValue) : "—");
-    var balance = Number(o.balance);
-    if (isFinite(balance) && balance > 0) {
-      total.appendChild(el("small", null, "falta " + money(balance)));
-    }
-    top.appendChild(total);
-    item.appendChild(top);
-
-    var who = el("p", "os-who", o.customerName || "Cliente");
-    if (o.deviceLabel) who.appendChild(el("span", null, " · " + o.deviceLabel));
-    item.appendChild(who);
-
-    var meta = el("p", "os-meta");
-    var finished = o.status === "ENTREGUE" || o.status === "CANCELADA";
-    if (o.forecastAt && !finished) {
-      var f = parseDate(o.forecastAt);
-      var late = f && f.getTime() < Date.now() && o.status !== "PRONTA";
-      var fspan = el("span", late ? "late" : null,
-        "Previsão: " + fmtDayTime(o.forecastAt) + (late ? " (atrasada)" : ""));
-      meta.appendChild(fspan);
-    }
-    if (o.createdAt) meta.appendChild(el("span", null, "Aberta " + fmtDayTime(o.createdAt)));
-    if (o.updatedAt) meta.appendChild(el("span", null, "Atualizada " + fmtDayTime(o.updatedAt)));
-    if (meta.childNodes.length) item.appendChild(meta);
-    return item;
-  }
-
-  $("os-search").addEventListener("input", function (ev) {
-    state.osQuery = ev.target.value;
-    if (state.data) renderOrderList(state.data.orders || []);
-  });
-
-  // ----- Caixa -----
-  function renderCash(cash) {
-    var stateBox = $("cash-state");
-    stateBox.innerHTML = "";
-    var badge = el("span", "cash-badge " + (cash.open ? "open" : "closed"),
-      cash.open ? "Caixa aberto" : "Caixa fechado");
-    stateBox.appendChild(badge);
-    if (cash.open && cash.openedAt) {
-      stateBox.appendChild(el("span", null, "aberto " + fmtDayTime(cash.openedAt)));
-    } else if (!cash.open) {
-      stateBox.appendChild(el("span", null, "abra o caixa no programa para registrar as vendas do dia"));
-    }
-
-    $("cash-today-sales").textContent = money(cash.todaySales);
-    $("cash-today-received").textContent = money(cash.todayReceived);
-    $("cash-7").textContent = money(cash.last7Sales);
-    $("cash-30").textContent = money(cash.last30Sales);
-
-    var methodsBox = $("cash-methods");
-    methodsBox.innerHTML = "";
+    box.appendChild(grid);
+    box.appendChild(el("h3", null, "Recebido hoje, por forma de pagamento"));
     var byMethod = cash.todayByMethod || {};
-    var entries = Object.keys(byMethod)
-      .map(function (k) { return { key: k, value: Number(byMethod[k]) || 0 }; })
+    box.appendChild(methodBars(Object.keys(byMethod)
+      .map(function (k) { return { key: k, value: num(byMethod[k]) }; })
       .filter(function (e) { return e.value !== 0; })
-      .sort(function (a, b) { return b.value - a.value; });
-    if (!entries.length) {
-      methodsBox.appendChild(el("p", "empty", "Nenhum recebimento registrado hoje ainda."));
-    } else {
-      var max = entries[0].value;
-      entries.forEach(function (e) {
-        var row = el("div", "method-row");
-        row.appendChild(el("span", "m", methodLabel(e.key)));
-        var bar = el("span", "bar");
-        var fill = el("i");
-        fill.style.width = Math.max(3, Math.round((e.value / max) * 100)) + "%";
-        bar.appendChild(fill);
-        row.appendChild(bar);
-        row.appendChild(el("span", "amt", money(e.value)));
-        methodsBox.appendChild(row);
-      });
-    }
-
-    var salesBox = $("cash-sales");
-    salesBox.innerHTML = "";
+      .sort(function (a, b) { return b.value - a.value; })));
+    box.appendChild(el("h3", null, "Vendas recentes"));
     var sales = cash.recentSales || [];
-    if (!sales.length) {
-      salesBox.appendChild(el("p", "empty", "Nenhuma venda recente."));
-    }
+    if (!sales.length) box.appendChild(el("p", "empty", "Nenhuma venda recente."));
     sales.forEach(function (s) {
-      var row = el("div", "row-item");
-      var main = el("div", "main");
-      main.appendChild(el("b", null, s.code || "Venda"));
-      main.appendChild(el("span", null,
+      box.appendChild(itemBtn("🧾", s.code || "Venda",
         [methodLabel(s.method), s.createdAt ? fmtDayTime(s.createdAt) : ""]
-          .filter(Boolean).join(" · ")));
-      row.appendChild(main);
-      row.appendChild(el("span", "amt pos", money(s.total)));
-      salesBox.appendChild(row);
+          .filter(Boolean).join(" · "),
+        el("b", null, money(s.total)), null));
     });
-
-    var movBox = $("cash-movements");
-    movBox.innerHTML = "";
+    box.appendChild(el("h3", null, "Movimentações recentes"));
     var movements = cash.recentMovements || [];
-    if (!movBox.childNodes.length && !movements.length) {
-      movBox.appendChild(el("p", "empty", "Nenhuma movimentação recente."));
-    }
+    if (!movements.length) box.appendChild(el("p", "empty", "Nenhuma movimentação recente."));
     movements.forEach(function (m) {
-      var amount = Number(m.amount) || 0;
+      var amount = num(m.amount);
       var negative = amount < 0 || !!NEGATIVE_MOVEMENTS[m.type];
-      var row = el("div", "row-item");
-      var main = el("div", "main");
-      main.appendChild(el("b", null, MOVEMENT_TYPES[m.type] || prettify(m.type)));
-      var detail = [m.method ? methodLabel(m.method) : "", m.notes || "",
-        m.createdAt ? fmtDayTime(m.createdAt) : ""].filter(Boolean).join(" · ");
-      if (detail) main.appendChild(el("span", null, detail));
-      row.appendChild(main);
-      row.appendChild(el("span", "amt " + (negative ? "neg" : "pos"),
-        (negative ? "− " : "+ ") + money(Math.abs(amount))));
-      movBox.appendChild(row);
+      box.appendChild(itemBtn(negative ? "↘️" : "↗️",
+        MOVEMENT_TYPES[m.type] || prettify(m.type),
+        [m.method ? methodLabel(m.method) : "", m.notes || "",
+         m.createdAt ? fmtDayTime(m.createdAt) : ""].filter(Boolean).join(" · "),
+        el("b", null, (negative ? "− " : "+ ") + money(Math.abs(amount))), null));
     });
+    box.appendChild(el("p", "small",
+      "Dinheiro nasce uma vez: corrigiu, vira estorno registrado — nunca some do caixa."));
   }
 
-  // ----- Estoque -----
-  function isLow(item) {
-    var stock = Number(item.stock) || 0;
-    var min = Number(item.minStock) || 0;
-    return min > 0 ? stock <= min : stock <= 0;
-  }
-
-  function renderStock(stock, reportStock) {
-    var items = stock.items || [];
-    $("stock-value").textContent = reportStock ? money(reportStock.retailValue) : "—";
-    $("stock-sold").textContent = reportStock ? String(reportStock.soldQtyInPeriod || 0) : "—";
-    var topBox = $("stock-top");
-    topBox.innerHTML = "";
-    var top = (reportStock && reportStock.topSold) || [];
-    if (!top.length) topBox.appendChild(el("p", "empty", "Nenhuma venda de item nos últimos 90 dias."));
-    top.forEach(function (v) {
-      reportRow(topBox, v.name, String(v.qty) + " vendidos", money(v.total));
+  // ---------- Estoque ----------
+  function renderEstoque() {
+    var stock = (state.data && state.data.stock) || {};
+    var reportStock = state.data && state.data.reports && state.data.reports.stock;
+    $("est-sub").textContent = "Somente leitura · " +
+      (stock.totalProducts != null ? stock.totalProducts : stockItems().length) +
+      " produtos" + (reportStock
+        ? " · " + money(reportStock.retailValue) + " em prateleira (preço de venda)"
+        : "");
+    var chips = $("est-chips"); chips.innerHTML = "";
+    [["tudo","Tudo"],["baixo","Baixo"],["sem","Sem estoque"]].forEach(function (f) {
+      var b = el("button", "chip" + (state.stockFilter === f[0] ? " on" : ""), f[1]);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        state.stockFilter = f[0]; renderEstoque();
+      });
+      chips.appendChild(b);
     });
-    $("stock-total").textContent = String(
-      stock.totalProducts != null ? stock.totalProducts : items.length);
-    var low = stock.lowCount != null ? stock.lowCount : items.filter(isLow).length;
-    $("stock-low").textContent = String(low);
-    $("stock-low-stat").className = "stat" + (low > 0 ? " alert" : "");
-    renderStockList(items);
-  }
-
-  function renderStockList(items) {
     var q = norm(state.stockQuery).trim();
-    var filtered = items.filter(function (i) {
+    var filtered = stockItems().filter(function (i) {
+      if (state.stockFilter === "baixo" && !isLow(i)) return false;
+      if (state.stockFilter === "sem" && num(i.stock) > 0) return false;
       if (!q) return true;
       return norm(i.name).indexOf(q) >= 0 || norm(i.sku).indexOf(q) >= 0;
     }).slice().sort(function (a, b) {
@@ -1394,50 +1596,416 @@
       if (la !== lb) return la - lb;
       return String(a.name || "").localeCompare(String(b.name || ""), "pt-BR");
     });
-
-    var list = $("stock-list");
-    list.innerHTML = "";
+    var list = $("est-list"); list.innerHTML = "";
+    if (reportStock && reportStock.topSold && reportStock.topSold.length) {
+      list.appendChild(el("h3", null, "Mais vendidos (90 dias)"));
+      reportStock.topSold.forEach(function (v) {
+        list.appendChild(itemBtn("🏆", v.name || "Produto",
+          num(v.qty) + " vendidos", el("b", null, money(v.total)), null));
+      });
+      list.appendChild(el("h3", null, "Produtos"));
+    }
     if (!filtered.length) {
-      list.appendChild(el("p", "empty", items.length
-        ? "Nenhum produto encontrado com essa busca."
+      list.appendChild(el("p", "empty", stockItems().length
+        ? "Nenhum produto encontrado com esse filtro/busca."
         : "Nenhum produto cadastrado no estoque ainda."));
     }
-    filtered.slice(0, STOCK_RENDER_LIMIT).forEach(function (i) {
-      var stock = Number(i.stock) || 0;
-      var min = Number(i.minStock) || 0;
-      var low = isLow(i);
-      var row = el("div", "row-item stock-item" + (low ? " low" : ""));
-      var main = el("div", "main");
-      main.appendChild(el("b", null, i.name || "Produto"));
-      var detail = [i.sku ? "SKU " + i.sku : "", money(i.price)].filter(Boolean).join(" · ");
-      main.appendChild(el("span", null, detail));
-      row.appendChild(main);
-      if (low) {
-        row.appendChild(el("span", "low-tag" + (stock <= 0 ? " out-tag" : ""),
-          stock <= 0 ? "Sem estoque" : "Estoque baixo"));
-      }
-      var qty = el("span", "qty");
-      qty.appendChild(el("b", null, String(stock)));
-      qty.appendChild(el("span", null, min > 0 ? "mín. " + min : "unidades"));
-      row.appendChild(qty);
-      list.appendChild(row);
+    filtered.slice(0, LIST_LIMIT).forEach(function (i) {
+      var qty = num(i.stock);
+      var pill = qty <= 0 ? el("span", "pill red", "Sem estoque")
+        : isLow(i) ? el("span", "pill red", "Restam " + qty)
+        : el("span", "pill", qty + " un");
+      list.appendChild(itemBtn("📦", i.name || "Produto",
+        [i.sku ? "SKU " + i.sku : "", "venda " + money(i.price),
+         num(i.minStock) > 0 ? "mín. " + num(i.minStock) : ""]
+          .filter(Boolean).join(" · "), pill, null));
     });
-    var note = $("stock-list-note");
-    if (filtered.length > STOCK_RENDER_LIMIT) {
-      note.textContent = "Mostrando " + STOCK_RENDER_LIMIT + " de " + filtered.length +
-        " produtos (estoque baixo primeiro). Use a busca para achar um produto específico.";
-      note.hidden = false;
-    } else {
-      note.hidden = true;
+    if (filtered.length > LIST_LIMIT) {
+      list.appendChild(el("p", "small",
+        "Mostrando " + LIST_LIMIT + " de " + filtered.length +
+        " produtos (estoque baixo primeiro). Use a busca."));
     }
   }
-
-  $("stock-search").addEventListener("input", function (ev) {
-    state.stockQuery = ev.target.value;
-    if (state.data) renderStockList((state.data.stock || {}).items || []);
+  $("est-search").addEventListener("input", function (ev) {
+    state.stockQuery = ev.target.value; renderEstoque();
   });
 
-  // ---------- PWA ----------
+  // ---------- Financeiro ----------
+  function renderFinanceiro() {
+    var fin = state.data && state.data.reports && state.data.reports.finance;
+    var box = $("fin-content"); box.innerHTML = "";
+    if (!fin) {
+      box.appendChild(el("p", "empty",
+        "Atualize o programa da loja para ver o financeiro aqui."));
+      return;
+    }
+    var grid = el("div", "grid2");
+    var c1 = el("div", "card");
+    c1.appendChild(el("div", "label", "A receber"));
+    var n1 = el("div", "num", money(fin.receivableTotal));
+    n1.style.color = "#5ee0a0"; c1.appendChild(n1);
+    c1.appendChild(el("div", "small", "OS " + money(fin.receivableOrders) +
+      " · vendas em aberto " + money(fin.receivableOpenSales)));
+    var c2 = el("div", "card");
+    c2.appendChild(el("div", "label", "A pagar em aberto"));
+    var n2 = el("div", "num", money(fin.payableOpen));
+    n2.style.color = "#ff9a9a"; c2.appendChild(n2);
+    c2.appendChild(el("div", "small", "vencido " + money(fin.payableOverdue) +
+      " · vence em 30 dias " + money(fin.payableNext30)));
+    grid.appendChild(c1); grid.appendChild(c2);
+    box.appendChild(grid);
+    var debtors = derivedCustomers().filter(function (c) { return c.balance > 0; });
+    if (debtors.length) {
+      box.appendChild(el("h3", null, "Clientes com saldo em OS"));
+      debtors.forEach(function (c) {
+        box.appendChild(itemBtn("👤", c.name,
+          c.open + (c.open === 1 ? " OS em andamento" : " OS em andamento"),
+          el("b", null, money(c.balance)), function () {
+            state.osQuery = c.name; $("os-search").value = c.name;
+            state.osFilter = "TODAS"; renderOs(); go("os");
+          }));
+      });
+    }
+    box.appendChild(el("h3", null, "Próximos vencimentos"));
+    var upcoming = fin.upcomingPayables || [];
+    if (!upcoming.length) {
+      box.appendChild(el("p", "empty", "Nenhuma conta a pagar em aberto."));
+    }
+    upcoming.forEach(function (p) {
+      box.appendChild(itemBtn(p.overdue ? "🔴" : "🧾",
+        p.description || "Conta a pagar",
+        [p.supplier || "", p.dueDate ? "vence " + fmtDayTime(p.dueDate) : "",
+         p.overdue ? "VENCIDA" : ""].filter(Boolean).join(" · "),
+        el("b", null, money(p.amount)), null));
+    });
+  }
+
+  // ---------- Relatórios ----------
+  function dayKey(d) {
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+  function periodCutoff(days) {
+    var d = new Date(); d.setHours(0,0,0,0);
+    d.setDate(d.getDate() - (days - 1));
+    return dayKey(d);
+  }
+  function periodLabel() {
+    return state.periodDays === 1 ? "hoje" : "nos últimos " + state.periodDays + " dias";
+  }
+  function renderRelatorios() {
+    document.querySelectorAll("#rel-chips [data-period]").forEach(function (b) {
+      b.className = "chip" +
+        (Number(b.getAttribute("data-period")) === state.periodDays ? " on" : "");
+    });
+    var reports = state.data && state.data.reports;
+    var box = $("rel-content"); box.innerHTML = "";
+    if (!reports) {
+      box.appendChild(el("p", "empty",
+        "Atualize o programa da loja para ver os relatórios completos."));
+      return;
+    }
+    var cutoff = periodCutoff(state.periodDays);
+    var sales = (reports.sales || []).filter(function (v) { return v.date >= cutoff; });
+    var receipts = (reports.receipts || []).filter(function (v) { return v.date >= cutoff; });
+    var salesTotal = sales.reduce(function (a, v) { return a + num(v.total); }, 0);
+    var receiptsTotal = receipts.reduce(function (a, v) { return a + num(v.total); }, 0);
+    var received = salesTotal + receiptsTotal;
+    var os = reports.os || {};
+    var fin = reports.finance || {};
+    var answer = el("div", "notice blue"); answer.hidden = true;
+    function question(title, hint, text) {
+      var b = el("button", "q"); b.type = "button";
+      b.appendChild(document.createTextNode(title));
+      b.appendChild(el("small", null, hint));
+      b.addEventListener("click", function () {
+        answer.textContent = text; answer.hidden = false;
+      });
+      box.appendChild(b);
+    }
+    question("Quanto faturei?", "Vendas " + periodLabel(),
+      "Vendas " + periodLabel() + ": " + money(salesTotal) +
+      " · recebido (vendas + pagamentos de OS): " + money(received) + ".");
+    question("Quanto recebi e qual o ticket?", "Recebido e ticket médio do período",
+      "Recebido " + periodLabel() + ": " + money(received) +
+      (sales.length ? " · ticket médio das vendas: " + money(salesTotal / sales.length) : "") + ".");
+    question("Quem deve?", "Clientes e OS com saldo aberto",
+      "A receber no total: " + money(fin.receivableTotal) +
+      " (OS " + money(fin.receivableOrders) +
+      " · vendas em aberto " + money(fin.receivableOpenSales) + "). " +
+      "Detalhe por cliente na tela Financeiro.");
+    question("Como está a bancada?", "OS por status e tempo médio",
+      (os.openCount || 0) + " OS abertas · " + (os.readyCount || 0) +
+      " prontas · " + (os.lateCount || 0) + " atrasadas" +
+      (os.avgRepairHours != null
+        ? " · tempo médio de reparo " + String(os.avgRepairHours).replace(".", ",") + " h"
+        : "") + ".");
+    box.appendChild(answer);
+    if (reports.salesTruncated || reports.receiptsTruncated) {
+      box.appendChild(el("p", "small",
+        "Loja com movimento alto: o período pode estar parcial no espelho."));
+    }
+    var grid = el("div", "grid2");
+    [["Vendas no período", money(salesTotal)],
+     ["Recebido no período", money(received)],
+     ["Ticket médio", sales.length ? money(salesTotal / sales.length) : "—"],
+     ["OS abertas / prontas", (os.openCount || 0) + " / " + (os.readyCount || 0)]
+    ].forEach(function (s) {
+      var c = el("div", "card");
+      c.appendChild(el("div", "label", s[0]));
+      c.appendChild(el("div", "num", s[1]));
+      grid.appendChild(c);
+    });
+    box.appendChild(grid);
+
+    // Gráfico dos últimos 7 dias (vendas por dia).
+    var byDay = {};
+    (reports.sales || []).forEach(function (v) {
+      byDay[v.date] = (byDay[v.date] || 0) + num(v.total);
+    });
+    var chartCard = el("div", "card");
+    chartCard.appendChild(el("div", "label", "Vendas dos últimos 7 dias"));
+    var chart = el("div", "chart");
+    var labels = el("div", "chartlabels");
+    var days = [];
+    var cursor = new Date(); cursor.setHours(0,0,0,0);
+    cursor.setDate(cursor.getDate() - 6);
+    for (var i = 0; i < 7; i++) {
+      days.push(new Date(cursor));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    var maxDay = Math.max.apply(null, days.map(function (d) {
+      return byDay[dayKey(d)] || 0;
+    }).concat([1]));
+    var weekday = ["dom","seg","ter","qua","qui","sex","sáb"];
+    days.forEach(function (d, idx) {
+      var col = el("span", "col" + (idx === 6 ? " today" : ""));
+      var bar = el("i");
+      bar.style.height = Math.max(3,
+        Math.round(((byDay[dayKey(d)] || 0) / maxDay) * 100)) + "%";
+      bar.title = dayKey(d).split("-").reverse().join("/") + ": " +
+        money(byDay[dayKey(d)] || 0);
+      col.appendChild(bar);
+      chart.appendChild(col);
+      labels.appendChild(el("span", null, idx === 6 ? "hoje" : weekday[d.getDay()]));
+    });
+    chartCard.appendChild(chart);
+    chartCard.appendChild(labels);
+    box.appendChild(chartCard);
+
+    box.appendChild(el("h3", null, "Recebido por forma de pagamento"));
+    var byMethod = {};
+    sales.concat(receipts).forEach(function (v) {
+      byMethod[v.method] = (byMethod[v.method] || 0) + num(v.total);
+    });
+    box.appendChild(methodBars(Object.keys(byMethod)
+      .map(function (k) { return { key: k, value: byMethod[k] }; })
+      .filter(function (e) { return e.value !== 0; })
+      .sort(function (a, b) { return b.value - a.value; })));
+
+    box.appendChild(el("h3", null, "Vendas e comissão por vendedor"));
+    var bySeller = {};
+    sales.forEach(function (v) {
+      var name = v.seller || "Sem vendedor";
+      var row = bySeller[name] || { name: name, count: 0, total: 0, commission: 0 };
+      row.count += 1;
+      row.total += num(v.total);
+      row.commission += num(v.total) * num(v.commissionPercent) / 100;
+      bySeller[name] = row;
+    });
+    var sellers = Object.keys(bySeller).map(function (k) { return bySeller[k]; })
+      .sort(function (a, b) { return b.total - a.total; });
+    if (!sellers.length) box.appendChild(el("p", "empty", "Nenhuma venda no período."));
+    sellers.forEach(function (v) {
+      box.appendChild(itemBtn("👤", v.name,
+        v.count + (v.count === 1 ? " venda" : " vendas") +
+        (v.commission > 0 ? " · comissão estimada " + money(v.commission) : ""),
+        el("b", null, money(v.total)), null));
+    });
+
+    box.appendChild(el("h3", null, "Ordens de serviço no período"));
+    var osCard = el("div", "card");
+    var opened = (os.daily || []).filter(function (d) { return d.date >= cutoff; })
+      .reduce(function (a, d) { return a + num(d.opened); }, 0);
+    var delivered = (os.daily || []).filter(function (d) { return d.date >= cutoff; })
+      .reduce(function (a, d) { return a + num(d.delivered); }, 0);
+    kv(osCard, "Abertas no período", String(opened));
+    kv(osCard, "Entregues no período", String(delivered));
+    kv(osCard, "Prontas aguardando retirada", String(os.readyCount || 0));
+    kv(osCard, "Atrasadas (previsão vencida)", String(os.lateCount || 0));
+    kv(osCard, "Tempo médio de reparo", os.avgRepairHours != null
+      ? String(os.avgRepairHours).replace(".", ",") + " h" : "—");
+    box.appendChild(osCard);
+    box.appendChild(el("p", "small",
+      "Lucro não aparece aqui: custo não sobe do PC. Ele entra quando o programa passar a subir o custo agregado — decisão futura."));
+  }
+  document.querySelectorAll("#rel-chips [data-period]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.periodDays = Number(btn.getAttribute("data-period")) || 30;
+      renderRelatorios();
+    });
+  });
+
+  // ---------- Mais / comandos / notificações ----------
+  function renderCommands() {
+    var box = $("mais-commands");
+    if (!box) return;
+    box.innerHTML = "";
+    if (state.commandsUnavailable && !state.commands.length) {
+      box.appendChild(el("p", "empty",
+        "Salvar pelo celular entra quando o pacote for publicado — por enquanto o app está em leitura e nada é fingido como salvo."));
+      return;
+    }
+    if (!state.commands.length) {
+      box.appendChild(el("p", "empty",
+        "Nenhuma alteração pelo celular ainda. Nova OS, cliente, status, observação e venda entram aqui com o selo “aguardando o PC da loja”."));
+      return;
+    }
+    state.commands.slice(0, 20).forEach(function (c) {
+      var detail = [c.createdAt ? fmtDayTime(c.createdAt) : "",
+        c.status === "rejected" && c.reason ? c.reason : ""]
+        .filter(Boolean).join(" · ");
+      box.appendChild(itemBtn(
+        c.status === "applied" ? "✅" : c.status === "rejected" ? "↩️" : "⏳",
+        commandSummary(c), detail, commandPill(c), null));
+    });
+  }
+  function renderNotifications() {
+    var box = $("mais-notifications"); box.innerHTML = "";
+    var supported = "Notification" in window;
+    var permission = supported ? Notification.permission : "unsupported";
+    var row = el("div", "row");
+    var grow = el("div", "grow");
+    grow.appendChild(el("b", null, "Avisos de alteração aplicada/recusada"));
+    grow.appendChild(el("div", "small", !supported
+      ? "Este navegador não suporta notificações."
+      : permission === "granted"
+        ? "Ativados neste aparelho (com o app aberto)."
+        : permission === "denied"
+          ? "Bloqueados no navegador — libere nas configurações do site."
+          : "Toque em ativar pra ser avisado quando o PC aplicar ou recusar uma alteração."));
+    row.appendChild(grow);
+    if (supported && permission === "default") {
+      var btn = el("button", "chip", "Ativar");
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        Notification.requestPermission().then(function (result) {
+          if (result === "granted") subscribePush();
+          renderNotifications();
+        });
+      });
+      row.appendChild(btn);
+    } else if (permission === "granted") {
+      row.appendChild(el("span", "pill green", "Ativado"));
+    }
+    box.appendChild(row);
+    box.appendChild(el("p", "small",
+      "Limite honesto: com o app fechado, aviso exige servidor de push (VAPID)" +
+      (VAPID_PUBLIC_KEY
+        ? " — a inscrição deste aparelho é feita ao ativar."
+        : " — ainda não configurado neste pacote, então o aviso chega com o app aberto.")));
+  }
+  function subscribePush() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (!VAPID_PUBLIC_KEY && state.session) {
+      api({ action:"push_config", session:state.session }).then(function (r) {
+        if (r.data && r.data.ok && r.data.publicKey) {
+          VAPID_PUBLIC_KEY = r.data.publicKey;
+          subscribePush();
+        }
+      }).catch(function () {});
+      return;
+    }
+    if (!VAPID_PUBLIC_KEY) return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      var padding = "=".repeat((4 - VAPID_PUBLIC_KEY.length % 4) % 4);
+      var base64 = (VAPID_PUBLIC_KEY + padding).replace(/-/g, "+").replace(/_/g, "/");
+      var raw = atob(base64);
+      var key = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i);
+      return reg.pushManager.subscribe({
+        userVisibleOnly: true, applicationServerKey: key
+      });
+    }).then(function (sub) {
+      if (sub && state.session) {
+        api({ action:"push_subscribe", session:state.session,
+          subscription: sub.toJSON() }).catch(function () {});
+      }
+    }).catch(function () { /* sem push fechado; aviso local segue */ });
+  }
+  function renderMais() {
+    var name = state.shopName || "Minha loja";
+    var isEmployee = state.role === "employee" || state.role === "funcionario";
+    $("mais-shop").textContent = name + " · plano Completo · " +
+      (isEmployee ? "funcionário" : "dono");
+    document.querySelectorAll("#mais [data-go='financeiro']").forEach(function (n) {
+      n.hidden = !canSee("finance");
+    });
+    document.querySelectorAll("#mais [data-go='relatorios']").forEach(function (n) {
+      n.hidden = !canSee("reports");
+    });
+    var sync = $("mais-sync"); sync.innerHTML = "";
+    kv(sync, "Última sincronização",
+      state.data && state.data.syncedAt ? fmtDayTime(state.data.syncedAt) : "—");
+    kv(sync, "Situação", syncText());
+    kv(sync, "Na fila pra aplicar",
+      pendingCommands().length + (pendingCommands().length === 1 ? " item" : " itens"));
+    kv(sync, "Seu acesso", isEmployee ? "Funcionário" : "Dono da loja");
+    var note = el("div", "notice");
+    note.textContent = "PC desligado ou sem internet? Você continua vendo a última sincronização, e o que salvar pelo celular fica na fila — quando o PC sincronizar, ele aplica na ordem e devolve aplicado ou recusado com o motivo.";
+    sync.parentNode.insertBefore(note, sync.nextSibling);
+    // Remove avisos duplicados de renders anteriores.
+    var notes = sync.parentNode.querySelectorAll(".notice");
+    for (var i = 0; i < notes.length - 1; i++) notes[i].remove();
+    renderCommands();
+    renderNotifications();
+    $("toggle-hide-open").className = "toggle" + (state.hideOnOpen ? "" : " off");
+  }
+  $("toggle-hide-open").addEventListener("click", function () {
+    state.hideOnOpen = !state.hideOnOpen;
+    try { localStorage.setItem(HIDE_PREF_KEY, state.hideOnOpen ? "1" : "0"); }
+    catch (e) {}
+    renderMais();
+  });
+  $("btn-hide-values").addEventListener("click", function () {
+    if (!valuesAllowed()) {
+      toast("Valores ocultos para o seu acesso.");
+      return;
+    }
+    state.hidden = !state.hidden;
+    renderAll();
+  });
+
+  // ---------- Render geral / PWA / início ----------
+  function renderAll() {
+    $("loading").hidden = true;
+    var d = state.data && parseDate(state.data.syncedAt);
+    $("status-sync").textContent = d ? "☁️ " + fmtTime(d) : "";
+    if (state.data && state.data.syncedAt) {
+      var ageMin = Math.round((Date.now() - parseDate(state.data.syncedAt).getTime()) / 60000);
+      if (ageMin > 30) {
+        showBanner("Os dados estão parados há um tempo (" + syncText() +
+          "). Para atualizar, deixe o Assistec System aberto no computador da loja, com internet.", false);
+      }
+    }
+    renderInicio();
+    renderOs();
+    renderDetalhe();
+    renderNovaOsCustomers();
+    renderCaixa();
+    renderClientes();
+    renderEstoque();
+    renderFinanceiro();
+    renderRelatorios();
+    renderMais();
+  }
+  function tickClock() {
+    $("status-clock").textContent = fmtTime(new Date());
+  }
+  tickClock();
+  setInterval(tickClock, 30000);
+
   var deferredInstall = null;
   window.addEventListener("beforeinstallprompt", function (ev) {
     ev.preventDefault();
@@ -1454,20 +2022,20 @@
   });
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function () { /* painel funciona sem SW */ });
+      navigator.serviceWorker.register("sw.js").catch(function () {
+        /* app funciona sem SW */
+      });
     });
   }
 
-  // ---------- Início ----------
   var saved = loadSession();
   if (saved) {
     state.session = saved.session;
     state.shopName = saved.shopName || "";
-    enterDash();
+    enterApp();
   } else {
-    showLogin();
+    go("login");
   }
 })();
 </script>
-</body>
-</html>
+</body></html>

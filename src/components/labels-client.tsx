@@ -41,11 +41,11 @@ export type LabelModel = {
 const FACTORY: LabelModel[] = [
   // Padrão: cabe na área imprimível (~48 mm) da térmica de 58 mm.
   { id: "fab-40x30", name: "40 × 30 mm — térmica 58 mm (padrão)", factory: true, mode: "rolo", widthMm: 40, heightMm: 30, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-50x30", name: "50 × 30 mm — térmica comum", factory: true, mode: "rolo", widthMm: 50, heightMm: 30, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-60x40", name: "60 × 40 mm — térmica", factory: true, mode: "rolo", widthMm: 60, heightMm: 40, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-33x22x3", name: "33 × 22 mm — rolo 3 colunas", factory: true, mode: "rolo", widthMm: 33, heightMm: 22, columns: 3, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-100x50", name: "100 × 50 mm — térmica", factory: true, mode: "rolo", widthMm: 100, heightMm: 50, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
-  { id: "fab-100x150", name: "100 × 150 mm — envio", factory: true, mode: "rolo", widthMm: 100, heightMm: 150, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-50x30", name: "50 × 30 mm — térmica 80 mm", factory: true, mode: "rolo", widthMm: 50, heightMm: 30, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-60x40", name: "60 × 40 mm — térmica 80 mm", factory: true, mode: "rolo", widthMm: 60, heightMm: 40, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-33x22x3", name: "33 × 22 mm — rolo largo, 3 colunas (103 mm)", factory: true, mode: "rolo", widthMm: 33, heightMm: 22, columns: 3, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-100x50", name: "100 × 50 mm — impressora de etiquetas larga", factory: true, mode: "rolo", widthMm: 100, heightMm: 50, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
+  { id: "fab-100x150", name: "100 × 150 mm — envio, impressora larga", factory: true, mode: "rolo", widthMm: 100, heightMm: 150, columns: 1, gapXMm: 2, gapYMm: 0, marginTopMm: 0, marginLeftMm: 0, nameFontPt: 0, priceFontPt: 0 },
   { id: "fab-a4-63x38", name: "Folha A4 — 63 × 38 mm, 3 colunas", factory: true, mode: "folha", widthMm: 63, heightMm: 38, columns: 3, gapXMm: 2.5, gapYMm: 3, marginTopMm: 8, marginLeftMm: 6.5, nameFontPt: 0, priceFontPt: 0 },
   { id: "fab-a4-99x38", name: "Folha A4 — 99 × 38 mm, 2 colunas", factory: true, mode: "folha", widthMm: 99, heightMm: 38, columns: 2, gapXMm: 3, gapYMm: 3, marginTopMm: 8, marginLeftMm: 5, nameFontPt: 0, priceFontPt: 0 },
 ];
@@ -339,11 +339,18 @@ export function LabelsClient({ products, shopName }: { products: LabelProduct[];
             : `Folha A4 adesiva: grade de ${m.columns} coluna(s) de ${m.widthMm} × ${m.heightMm} mm, margens de ${m.marginTopMm} mm no topo e ${m.marginLeftMm} mm nas laterais. Ajuste margens e espaços até casar com a folha.`}{" "}
           Modelos salvos ficam neste computador.
         </p>
-        {m.mode === "rolo" && pageWidthMm > 48 && (
+        {m.mode === "rolo" && pageWidthMm > 48 && pageWidthMm <= 72 && (
           <p className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-            Atenção: a largura total ({pageWidthMm.toFixed(0)} mm) passa da área imprimível típica
-            da térmica de 58 mm (cerca de 48 mm) — a borda pode sair cortada nela. Numa térmica
-            de 80 mm ou etiqueta maior, sem problema.
+            Atenção: a largura total ({pageWidthMm.toFixed(0)} mm) passa da área imprimível da
+            térmica de 58 mm (cerca de 48 mm) — nela a borda corta. Numa térmica de 80 mm
+            (cerca de 72 mm úteis), cabe.
+          </p>
+        )}
+        {m.mode === "rolo" && pageWidthMm > 72 && (
+          <p className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+            Atenção: a largura total ({pageWidthMm.toFixed(0)} mm) passa também da área
+            imprimível típica da térmica de 80 mm (cerca de 72 mm) — precisa de uma impressora
+            de etiquetas mais larga, senão a borda corta.
           </p>
         )}
         {feedback && <p className="mt-2 text-xs font-semibold text-ok">{feedback}</p>}

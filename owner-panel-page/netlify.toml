@@ -1,8 +1,8 @@
-# Painel do administrador — site estático, sem build (PWA instalável).
+# App Assistec System — site estático, sem build (PWA instalável).
 # Publicar esta pasta como site no Netlify (plano grátis) e ligar o
 # subdomínio escolhido (ex.: painel.assistecsystem.com.br) nele.
 # A página chama a Edge Function `owner-panel` do projeto Supabase
-# Assistec-Nuvem; quem entra é o administrador da loja, com a chave de licença.
+# Assistec-Nuvem; quem entra é o dono da loja (ou funcionário convidado), com email/senha do app ou chave de licença.
 [build]
   publish = "."
 

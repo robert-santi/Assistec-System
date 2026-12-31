@@ -127,6 +127,8 @@ const tables: Record<string, Row[]> = {
   owner_accounts: [],
   owner_sessions: [],
   owner_audit_log: [],
+  owner_commands: [],
+  owner_push_subscriptions: [],
 };
 const rateCounters = new Map<string, number>();
 
@@ -174,21 +176,55 @@ async function fakeFetch(url: string, init: RequestInit = {}): Promise<Response>
     );
   if (method === "GET") {
     const limit = Number(parsed.searchParams.get("limit") || 1000);
-    return jsonResponse(rows.filter(matches).slice(0, limit));
+    let found = rows.filter(matches);
+    const order = parsed.searchParams.get("order") || "";
+    if (order.startsWith("created_at.")) {
+      found = [...found].sort((a, b) =>
+        String(a.created_at).localeCompare(String(b.created_at))
+      );
+      if (order.endsWith(".desc")) found.reverse();
+    }
+    return jsonResponse(found.slice(0, limit));
   }
   if (method === "POST") {
     const conflict = parsed.searchParams.get("on_conflict");
+    let row: Row;
     if (conflict) {
-      const idx = rows.findIndex((r) => String(r[conflict]) === String(body[conflict]));
-      if (idx >= 0) rows[idx] = { ...rows[idx], ...body };
-      else rows.push({ ...body });
+      const keys = conflict.split(",");
+      const idx = rows.findIndex((r) =>
+        keys.every((k) => String(r[k]) === String(body[k]))
+      );
+      if (idx >= 0) {
+        rows[idx] = { ...rows[idx], ...body };
+        row = rows[idx];
+      } else {
+        row = { id: randomUUID(), created_at: new Date().toISOString(), ...body };
+        rows.push(row);
+      }
     } else {
-      rows.push({ id: randomUUID(), created_at: new Date().toISOString(), revoked_at: null, ...body });
+      row = { id: randomUUID(), created_at: new Date().toISOString(), revoked_at: null, ...body };
+      rows.push(row);
     }
-    return new Response(null, { status: 201 });
+    const prefer = String((init.headers as Record<string, string>)?.Prefer || "");
+    return prefer.includes("return=representation")
+      ? jsonResponse([row], 201)
+      : new Response(null, { status: 201 });
   }
   if (method === "PATCH") {
-    for (const row of rows) if (matches(row)) Object.assign(row, body);
+    const changed: Row[] = [];
+    for (const row of rows) {
+      if (matches(row)) {
+        Object.assign(row, body);
+        changed.push(row);
+      }
+    }
+    const prefer = String((init.headers as Record<string, string>)?.Prefer || "");
+    return prefer.includes("return=representation")
+      ? jsonResponse(changed)
+      : new Response(null, { status: 204 });
+  }
+  if (method === "DELETE") {
+    tables[path] = rows.filter((row) => !matches(row));
     return new Response(null, { status: 204 });
   }
   return jsonResponse({ message: "método não suportado no fake" }, 405);

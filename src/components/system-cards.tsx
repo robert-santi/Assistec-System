@@ -12,6 +12,7 @@ import {
   restoreCloudBackupAction,
   saveCloudBackupToggleAction,
   saveBackupDirAction,
+  deactivateAppEmployeeAction,
   revokeOwnerPanelSessionsAction,
   saveEmailConfigAction,
   saveOwnerPanelAccountAction,
@@ -569,13 +570,21 @@ export function OwnerPanelCard({
   );
   const [revokeState, setRevokeState] = useState<ActionState>({});
   const [revoking, startRevoke] = useTransition();
+  const [employeeState, employeeAction, employeePending] = useActionState<
+    ActionState,
+    FormData
+  >(saveOwnerPanelAccountAction, {});
+  const [deactivateState, deactivateAction, deactivatePending] = useActionState<
+    ActionState,
+    FormData
+  >(deactivateAppEmployeeAction, {});
   return (
     <div>
       <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
-        Painel do administrador
+        App Assistec System
       </p>
       <p className="mb-4 max-w-2xl text-sm text-muted">
-        Acompanhe vendas, OS, estoque e financeiro da loja de qualquer lugar em{" "}
+        Acompanhe e movimente a loja pelo celular em{" "}
         <span className="font-semibold text-ink">painel.assistecsystem.com.br</span>,
         entrando com o email e a senha do dono — ou com a chave de licença.
         Crie o acesso aqui: a senha é só do painel (mínimo 10 caracteres, com
@@ -639,9 +648,103 @@ export function OwnerPanelCard({
             </Button>
             <Feedback state={state} />
           </form>
+          <div className="mt-6 border-t border-line pt-5">
+            <p className="mb-1 text-sm font-semibold text-ink">
+              Funcionário no app
+            </p>
+            <p className="mb-4 max-w-2xl text-sm text-muted">
+              Crie um acesso próprio para o funcionário, só com o que ele
+              pode ver e fazer pelo celular. A senha é só do app — a senha
+              dele neste programa nunca sobe para a nuvem. Para trocar
+              senha ou permissões, preencha de novo com o mesmo email.
+            </p>
+            <form action={employeeAction} className="max-w-md space-y-3">
+              <input type="hidden" name="role" value="funcionario" />
+              <div>
+                <label htmlFor="app-employee-email" className="mb-1 block text-sm font-medium">
+                  Email do funcionário
+                </label>
+                <Input
+                  id="app-employee-email"
+                  name="email"
+                  type="email"
+                  autoComplete="off"
+                  placeholder="funcionario@minhaloja.com.br"
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="app-employee-password" className="mb-1 block text-sm font-medium">
+                  Senha do app
+                </label>
+                <Input
+                  id="app-employee-password"
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Pelo menos 10 caracteres, letras e números"
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="app-employee-confirm" className="mb-1 block text-sm font-medium">
+                  Repita a senha do app
+                </label>
+                <Input
+                  id="app-employee-confirm"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium">
+                  O que ele pode ver e fazer
+                </legend>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  {[
+                    ["perm_os", "Ordens de serviço"],
+                    ["perm_clientes", "Clientes"],
+                    ["perm_estoque", "Estoque"],
+                    ["perm_vendas", "Vender pelo app"],
+                    ["perm_financeiro", "Financeiro e caixa"],
+                  ].map(([name, label]) => (
+                    <label key={name} className="flex items-center gap-2">
+                      <input type="checkbox" name={name} className="h-4 w-4" />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <Button type="submit" disabled={employeePending}>
+                {employeePending ? "Salvando funcionário..." : "Criar/trocar acesso do funcionário"}
+              </Button>
+              <Feedback state={employeeState} />
+            </form>
+            <form action={deactivateAction} className="mt-4 flex max-w-md items-end gap-2">
+              <div className="flex-1">
+                <label htmlFor="app-employee-deactivate" className="mb-1 block text-sm font-medium">
+                  Desativar funcionário (email)
+                </label>
+                <Input
+                  id="app-employee-deactivate"
+                  name="email"
+                  type="email"
+                  autoComplete="off"
+                  placeholder="funcionario@minhaloja.com.br"
+                  required
+                />
+              </div>
+              <Button type="submit" variant="outline" disabled={deactivatePending}>
+                {deactivatePending ? "Desativando..." : "Desativar"}
+              </Button>
+            </form>
+            <Feedback state={deactivateState} />
+          </div>
           <div className="mt-5 border-t border-line pt-4">
             <p className="mb-2 text-sm text-muted">
-              Perdeu o celular ou alguém entrou no painel? Encerre todas as
+              Perdeu o celular ou alguém entrou no app? Encerre todas as
               sessões abertas agora. Esquecer a senha do painel se resolve
               aqui, trocando a senha, ou no próprio painel com a chave de
               licença.

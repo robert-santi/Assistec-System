@@ -3,14 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  assertDiscountWithinSubtotal,
-  currentUser,
-  formNum,
-  formOpt,
-  formStr,
-  nextNumber,
-} from "./helpers";
+import { currentUser, formNum, formOpt, formStr } from "./helpers";
 import {
   moneyNonNegative,
   parseItemsJson,
@@ -18,7 +11,8 @@ import {
   saleItemsSchema,
 } from "@/lib/validation";
 import { z } from "zod";
-import { validateSalePayments, type SalePaymentInput } from "@/lib/metrics";
+import type { SalePaymentInput } from "@/lib/metrics";
+import { createSaleCore } from "@/lib/sale-core";
 
 async function openRegister() {
   return prisma.cashRegister.findFirst({
@@ -144,102 +138,24 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
       : rawItems;
     const items = parseOrThrow(saleItemsSchema, normalizedItems);
 
-    // Venda, itens, baixa de estoque e movimentações numa transação só:
-    // falha no meio não deixa venda parcial nem estoque furado. O estoque
-    // é conferido de novo dentro da transação, com baixa condicional.
-    await prisma.$transaction(async (tx) => {
-      const products = await tx.product.findMany({
-        where: { id: { in: items.map((i) => i.productId) } },
-      });
-      const lines = items.map((i) => {
-        const p = products.find((x) => x.id === i.productId);
-        if (!p) throw new Error("Produto não encontrado.");
-        if (p.stock < i.qty) throw new Error(`Estoque insuficiente: ${p.name}`);
-        return {
-          productId: p.id,
-          sku: p.sku,
-          description: p.name,
-          qty: i.qty,
-          unitPrice: p.salePrice,
-          cost: p.costPrice,
-          imei: p.imei1,
-        };
-      });
-      const subtotal = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
-      // Desconto conferido contra o subtotal REAL (preço do banco),
-      // dentro da transação: maior que os itens recusa a venda.
-      const discount = assertDiscountWithinSubtotal(discountRaw, subtotal);
-      const total = Math.max(0, subtotal - discount);
-      // Conferido contra o total REAL do banco: formas somando o
-      // total, troco só no dinheiro (validateSalePayments).
-      const payments = isOpen
-        ? []
-        : validateSalePayments(
-            paymentInputs && paymentInputs.length
-              ? paymentInputs
-              : [{ method, amount: total }],
-            total
-          );
-      const number = await nextNumber("sale", tx);
-      const sale = await tx.sale.create({
-        data: {
-          number,
-          registerId: reg.id,
-          userId: dbUser.id,
-          customerId,
-          status: isOpen ? "EM_ABERTO" : "PAGA",
-          subtotal,
-          discount,
-          total,
-          paymentMethod: isOpen
-            ? "EM_ABERTO"
-            : payments.length > 1
-              ? "MULTIPLO"
-              : payments[0].method,
-        },
-      });
-      for (const pay of payments) {
-        await tx.salePayment.create({
-          data: {
-            saleId: sale.id,
-            userId: dbUser.id,
-            method: pay.method,
-            amount: pay.amount,
-            receivedAmount: pay.receivedAmount,
-            changeAmount: pay.changeAmount,
-          },
-        });
-      }
-      for (const line of lines) {
-        await tx.saleItem.create({
-          data: {
-            saleId: sale.id,
-            productId: line.productId,
-            sku: line.sku,
-            description: line.description,
-            qty: line.qty,
-            unitPrice: line.unitPrice,
-            cost: line.cost,
-            imei: line.imei,
-          },
-        });
-        const lowered = await tx.product.updateMany({
-          where: { id: line.productId, stock: { gte: line.qty } },
-          data: { stock: { decrement: line.qty } },
-        });
-        if (lowered.count !== 1) {
-          throw new Error(`Estoque insuficiente: ${line.description}`);
-        }
-        await tx.stockMovement.create({
-          data: {
-            productId: line.productId,
-            type: "SAIDA",
-            qty: line.qty,
-            reason: `Venda ${number}`,
-            userId: dbUser.id,
-          },
-        });
-      }
+    // Venda, itens, baixa de estoque e movimentações numa transação só
+    // (src/lib/sale-core.ts, o mesmo núcleo da venda pelo app): falha
+    // no meio não deixa venda parcial nem estoque furado. No balcão o
+    // preço é sempre o do cadastro, nunca o que o navegador mandou.
+    await createSaleCore({
+      actorId: dbUser.id,
+      registerId: reg.id,
+      customerId,
+      items: items.map((i) => ({ productId: i.productId, qty: i.qty })),
+      discount: discountRaw,
+      payments: isOpen
+        ? null
+        : paymentInputs && paymentInputs.length
+          ? paymentInputs
+          : null,
+      singlePaymentMethod:
+        !isOpen && !(paymentInputs && paymentInputs.length) ? method : undefined,
+      honorItemPrice: false,
     });
     revalidatePath("/caixa");
     revalidatePath("/estoque");

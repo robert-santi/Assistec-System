@@ -87,6 +87,7 @@
     "smoke": "node scripts/smoke-standalone.mjs",
     "test:tracking": "tsx scripts/test-tracking-payload.ts",
     "test:owner-panel": "tsx scripts/test-owner-panel.ts",
+    "test:app-assistec": "node scripts/test-app-assistec.mjs",
     "test:fase1": "tsx scripts/test-fase1.ts && node scripts/test-migration-v7.mjs"
   },
   "version": "0.1.17",

@@ -30,6 +30,7 @@ import {
   type EmailPreset,
 } from "@/lib/email";
 import {
+  deactivateAppEmployee,
   isValidOwnerEmail,
   normalizeOwnerEmail,
   registerOwnerPanelAccount,
@@ -435,9 +436,11 @@ export async function removeShopLogoAction(
   return { ok: true, message: "Logo removida. Os impressos voltam a sair só com o nome da loja." };
 }
 
-// ---- Painel do administrador: conta do dono (Fase 1) ----------------------
-// Só ADMIN local cria/troca o acesso. A senha é própria do painel (hash
+// ---- App Assistec System: conta do dono e funcionários (Fases 1+D) -------
+// Só ADMIN local cria/troca o acesso. A senha é própria do app (hash
 // forte no servidor); a senha/hash local de funcionário nunca sobe.
+// Funcionário entra com permissões (os/clientes/estoque/vendas/
+// financeiro) conferidas no servidor a cada chamada.
 export async function saveOwnerPanelAccountAction(
   _prev: ActionState,
   formData: FormData
@@ -446,8 +449,22 @@ export async function saveOwnerPanelAccountAction(
   const email = normalizeOwnerEmail(formStr(formData, "email"));
   const password = formStr(formData, "password");
   const confirm = formStr(formData, "confirmPassword");
+  const role =
+    formStr(formData, "role") === "funcionario" ? "funcionario" : "dono";
+  const permissions = {
+    os: formStr(formData, "perm_os") === "on",
+    clientes: formStr(formData, "perm_clientes") === "on",
+    estoque: formStr(formData, "perm_estoque") === "on",
+    vendas: formStr(formData, "perm_vendas") === "on",
+    financeiro: formStr(formData, "perm_financeiro") === "on",
+  };
   if (!isValidOwnerEmail(email)) {
-    return { error: "Confira o email do dono: ele parece incompleto." };
+    return {
+      error:
+        role === "funcionario"
+          ? "Confira o email do funcionário: ele parece incompleto."
+          : "Confira o email do dono: ele parece incompleto.",
+    };
   }
   if (password.length < 10 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
     return {
@@ -458,12 +475,36 @@ export async function saveOwnerPanelAccountAction(
   if (password !== confirm) {
     return { error: "As senhas não conferem. Digite a mesma senha nos dois campos." };
   }
-  const result = await registerOwnerPanelAccount(email, password);
+  const result = await registerOwnerPanelAccount(email, password, {
+    role,
+    permissions,
+  });
   if (!result.ok) return { error: result.error };
   revalidatePath("/configuracoes");
   return {
     ok: true,
-    message: `Acesso do painel pronto para ${result.email}. Entre em painel.assistecsystem.com.br com esse email e a senha que você acabou de criar. As sessões abertas do painel foram encerradas por segurança.`,
+    message:
+      role === "funcionario"
+        ? `Acesso do funcionário pronto para ${result.email}. Ele entra no App Assistec System com esse email e a senha que você acabou de criar, só com as permissões marcadas. As sessões dele foram encerradas.`
+        : `Acesso do dono pronto para ${result.email}. Entre no App Assistec System com esse email e a senha que você acabou de criar. As sessões abertas foram encerradas por segurança.`,
+  };
+}
+
+export async function deactivateAppEmployeeAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  await requireAdmin();
+  const email = normalizeOwnerEmail(formStr(formData, "email"));
+  if (!isValidOwnerEmail(email)) {
+    return { error: "Informe o email do funcionário para desativar." };
+  }
+  const result = await deactivateAppEmployee(email);
+  if (!result.ok) return { error: result.error };
+  revalidatePath("/configuracoes");
+  return {
+    ok: true,
+    message: `Acesso de ${result.email} desativado. Ele não entra mais no app e as sessões dele foram encerradas.`,
   };
 }
 

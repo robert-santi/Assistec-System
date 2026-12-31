@@ -6,6 +6,8 @@ import { ensureLicenseOnlineCheck } from "@/lib/license";
 import { maybeScheduledCloudBackup } from "@/lib/cloud-backup";
 import { maybeSyncTrackingOnOpen } from "@/lib/tracking-sync";
 import { maybeSyncOwnerOnOpen } from "@/lib/owner-sync";
+import { startAppSyncOnOpen } from "@/lib/owner-commands";
+import { AppSyncOverlay } from "@/components/app-sync-overlay";
 import { redirect } from "next/navigation";
 
 export default async function AppLayout({
@@ -33,6 +35,10 @@ export default async function AppLayout({
   // Painel do dono: espelha o snapshot da loja (OS/caixa/estoque) e arma
   // a repetição de 2 minutos com o programa aberto.
   maybeSyncOwnerOnOpen();
+  // Fila do App Assistec System: aplica os pedidos do celular que
+  // aguardavam o PC (tela de sincronização só se houver fila) e arma
+  // o periódico silencioso de 2 minutos.
+  startAppSyncOnOpen();
   const [settings, users, prontas, aguardandoPeca, estoqueBaixoRows] = await Promise.all([
     prisma.settings.findUnique({
       where: { id: "main" },
@@ -52,7 +58,9 @@ export default async function AppLayout({
     ),
   ]);
   return (
-    <AppShell
+    <>
+      <AppSyncOverlay />
+      <AppShell
       user={{
         id: session.id,
         name: session.name,
@@ -70,6 +78,7 @@ export default async function AppLayout({
       }}
     >
       {children}
-    </AppShell>
+      </AppShell>
+    </>
   );
 }

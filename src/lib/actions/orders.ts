@@ -18,7 +18,8 @@ import {
   newPublicToken,
 } from "./helpers";
 import { recalcOrder } from "@/lib/order-totals";
-import { notifyReadyByEmail, notifyTrackingByEmail } from "@/lib/email";
+import { notifyTrackingByEmail } from "@/lib/email";
+import { applyWorkOrderStatus } from "@/lib/order-status";
 import { queueTrackingSync } from "@/lib/tracking-sync";
 import { queueOwnerSync } from "@/lib/owner-sync";
 
@@ -234,158 +235,16 @@ export async function updateWorkOrderMeta(formData: FormData) {
   revalidatePath(`/os/${id}`);
 }
 
-// Núcleo da mudança de status — TODOS os efeitos colaterais moram aqui
-// (email automático ao ficar PRONTA, limpeza dos avisos ao voltar para a
-// bancada, histórico). A tela da OS e o Kanban (arrastar e soltar) chamam
-// este mesmo caminho, então o comportamento é idêntico.
-// Peça interna da OS: baixa ao concluir/entregar, estorno ao cancelar
-// ou reabrir. Idempotente pelo flag stockDeducted — repetir o status
-// não baixa nem estorna duas vezes. Roda na mesma transação do status.
-type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
-async function syncInternalParts(
-  tx: Tx,
-  workOrderId: string,
-  userId: string,
-  action: "baixa" | "estorno"
-) {
-  const items = await tx.workOrderItem.findMany({
-    where: {
-      workOrderId,
-      type: "PECA_INTERNA",
-      stockDeducted: action === "estorno",
-    },
-  });
-  for (const item of items) {
-    if (!item.productId) continue;
-    await tx.product.update({
-      where: { id: item.productId },
-      data: {
-        stock:
-          action === "baixa"
-            ? { decrement: item.qty }
-            : { increment: item.qty },
-      },
-    });
-    await tx.stockMovement.create({
-      data: {
-        productId: item.productId,
-        type: action === "baixa" ? "SAIDA" : "ENTRADA",
-        qty: item.qty,
-        reason:
-          action === "baixa"
-            ? `Baixa de peça interna da OS${item.isWarranty ? " (garantia)" : ""}`
-            : "Estorno de peça interna da OS",
-        workOrderId,
-        userId,
-      },
-    });
-    await tx.workOrderItem.update({
-      where: { id: item.id },
-      data: { stockDeducted: action === "baixa" },
-    });
-  }
-  return items.length;
-}
-
-const WORKING_STATUSES = [
-  "ABERTA",
-  "TRIAGEM",
-  "DIAGNOSTICO",
-  "AGUARDANDO_APROVACAO",
-  "AGUARDANDO_PECA",
-  "EM_REPARO",
-  "CONTROLE_QUALIDADE",
-];
-
-async function applyWorkOrderStatus(id: string, status: OsStatus) {
-  const user = await currentUser();
-  if (!(status in OS_STATUS)) throw new Error("Status inválido.");
-  const previous = await prisma.workOrder.findUnique({
-    where: { id },
-    select: { status: true },
-  });
-  const now = new Date();
-  const data: {
-    status: string;
-    startedAt?: Date;
-    finishedAt?: Date;
-    deliveredAt?: Date | null;
-    approvedAt?: Date;
-    notifiedAt?: Date | null;
-    emailNotifiedAt?: Date | null;
-    emailNotifyStatus?: string | null;
-    emailNotifyError?: string | null;
-  } = { status };
-  if (status === "EM_REPARO") data.startedAt = now;
-  if (status === "PRONTA" || status === "ENTREGUE") data.finishedAt = now;
-  if (status === "ENTREGUE") data.deliveredAt = now;
-  // Reabriu (voltou para a bancada/pronta/cancelou): a data de entrega
-  // antiga sai, senão garantia, follow-up, expiração do link (90 dias)
-  // e relatórios contam uma entrega que não vale mais. GARANTIA mantém:
-  // o aparelho foi entregue e voltou pelo mesmo serviço.
-  else if (status !== "GARANTIA") data.deliveredAt = null;
-  if (status === "AGUARDANDO_PECA" || status === "EM_REPARO") data.approvedAt = now;
-  // Voltou para a bancada: quando ficar pronta de novo, entra na fila de
-  // avisos outra vez (WhatsApp e email). Entregue mantém os registros.
-  if (status !== "PRONTA" && status !== "ENTREGUE") {
-    data.notifiedAt = null;
-    data.emailNotifiedAt = null;
-    data.emailNotifyStatus = null;
-    data.emailNotifyError = null;
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.workOrder.update({ where: { id }, data });
-    // Peça interna acompanha o status: concluiu/entregou baixa;
-    // cancelou ou reabriu (voltou para a bancada) estorna. Garantia não
-    // estorna a peça original — a peça da garantia baixa à parte.
-    if (status === "PRONTA" || status === "ENTREGUE") {
-      await syncInternalParts(tx, id, user.id, "baixa");
-    } else if (
-      status === "CANCELADA" ||
-      (WORKING_STATUSES.includes(status) &&
-        (previous?.status === "PRONTA" || previous?.status === "ENTREGUE"))
-    ) {
-      await syncInternalParts(tx, id, user.id, "estorno");
-    }
-  });
-  revalidatePath("/estoque");
-
-  // Ficou pronta agora: avisa o cliente por email automaticamente.
-  // notifyReadyByEmail nunca lança erro — email fora do ar não trava
-  // nem desfaz a mudança de status; o resultado fica gravado na OS.
-  if (status === "PRONTA" && previous?.status !== "PRONTA") {
-    await notifyReadyByEmail(id);
-  }
-  // Entrou na bancada e o email do link ainda não saiu (ex.: falhou na
-  // criação ou o cliente ganhou email depois): tenta agora, uma vez só —
-  // o registro na OS impede repetir a cada mudança de status.
-  if (status === "TRIAGEM" || status === "EM_REPARO") {
-    void notifyTrackingByEmail(id).catch(() => {});
-  }
-  await prisma.workOrderEvent.create({
-    data: {
-      workOrderId: id,
-      userId: user.id,
-      type: "STATUS",
-      message: `Status alterado para ${OS_STATUS[status].label}.`,
-    },
-  });
-  // Acompanhar OS: o cliente vê o status novo no link (segundo plano,
-  // sem travar a mudança de status nem o Kanban).
-  queueTrackingSync(id);
-  queueOwnerSync();
-  revalidatePath("/os");
-  revalidatePath(`/os/${id}`);
-  revalidatePath("/painel");
-}
-
+// A mudança de status (efeitos colaterais, peça interna, email PRONTA)
+// mora em src/lib/order-status.ts, compartilhada com o Kanban e com a
+// fila de comandos do app. Aqui só conferimos quem está logado.
 export async function setWorkOrderStatus(
   id: string,
   status: OsStatus,
   _form?: FormData
 ) {
-  await applyWorkOrderStatus(id, status);
+  const user = await currentUser();
+  await applyWorkOrderStatus(id, status, user);
   redirect(`/os/${id}?avisar=1`);
 }
 
@@ -397,7 +256,8 @@ export async function moveWorkOrderStatusAction(
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     if (!(status in OS_STATUS)) return { ok: false, error: "Status inválido." };
-    await applyWorkOrderStatus(id, status as OsStatus);
+    const user = await currentUser();
+    await applyWorkOrderStatus(id, status as OsStatus, user);
     return { ok: true };
   } catch (e) {
     console.error("moveWorkOrderStatusAction", e);

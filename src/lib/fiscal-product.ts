@@ -160,3 +160,80 @@ export function productFiscalIssues(
   }
   return issues;
 }
+
+/**
+ * Traduz o erro cru do provedor fiscal (Contora/SEFAZ) para linguagem de
+ * lojista: o que falta e onde arrumar. O detalhe técnico original vai no
+ * fim, entre parênteses, para suporte — nunca some. Erro desconhecido
+ * volta como veio, sem inventar causa.
+ */
+export function translateFiscalProviderError(raw: string): string {
+  const msg = (raw || "").trim();
+  if (!msg) return msg;
+  const m = msg
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+  const rules: [RegExp, string][] = [
+    [
+      /city_code|codigo ibge|ibge do municipio|municipio.*(sem|nao|falt)/,
+      "Falta o código IBGE do município da empresa. Preencha no cadastro da empresa no provedor fiscal (campo city_code) e também em Área Fiscal → Integração no Assistec — é o código de 7 dígitos da cidade, não é inscrição estadual.",
+    ],
+    [
+      /csosn|crt\b|regime tribut|simples nacional.*(incompativel|diverg)|mei.*(incompativel|diverg)/,
+      "O regime tributário da empresa e o código de imposto (CSOSN/CST) não estão combinando. Confira se o regime no cadastro da empresa no provedor é o real da loja (MEI, Simples Nacional etc.) e se o CSOSN em Área Fiscal → Padrões da loja é o do contador.",
+    ],
+    [
+      /certificado|certificate|\ba1\b|pfx|assinatura digital/,
+      "Problema com o certificado digital A1 da empresa: ele precisa estar cadastrado e válido (não vencido) no provedor fiscal para NF-e/NFC-e e no Assistec para a NFS-e. Sem A1 válido não sai nota, nem em homologação.",
+    ],
+    [
+      /inscricao estadual|state_registration|\bie\b.*(invalid|sem|falt|nao)/,
+      "Falta ou está inválida a inscrição estadual da empresa. Confira o número no cadastro da empresa no provedor fiscal — é o registro na SEFAZ do estado, diferente do CNPJ.",
+    ],
+    [
+      /inscricao municipal|municipal_registration/,
+      "Falta ou está inválida a inscrição municipal da empresa. Confira no cadastro da empresa no provedor fiscal — é o registro na prefeitura, usado na nota de serviço.",
+    ],
+    [
+      /\bcsc\b|codigo de seguranca do contribuinte/,
+      "Falta o CSC (código de segurança do contribuinte) da NFC-e. Ele é gerado no portal da SEFAZ do estado e cadastrado no provedor fiscal; sem ele a NFC-e não autoriza.",
+    ],
+    [
+      /unauthorized|nao autorizado|token.*(invalid|expir|revogad)|401|autenticacao/,
+      "O provedor fiscal recusou o acesso: o token de integração pode estar errado, vencido ou revogado. Gere um token novo no provedor e cole em Área Fiscal → Integração.",
+    ],
+    [
+      /\bncm\b/,
+      "Algum produto da nota está sem NCM válido (código de 8 dígitos da mercadoria). Corrija no cadastro do produto ou no padrão fiscal da loja, conferindo o código com o contador.",
+    ],
+    [
+      /\bcfop\b/,
+      "O CFOP da operação está faltando ou inválido (código de 4 dígitos do tipo de venda). Confira em Área Fiscal → Padrões da loja, com o contador.",
+    ],
+    [
+      /cnae|codigo de servico|ctribnac|aliquota.*iss|\biss\b/,
+      "Falta dado do serviço para a nota: código de serviço/CNAE ou alíquota de ISS. Confira em Área Fiscal → Integração e com o contador — é o dado que a prefeitura usa para o imposto do serviço.",
+    ],
+    [
+      /homologacao|ambiente.*(producao|teste)|environment/,
+      "O ambiente da nota (homologação/teste ou produção) não bate com o configurado. Confira a chave homologação × produção em Área Fiscal → Integração: nota de teste não tem valor fiscal, nota de produção vale de verdade.",
+    ],
+    [
+      /duplicidade|ja existe|duplicate|already exists/,
+      "Essa nota já foi enviada antes (duplicidade). Não emita de novo: consulte o documento na Área Fiscal para ver o status da emissão original.",
+    ],
+    [
+      /cnpj.*(invalid|invalido)|documento.*(invalid|invalido)/,
+      "O CNPJ/CPF informado está inválido. Confira os dígitos do cadastro da empresa e do cliente antes de tentar de novo.",
+    ],
+    [
+      /timeout|timed out|indisponivel|unavailable|respondeu 5\d\d/,
+      "O provedor fiscal ou a SEFAZ não respondeu a tempo. A venda/OS não trava por isso: a nota fica pendente e pode ser tentada de novo em alguns minutos.",
+    ],
+  ];
+  for (const [pattern, plain] of rules) {
+    if (pattern.test(m)) return `${plain} (detalhe técnico: ${msg})`;
+  }
+  return msg;
+}

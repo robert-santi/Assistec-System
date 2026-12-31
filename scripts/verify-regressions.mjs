@@ -55,7 +55,7 @@ check("sessão revogável no banco", read("src/lib/auth.ts").includes("sessionVe
 
 // Caixa atômico + autor da baixa (v0.1.13).
 const cash = read("src/lib/actions/cash.ts");
-check("checkoutSale em transação", cash.includes("prisma.$transaction"));
+check("checkoutSale em transação", read("src/lib/sale-core.ts").includes("prisma.$transaction") && cash.includes("createSaleCore"));
 check("baixa registra settledById", cash.includes("settledById: user.id"));
 check("nextNumber atômico", read("src/lib/actions/helpers.ts").includes("{ increment: 1 }"));
 
@@ -98,7 +98,7 @@ check("preset do ramo códigos Simples", read("src/lib/actions/fiscal.ts").inclu
 check("fiscal continua desligado/homologação", schema.includes("fiscalEnabled       Boolean @default(false)"));
 check("peça interna fora do impresso", read("src/lib/pdf.ts").includes('i.type !== "PECA_INTERNA"'));
 check("peça interna fora da nota do cliente", read("src/lib/actions/invoices.ts").includes('i.type !== "PECA_INTERNA"'));
-check("peça interna baixa/estorno", read("src/lib/actions/orders.ts").includes("syncInternalParts") && read("src/lib/actions/orders.ts").includes("stockDeducted"));
+check("peça interna baixa/estorno", read("src/lib/order-status.ts").includes("syncInternalParts") && read("src/lib/order-status.ts").includes("stockDeducted"));
 check("senha do aparelho fora do PDF/nuvem", !read("src/lib/pdf.ts").includes("unlockCode") && !read("src/lib/tracking-sync.ts").includes("unlockCode") && !read("src/lib/owner-sync.ts").includes("unlockCode"));
 check("produto fiscal só financeiro no servidor", read("src/lib/actions/inventory.ts").includes("canSeeFinance") && read("src/lib/actions/inventory.ts").includes("FISCAL_FIELDS"));
 check("CPF opcional validado", read("src/lib/fiscal-product.ts").includes("validRecipientDocument"));
@@ -184,9 +184,20 @@ check("migração painel fase1 RLS sem policy", read("supabase/migrations/202612
 check("página painel login email+chave", ownerPage.includes("login_email") && ownerPage.includes("account_reset_with_key"));
 check("página painel relatórios+período", ownerPage.includes("data-period") && ownerPage.includes("Somente leitura"));
 check("página painel sem CDN", !/fonts\.googleapis|cdn\.|unpkg|jsdelivr/.test(ownerPage));
-check("página painel logout revoga", ownerPage.includes('action: "logout"'));
+check("página painel logout revoga", ownerPage.includes('action:"logout"') || ownerPage.includes('action: "logout"'));
 check("teste do painel existe", existsSync(join(root, "scripts/test-owner-panel.ts")));
 check("deploy do painel documentado", existsSync(join(root, "PAINEL-FASE1-DEPLOY.md")));
+// App Assistec System Fases A+B (31/12/2026): 11 telas sobre o espelho
+// + escrita pela fila de comandos aplicada pelo PC (decisão do Robert:
+// alterar/salvar pelo celular já neste pacote). Venda pelo celular é
+// Fase C; senha/foto nunca entram no comando.
+for (const tela of ["login", "inicio", "os", "osdetalhe", "novaos", "caixa", "clientes", "estoque", "financeiro", "relatorios", "mais"]) {
+  check(`app tela ${tela}`, ownerPage.includes(`id="${tela}"`));
+}
+check("app nome novo", ownerPage.includes("App Assistec System") && !ownerPage.includes("Painel do administrador"));
+check("app salva pela fila", ownerPage.includes("command_create") && ownerPage.includes("command_list"));
+check("app selo aguardando PC", ownerPage.includes("aguardando o PC da loja"));
+check("teste navegável do app existe", existsSync(join(root, "scripts/test-app-assistec.mjs")));
 
 // Etiquetas documento próprio (27/12/2026, POS-58): nunca voltar a
 // imprimir a tela do app; PDF exato no servidor, padrão 40x30 p/ 58mm.
@@ -209,7 +220,7 @@ check("formNum inválido recusa, não vira 0", helpers.includes("Valor inválido
 // A8: desconto maior que o subtotal recusado no servidor nos 4 caminhos.
 check("helper desconto <= subtotal", helpers.includes("assertDiscountWithinSubtotal") && helpers.includes("Desconto maior que o subtotal"));
 for (const [file, nome] of [
-  ["src/lib/actions/cash.ts", "caixa"],
+  ["src/lib/sale-core.ts", "caixa"],
   ["src/lib/actions/quotes.ts", "orçamento"],
   ["src/lib/actions/invoices.ts", "nota"],
   ["src/lib/actions/orders.ts", "OS"],
@@ -231,7 +242,7 @@ check("poda só apaga backup normal", backupTs.includes('b.kind === "backup"'));
 check("troca do restore é rename atômico", mainJs.includes(".restore-tmp") && mainJs.includes("renameSync(tmpPath, dbPath)"));
 // Menores: deliveredAt limpo ao reabrir; mensagem assina a loja.
 const orders = read("src/lib/actions/orders.ts");
-check("deliveredAt limpo ao reabrir", orders.includes("data.deliveredAt = null"));
+check("deliveredAt limpo ao reabrir", read("src/lib/order-status.ts").includes("data.deliveredAt = null"));
 const notify = read("src/lib/notify.ts");
 check("mensagem ao cliente assina a loja", notify.includes("lojaLabel") && !notify.includes("aqui é da Assistec System"));
 check("follow-up passa nome da loja", read("src/app/(app)/follow-up/page.tsx").includes("shopDisplayName(settings?.tradeName"));
@@ -250,7 +261,7 @@ check("custo fora do tracking/painel", !read("src/lib/tracking-payload.ts").incl
 check("PDV atalhos documentados", read("src/components/caixa-pos.tsx").includes("F2 buscar") && read("src/components/caixa-pos.tsx").includes('"F9"'));
 check("PDV desconto sem prompt", !read("src/components/caixa-pos.tsx").includes("prompt(") && read("src/components/caixa-pos.tsx").includes("discountRef"));
 check("PDV busca IMEI", read("src/components/caixa-pos.tsx").includes("imei1") && read("src/app/(app)/caixa/page.tsx").includes("imei1: true"));
-check("pagamento múltiplo validado no servidor", cash.includes("validateSalePayments") && cash.includes("salePayment.create") && metrics.includes("Troco só existe no dinheiro"));
+check("pagamento múltiplo validado no servidor", read("src/lib/sale-core.ts").includes("validateSalePayments") && read("src/lib/sale-core.ts").includes("salePayment.create") && metrics.includes("Troco só existe no dinheiro"));
 check("caixa esperado usa linhas de pagamento", cash.includes("sale.payments.filter") && read("src/app/(app)/caixa/page.tsx").includes("sale.payments.filter"));
 check("financeiro recorrência/parcelas/baixa parcial", read("src/lib/actions/finance.ts").includes("createFinanceEntry") && read("src/lib/actions/finance.ts").includes("settlePayable") && read("src/lib/actions/finance.ts").includes("splitInstallments"));
 check("recebível baixado vira Payment uma vez", read("src/lib/actions/finance.ts").includes("Baixa de recebível"));
@@ -262,6 +273,36 @@ check("aparelho estado/origem/bateria/atacado", schema.includes("batteryHealth")
 check("etiqueta usa IMEI do aparelho", read("src/lib/pdf.ts").includes("item.imei || item.barcode") && read("src/components/labels-client.tsx").includes("p.imei || p.barcode"));
 check("testes fase1 existem", existsSync(join(root, "scripts/test-fase1.ts")) && existsSync(join(root, "scripts/test-migration-v7.mjs")));
 check("fiscal continua desligado na fase1", schema.includes("fiscalEnabled       Boolean @default(false)"));
+
+// App Assistec System Fases B+C+D (31/12/2026): fila de comandos,
+// venda pelo celular, funcionário com permissões e push. PC é a fonte
+// da verdade; comando nunca carrega senha/foto/CPF/IMEI/custo.
+const filaMigration = read("supabase/migrations/20261231-assistec-nuvem-app-fila.sql");
+check("migração fila RLS sem policy", filaMigration.includes("owner_commands") && filaMigration.includes("enable row level security") && !/create policy/i.test(filaMigration));
+check("migração fila idempotente", filaMigration.includes("unique (license_id, client_id)"));
+check("migração fila tipos canônicos", ["create_order", "update_order_status", "add_order_note", "create_sale"].every((t) => filaMigration.includes(`'${t}'`)));
+check("migração funcionário permissões", filaMigration.includes("permissions jsonb") && filaMigration.includes("owner_accounts_license_email_idx"));
+check("migração push RLS sem policy", filaMigration.includes("owner_push_subscriptions") && filaMigration.includes("revoke all on public.owner_push_subscriptions"));
+for (const action of ["command_create", "command_list", "command_pull", "command_ack", "push_subscribe", "push_unsubscribe", "account_deactivate"]) {
+  check(`edge action ${action}`, ownerEdge.includes(`"${action}"`));
+}
+check("edge whitelist de comando", ownerEdge.includes("sanitizeCommandPayload") && ownerEdge.includes("COMMAND_ALIASES"));
+check("edge comando sem senha/foto", !/unlockCode|photo:|document:/.test(ownerEdge.split("sanitizeCommandPayload")[1].split("sanitizeCommandResult")[0]));
+check("edge venda valida soma/desconto", ownerEdge.includes("Os pagamentos não somam o total") && ownerEdge.includes("desconto é maior que o valor dos itens"));
+check("edge funcionário permissão por comando", ownerEdge.includes("COMMAND_PERMISSION") && ownerEdge.includes("applyPermissionsToSnapshot"));
+check("edge push VAPID só por secret", ownerEdge.includes("VAPID_PRIVATE_KEY") && ownerEdge.includes("aes128gcm") && !/VAPID_PRIVATE_KEY\s*=\s*"/.test(ownerEdge));
+const ownerCommands = read("src/lib/owner-commands.ts");
+check("PC puxa/aplica/confirma fila", ownerCommands.includes("command_pull") && ownerCommands.includes("command_ack") && ownerCommands.includes("owner-commands-applied.json"));
+check("PC conflito recusa com motivo", ownerCommands.includes("já mudou no PC") && ownerCommands.includes("CommandRejected"));
+check("PC venda caixa fechado recusa", ownerCommands.includes("caixa está fechado") && ownerCommands.includes("createSaleCore"));
+check("status compartilhado balcão/app", read("src/lib/actions/orders.ts").includes("applyWorkOrderStatus") && ownerCommands.includes("applyWorkOrderStatus"));
+check("venda compartilhada PDV/app", cash.includes("createSaleCore") && read("src/lib/sale-core.ts").includes("stock: { gte: line.qty }"));
+check("overlay sincronização existe", existsSync(join(root, "src/components/app-sync-overlay.tsx")) && read("src/components/app-sync-overlay.tsx").includes("Sincronizando com a nuvem"));
+check("rota app-sync exige sessão", read("src/app/api/app-sync/route.ts").includes("getSession"));
+check("layout monta overlay e fila", read("src/app/(app)/layout.tsx").includes("AppSyncOverlay") && read("src/app/(app)/layout.tsx").includes("startAppSyncOnOpen"));
+check("funcionário só ADMIN no PC", read("src/lib/actions/system.ts").includes("deactivateAppEmployeeAction") && read("src/components/system-cards.tsx").includes("Funcionário no app"));
+check("teste da fila existe", existsSync(join(root, "scripts/test-app-commands.ts")));
+
 
 if (failures) {
   console.error(`\n${failures} check(s) de regressão falharam.`);

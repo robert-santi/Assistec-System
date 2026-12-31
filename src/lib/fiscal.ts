@@ -5,7 +5,12 @@ import zlib from "zlib";
 import { prisma } from "./prisma";
 import { dataDir } from "./license";
 import { writePrivateFileSync } from "./secure-file";
-import { productFiscalIssues, resolveFiscalItem, validRecipientDocument } from "./fiscal-product";
+import {
+  productFiscalIssues,
+  resolveFiscalItem,
+  translateFiscalProviderError,
+  validRecipientDocument,
+} from "./fiscal-product";
 
 // Módulo fiscal opcional (desligado por padrão, homologação primeiro).
 // NF-e/NFC-e de vendas via Fiscal Contora atrás de interface trocável;
@@ -177,7 +182,7 @@ async function contoraFetch(
       (json.message as string) ||
       (json.error as string) ||
       `Contora respondeu ${res.status}.`;
-    throw new Error(msg);
+    throw new Error(translateFiscalProviderError(msg));
   }
   return json;
 }
@@ -202,11 +207,14 @@ function contoraStatus(data: Record<string, unknown>): FiscalIssueResult {
         ? String(data.chave)
         : undefined,
     protocol: data.protocol ? String(data.protocol) : undefined,
-    rejectionReason:
-      (data.rejection_reason as string) ||
-      (data.error_message as string) ||
-      (data.message as string) ||
-      undefined,
+    rejectionReason: (() => {
+      const raw =
+        (data.rejection_reason as string) ||
+        (data.error_message as string) ||
+        (data.message as string) ||
+        undefined;
+      return raw ? translateFiscalProviderError(raw) : undefined;
+    })(),
   };
 }
 

@@ -56,6 +56,7 @@ export const ORIGIN = {
   TELEFONE: "Telefone",
   TERCEIRO: "Terceiro / assistência",
   SITE: "Site",
+  APP: "App (celular)",
 } as const;
 
 export const DEVICE_TYPES = {

@@ -44,6 +44,41 @@
 // pelo dono numa fase seguinte). Login/acesso geram trilha de auditoria
 // (owner_audit_log, sem email cru nem segredo).
 //
+// Fases B+C+D do App Assistec System (31/12/2026) — fila de comandos,
+// venda pelo celular, funcionários com permissões e push:
+// - { action: "command_create", session, command: { clientId, type,
+//     payload, baseUpdatedAt? } } — dono pode tudo; funcionário só o
+//     que a permissão dele libera. Tipos (canônicos da página):
+//     create_customer, create_order, update_order_status,
+//     add_order_note, create_sale (Fase C: venda aplicada
+//     pelo PC no caixa aberto, com baixa de estoque). Idempotente por
+//     (license_id, client_id): reenvio devolve o comando existente.
+// - { action: "command_list", session } — últimos 50 da loja, para o
+//     app mostrar "aguardando o PC da loja" / aplicado / recusado.
+// - { action: "command_pull", licenseKey, deviceHash } — o PC puxa os
+//     pendentes (mais antigos primeiro, teto 50).
+// - { action: "command_ack", licenseKey, deviceHash, results:
+//     [{ id, status: "applied"|"rejected", reason?, result? }] } — o PC
+//     confirma o que aplicou/recusou; só mexe em pendente da própria
+//     licença. O PC é a fonte da verdade: comando nunca altera dado
+//     direto na nuvem, e conflito (ex.: OS já mudou no PC) volta como
+//     recusa com motivo, nunca sobrescreve em silêncio.
+// - account_register (pelo app da loja, ADMIN local) aceita role
+//   "funcionario" + permissions {os, clientes, estoque, vendas,
+//   financeiro}: conta própria do app, sem subir senha/hash local.
+//   login_email aceita funcionário ativo; dashboard dele vem filtrado
+//   no servidor (sem financeiro, sem caixa/relatório de dinheiro).
+// - { action: "push_config" | "push_subscribe" | "push_unsubscribe",
+//     session, ... } — inscrição Web Push do aparelho. O envio (comando
+//     aplicado/recusado no ack, OS pronta no sync) usa VAPID dos
+//     secrets da função (VAPID_PUBLIC_KEY/PRIVATE_KEY/SUBJECT); sem
+//     eles, nada é enviado e o app segue normal. A chave privada nunca
+//     vai para o repo nem para a página.
+// Payload de comando é whitelist estrita por tipo: senha do aparelho,
+// foto, CPF/documento, IMEI/série e custo nunca entram — campo fora da
+// whitelist é descartado antes de gravar (migration
+// 20261231-assistec-nuvem-app-fila.sql, tabela owner_commands).
+//
 // O snapshot é sanitizado com whitelist antes de gravar e de novo na
 // saída: sem foto, sem CPF/documento, sem IMEI/série, sem senha do
 // aparelho, sem defeito e sem custo de produto. As tabelas owner_shops e
@@ -117,6 +152,89 @@ const MOVEMENT_TYPES = new Set([
   "ENTRADA",
   "SAIDA",
   "PAGAMENTO",
+  "OUTRO",
+]);
+
+// Nomes canônicos são os da página do app; os aliases antigos são
+// aceitos na entrada e normalizados antes de gravar.
+const COMMAND_TYPES = new Set([
+  "create_customer",
+  "create_order",
+  "update_order_status",
+  "add_order_note",
+  "create_sale",
+]);
+const COMMAND_ALIASES: Record<string, string> = {
+  create_work_order: "create_order",
+  set_os_status: "update_order_status",
+  add_os_note: "add_order_note",
+};
+function normalizeCommandType(type: string): string {
+  return COMMAND_ALIASES[type] || type;
+}
+// Formas que o PDV aceita numa venda (mesmas de validateSalePayments
+// no programa): venda pelo celular não inventa forma nova.
+const SALE_PAYMENT_METHODS = new Set(["DINHEIRO", "PIX", "CREDITO", "DEBITO"]);
+const MAX_SALE_ITEMS = 50;
+const MAX_SALE_PAYMENTS = 6;
+
+// Permissões do funcionário no app (Fase D). Dono tem todas, sempre.
+const PERMISSION_KEYS = ["os", "clientes", "estoque", "vendas", "financeiro"] as const;
+type Permissions = Record<(typeof PERMISSION_KEYS)[number], boolean>;
+const ALL_PERMISSIONS: Permissions = {
+  os: true,
+  clientes: true,
+  estoque: true,
+  vendas: true,
+  financeiro: true,
+};
+const NO_PERMISSIONS: Permissions = {
+  os: false,
+  clientes: false,
+  estoque: false,
+  vendas: false,
+  financeiro: false,
+};
+
+function sanitizePermissions(raw: unknown): Permissions {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as Record<string, unknown>
+    : {};
+  const out = { ...NO_PERMISSIONS };
+  for (const key of PERMISSION_KEYS) out[key] = r[key] === true;
+  return out;
+}
+
+// Qual permissão cada comando exige do funcionário (dono ignora).
+const COMMAND_PERMISSION: Record<string, (typeof PERMISSION_KEYS)[number]> = {
+  create_customer: "clientes",
+  create_order: "os",
+  update_order_status: "os",
+  add_order_note: "os",
+  create_sale: "vendas",
+};
+
+// A página lê finance/reports/values; o servidor guarda
+// os/clientes/estoque/vendas/financeiro. Devolve os dois vocabulários.
+function permissionsForPage(permissions: Permissions): Record<string, boolean> {
+  return {
+    ...permissions,
+    finance: permissions.financeiro,
+    reports: permissions.financeiro,
+    values: permissions.financeiro,
+  };
+}
+const COMMAND_CLIENT_ID_RE = /^[A-Za-z0-9._:-]{8,80}$/;
+const MAX_COMMANDS = 50;
+
+const DEVICE_TYPES = new Set([
+  "CELULAR",
+  "TABLET",
+  "NOTEBOOK",
+  "DESKTOP",
+  "ALL_IN_ONE",
+  "CONSOLE",
+  "SMARTWATCH",
   "OUTRO",
 ]);
 
@@ -925,14 +1043,38 @@ type OwnerAccount = {
   role: string;
   active: boolean;
   plan: string;
+  permissions?: unknown;
   updated_at: string;
 };
 
-const ACCOUNT_SELECT = "license_id,email,password_hash,role,active,plan,updated_at";
+const ACCOUNT_SELECT =
+  "license_id,email,password_hash,role,active,plan,permissions,updated_at";
 
-async function getAccountByLicense(licenseId: string): Promise<OwnerAccount | null> {
+// Fase D: a loja tem dono + funcionários (uma linha por email). A conta
+// do dono é a de role 'dono'; funcionário nunca vira dono por aqui.
+async function getAccountsByLicense(licenseId: string): Promise<OwnerAccount[]> {
   const res = await restFetch(
-    `owner_accounts?license_id=eq.${licenseId}&select=${ACCOUNT_SELECT}&limit=1`,
+    `owner_accounts?license_id=eq.${licenseId}&select=${ACCOUNT_SELECT}&limit=50`,
+    { method: "GET" },
+  );
+  if (!res.ok) throw new Error(`owner account lookup failed ${res.status}`);
+  const rows = await res.json() as OwnerAccount[];
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function getOwnerAccount(licenseId: string): Promise<OwnerAccount | null> {
+  const accounts = await getAccountsByLicense(licenseId);
+  return accounts.find((a) => a.role === "dono") || null;
+}
+
+async function getAccountByLicenseEmail(
+  licenseId: string,
+  email: string,
+): Promise<OwnerAccount | null> {
+  const res = await restFetch(
+    `owner_accounts?license_id=eq.${licenseId}&email=eq.${
+      encodeURIComponent(email)
+    }&select=${ACCOUNT_SELECT}&limit=1`,
     { method: "GET" },
   );
   if (!res.ok) throw new Error(`owner account lookup failed ${res.status}`);
@@ -955,8 +1097,10 @@ async function upsertAccount(
   email: string,
   passwordHash: string,
   plan: string,
+  role: string = "dono",
+  permissions: Permissions = ALL_PERMISSIONS,
 ): Promise<void> {
-  const res = await restFetch("owner_accounts?on_conflict=license_id", {
+  const res = await restFetch("owner_accounts?on_conflict=license_id,email", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -966,13 +1110,22 @@ async function upsertAccount(
       license_id: licenseId,
       email,
       password_hash: passwordHash,
-      role: "dono",
+      role,
       active: true,
       plan,
+      permissions: role === "dono" ? ALL_PERMISSIONS : permissions,
       updated_at: new Date().toISOString(),
     }),
   });
   if (!res.ok) throw new Error(`owner account save failed ${res.status}`);
+}
+
+async function deleteAccount(licenseId: string, email: string): Promise<void> {
+  const res = await restFetch(
+    `owner_accounts?license_id=eq.${licenseId}&email=eq.${encodeURIComponent(email)}`,
+    { method: "DELETE", headers: { Prefer: "return=minimal" } },
+  );
+  if (!res.ok) throw new Error(`owner account delete failed ${res.status}`);
 }
 
 // Sessão opaca: o navegador guarda o token; o banco guarda só o hash.
@@ -982,6 +1135,7 @@ async function createPanelSession(
   licenseId: string,
   role: string,
   loginMethod: string,
+  accountEmail: string = "",
 ): Promise<{ session: string; expiresAt: string }> {
   const token = `ps1.${base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)))}`;
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
@@ -992,6 +1146,7 @@ async function createPanelSession(
       token_hash: await sha256Hex(token),
       license_id: licenseId,
       role,
+      account_email: accountEmail || null,
       login_method: loginMethod,
       expires_at: expiresAt,
       ip_hash: (await sha256Hex(`ip:${clientIp(req)}`)).slice(0, 32),
@@ -1004,6 +1159,9 @@ async function createPanelSession(
 type ResolvedSession = {
   licenseId: string;
   role: string;
+  // Email da conta do app ("" = login por chave/HMAC antigo = dono).
+  email: string;
+  permissions: Permissions;
   loginMethod: string;
   sessionId: string | null; // null = sessão HMAC antiga (sem revogação)
 };
@@ -1013,7 +1171,7 @@ async function resolveSession(session: unknown): Promise<ResolvedSession | null>
     if (session.length > 128) return null;
     const tokenHash = await sha256Hex(session);
     const res = await restFetch(
-      `owner_sessions?token_hash=eq.${tokenHash}&select=id,license_id,role,login_method,expires_at,revoked_at&limit=1`,
+      `owner_sessions?token_hash=eq.${tokenHash}&select=id,license_id,role,account_email,login_method,expires_at,revoked_at&limit=1`,
       { method: "GET" },
     );
     if (!res.ok) throw new Error(`owner session lookup failed ${res.status}`);
@@ -1024,10 +1182,33 @@ async function resolveSession(session: unknown): Promise<ResolvedSession | null>
     const exp = typeof row.expires_at === "string" ? new Date(row.expires_at).getTime() : 0;
     if (!exp || exp <= Date.now()) return null;
     if (!UUID_RE.test(String(row.license_id || ""))) return null;
+    const licenseId = String(row.license_id).toLowerCase();
+    const email = typeof row.account_email === "string"
+      ? row.account_email.toLowerCase()
+      : "";
+    // Papel e permissões frescos da conta: funcionário desativado ou
+    // com permissão retirada perde o acesso na hora, sem esperar a
+    // sessão vencer. Sessão sem email é login por chave = dono.
+    if (email) {
+      const account = await getAccountByLicenseEmail(licenseId, email);
+      if (!account || !account.active) return null;
+      return {
+        licenseId,
+        role: account.role,
+        email,
+        permissions: account.role === "dono"
+          ? ALL_PERMISSIONS
+          : sanitizePermissions(account.permissions),
+        loginMethod: typeof row.login_method === "string" ? row.login_method : "email",
+        sessionId: typeof row.id === "string" ? row.id : null,
+      };
+    }
     return {
-      licenseId: String(row.license_id).toLowerCase(),
-      role: typeof row.role === "string" ? row.role : "dono",
-      loginMethod: typeof row.login_method === "string" ? row.login_method : "email",
+      licenseId,
+      role: "dono",
+      email: "",
+      permissions: ALL_PERMISSIONS,
+      loginMethod: typeof row.login_method === "string" ? row.login_method : "chave",
       sessionId: typeof row.id === "string" ? row.id : null,
     };
   }
@@ -1035,7 +1216,30 @@ async function resolveSession(session: unknown): Promise<ResolvedSession | null>
   // (máx. 4h); o próximo login já nasce revogável.
   const licenseId = await verifySession(session);
   if (!licenseId) return null;
-  return { licenseId, role: "dono", loginMethod: "chave", sessionId: null };
+  return {
+    licenseId,
+    role: "dono",
+    email: "",
+    permissions: permissionsForPage(ALL_PERMISSIONS),
+    loginMethod: "chave",
+    sessionId: null,
+  };
+}
+
+// Derruba só as sessões de uma conta (troca de senha do funcionário
+// não expulsa o dono, e vice-versa o dono derruba tudo no cadastro dele).
+async function revokeSessionsFor(licenseId: string, email: string): Promise<void> {
+  const res = await restFetch(
+    `owner_sessions?license_id=eq.${licenseId}&account_email=eq.${
+      encodeURIComponent(email)
+    }&revoked_at=is.null`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ revoked_at: new Date().toISOString() }),
+    },
+  );
+  if (!res.ok) throw new Error(`owner session revoke failed ${res.status}`);
 }
 
 async function revokeAllSessions(licenseId: string): Promise<void> {
@@ -1108,7 +1312,11 @@ async function authorizeShopDevice(
 
 
 // ---- Ações --------------------------------------------------------------------
-// Conta do dono criada/atualizada a partir do app da loja (ADMIN local).
+// Conta do dono OU de funcionário criada/atualizada a partir do app da
+// loja (ADMIN local; a prova é licença+aparelho). Funcionário ganha
+// email/senha PRÓPRIOS do app e permissões — a senha/hash local dele
+// nunca sobe. Só existe UM dono por loja: cadastrar dono com email novo
+// substitui o dono anterior.
 async function handleAccountRegister(
   req: Request,
   body: Record<string, unknown>,
@@ -1128,15 +1336,42 @@ async function handleAccountRegister(
   if (!(await rateAllowed(`owner_account:license:${auth.licenseId}`, 30, 3600))) {
     return rateLimited();
   }
-  const existing = await getAccountByLicense(auth.licenseId);
+  const role = body.role === "funcionario" ? "funcionario" : "dono";
+  const permissions = role === "dono"
+    ? ALL_PERMISSIONS
+    : sanitizePermissions(body.permissions);
+  const accounts = await getAccountsByLicense(auth.licenseId);
+  const existing = accounts.find((a) => a.email === email) || null;
+  // Um email, um papel: funcionário não usa o email do dono (e o dono
+  // não "rebaixa" funcionário pelo mesmo email sem trocar o email).
+  if (existing && existing.role !== role) {
+    return json(
+      {
+        ok: false,
+        reason: "email_in_use",
+        message: existing.role === "dono"
+          ? "Esse email já é o acesso do dono. Use outro email para o funcionário."
+          : "Esse email já é de um funcionário. Use outro email para o dono.",
+      },
+      409,
+    );
+  }
+  if (role === "dono") {
+    const previousOwner = accounts.find((a) => a.role === "dono" && a.email !== email);
+    if (previousOwner) await deleteAccount(auth.licenseId, previousOwner.email);
+  }
   await upsertAccount(
     auth.licenseId,
     email,
     await hashPanelPassword(body.password),
     String(auth.payload.p || "completo"),
+    role,
+    permissions,
   );
-  // Trocar email/senha derruba quem estava dentro do painel.
-  await revokeAllSessions(auth.licenseId);
+  // Trocar a senha derruba as sessões daquela conta; trocar a do dono
+  // derruba todas (comportamento da Fase 1: vazou, expulsa todo mundo).
+  if (role === "dono") await revokeAllSessions(auth.licenseId);
+  else await revokeSessionsFor(auth.licenseId, email);
   await audit(
     req,
     existing ? "account_updated" : "account_created",
@@ -1144,7 +1379,7 @@ async function handleAccountRegister(
     email,
     "app",
   );
-  return json({ ok: true, email });
+  return json({ ok: true, email, role, permissions: permissionsForPage(permissions) });
 }
 
 async function handleAccountStatus(
@@ -1156,13 +1391,65 @@ async function handleAccountStatus(
   }
   const auth = await authorizeShopDevice(body);
   if (!auth.ok) return auth.response;
-  const account = await getAccountByLicense(auth.licenseId);
+  const accounts = await getAccountsByLicense(auth.licenseId);
+  const owner = accounts.find((a) => a.role === "dono") || null;
   return json({
     ok: true,
-    registered: Boolean(account),
-    email: account ? account.email : "",
-    role: account ? account.role : "dono",
+    registered: Boolean(owner),
+    email: owner ? owner.email : "",
+    role: "dono",
+    // Lista para a tela do PC mostrar quem tem acesso ao app (sem hash).
+    accounts: accounts.map((a) => ({
+      email: a.email,
+      role: a.role,
+      active: a.active,
+      permissions: permissionsForPage(
+        a.role === "dono" ? ALL_PERMISSIONS : sanitizePermissions(a.permissions),
+      ),
+    })),
   });
+}
+
+// Desativa um funcionário: não entra mais e as sessões dele caem. O
+// dono não é desativado por aqui (troca-se email/senha no cadastro).
+async function handleAccountDeactivate(
+  req: Request,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  if (!(await rateAllowed(await ipRateKey("owner_account", req), 120, 3600))) {
+    return rateLimited();
+  }
+  const email = normalizeEmail(body.email);
+  if (!isValidEmail(email)) {
+    return json({ ok: false, reason: "invalid_email" }, 400);
+  }
+  const auth = await authorizeShopDevice(body);
+  if (!auth.ok) return auth.response;
+  const account = await getAccountByLicenseEmail(auth.licenseId, email);
+  if (!account || account.role !== "funcionario") {
+    return json(
+      {
+        ok: false,
+        reason: "not_found",
+        message: "Funcionário não encontrado com esse email no app.",
+      },
+      404,
+    );
+  }
+  const res = await restFetch(
+    `owner_accounts?license_id=eq.${auth.licenseId}&email=eq.${
+      encodeURIComponent(email)
+    }`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ active: false, updated_at: new Date().toISOString() }),
+    },
+  );
+  if (!res.ok) throw new Error(`owner account deactivate failed ${res.status}`);
+  await revokeSessionsFor(auth.licenseId, email);
+  await audit(req, "account_deactivated", auth.licenseId, email, "app");
+  return json({ ok: true, email });
 }
 
 // Derruba todas as sessões: pelo app (licença+aparelho) ou pelo próprio
@@ -1254,7 +1541,7 @@ async function handleLoginEmail(
   }
   const account = matches[0];
   const licenseId = account.license_id.toLowerCase();
-  if (!account.active || account.role !== "dono") {
+  if (!account.active) {
     await audit(req, "login_fail", licenseId, email, "email");
     return invalidCredentials();
   }
@@ -1295,9 +1582,26 @@ async function handleLoginEmail(
       403,
     );
   }
-  const { session, expiresAt } = await createPanelSession(req, licenseId, "dono", "email");
+  const permissions = account.role === "dono"
+    ? ALL_PERMISSIONS
+    : sanitizePermissions(account.permissions);
+  const { session, expiresAt } = await createPanelSession(
+    req,
+    licenseId,
+    account.role,
+    "email",
+    email,
+  );
   await audit(req, "login_ok", licenseId, email, "email");
-  return json({ ok: true, session, expiresAt, shopName, role: "dono" });
+  return json({
+    ok: true,
+    session,
+    expiresAt,
+    shopName,
+    role: account.role,
+    email,
+    permissions: permissionsForPage(permissions),
+  });
 }
 
 // Recuperação pela chave de ativação, direto no painel: define email/senha
@@ -1343,7 +1647,7 @@ async function handleResetWithKey(
   if (validated.licenseId !== (parsed.payload.id as string).toLowerCase()) {
     return json({ ok: false, reason: "not_found" }, 403);
   }
-  const existing = await getAccountByLicense(validated.licenseId);
+  const existing = await getOwnerAccount(validated.licenseId);
   const email = normalizeEmail(body.email) || (existing ? existing.email : "");
   if (!isValidEmail(email)) {
     return json(
@@ -1354,6 +1658,14 @@ async function handleResetWithKey(
       },
       400,
     );
+  }
+  // Um dono só: dono anterior com outro email sai (quem tem a chave
+  // manda); funcionário com o mesmo email vira o dono novo.
+  const accounts = await getAccountsByLicense(validated.licenseId);
+  for (const account of accounts) {
+    if (account.role === "dono" && account.email !== email) {
+      await deleteAccount(validated.licenseId, account.email);
+    }
   }
   await upsertAccount(
     validated.licenseId,
@@ -1387,6 +1699,855 @@ async function handleLogout(
   return json({ ok: true });
 }
 
+
+
+// ---- Fila de comandos do app (Fases B+C) ------------------------------------
+// O celular pede, o PC aplica. Payload whitelist estrita por tipo:
+// senha do aparelho, foto, CPF/documento, IMEI/série e custo nunca
+// entram — campo fora da whitelist é descartado, não gravado.
+type CommandPayloadResult =
+  | { ok: true; payload: Record<string, unknown> }
+  | { ok: false; message: string };
+
+function invalidCommand(message: string): CommandPayloadResult {
+  return { ok: false, message };
+}
+
+function sanitizeCommandPayload(
+  type: string,
+  raw: unknown,
+  baseUpdatedAt?: unknown,
+): CommandPayloadResult {
+  const p = asRecord(raw);
+  if (type === "create_customer") {
+    const name = cleanText(p.name, 120);
+    const phone = cleanPhone(p.phone);
+    if (name.length < 2) return invalidCommand("Informe o nome do cliente.");
+    if (phone.replace(/\D/g, "").length < 8) {
+      return invalidCommand("Informe o telefone do cliente com DDD.");
+    }
+    return { ok: true, payload: { name, phone } };
+  }
+  if (type === "create_order") {
+    const customerName = cleanText(p.customerName, 120);
+    const customerPhone = cleanPhone(p.customerPhone);
+    // Página manda deviceBrand/deviceModel (marca e/ou modelo).
+    const brand = cleanText(p.deviceBrand ?? p.brand, 60);
+    const model = cleanText(p.deviceModel ?? p.model, 80);
+    const deviceTypeRaw = typeof p.deviceType === "string"
+      ? p.deviceType.trim().toUpperCase()
+      : "";
+    const reportedIssue = cleanText(p.reportedIssue, 1000);
+    if (customerName.length < 2) return invalidCommand("Informe o nome do cliente.");
+    if (!brand && !model) {
+      return invalidCommand("Informe marca e/ou modelo do aparelho.");
+    }
+    if (!reportedIssue) return invalidCommand("Informe o defeito relatado pelo cliente.");
+    let total = 0;
+    if (p.total !== undefined && p.total !== null && p.total !== "") {
+      const n = typeof p.total === "number" ? p.total : Number(p.total);
+      if (!Number.isFinite(n) || n < 0) {
+        return invalidCommand("O valor da OS não pode ser negativo.");
+      }
+      total = cleanMoney(n);
+    }
+    return {
+      ok: true,
+      payload: {
+        customerName,
+        ...(customerPhone ? { customerPhone } : {}),
+        deviceBrand: brand,
+        deviceModel: model,
+        deviceType: DEVICE_TYPES.has(deviceTypeRaw) ? deviceTypeRaw : "CELULAR",
+        reportedIssue,
+        ...(total > 0 ? { total } : {}),
+        ...(cleanIsoDate(p.forecastAt)
+          ? { forecastAt: cleanIsoDate(p.forecastAt) }
+          : {}),
+      },
+    };
+  }
+  if (type === "update_order_status") {
+    // Página: { orderId, orderCode, status } + baseUpdatedAt no nível
+    // do command (quando o celular viu a OS). baseStatus é opcional
+    // (contrato antigo); o PC usa o que vier para detectar conflito.
+    const orderId = cleanText(p.orderId ?? p.osId, 64);
+    const orderCode = cleanText(p.orderCode ?? p.osCode, 32);
+    const status = typeof p.status === "string" ? p.status.trim().toUpperCase() : "";
+    const baseStatus = typeof p.baseStatus === "string"
+      ? p.baseStatus.trim().toUpperCase()
+      : "";
+    if (!orderId && !orderCode) return invalidCommand("Informe qual OS mudar.");
+    if (!OS_STATUSES.has(status)) return invalidCommand("Status da OS inválido.");
+    if (baseStatus && !OS_STATUSES.has(baseStatus)) {
+      return invalidCommand("Atualize a lista de OS no app e tente de novo.");
+    }
+    return {
+      ok: true,
+      payload: {
+        orderId,
+        orderCode,
+        status,
+        ...(baseStatus ? { baseStatus } : {}),
+        baseUpdatedAt: cleanIsoDate(baseUpdatedAt ?? p.baseUpdatedAt),
+      },
+    };
+  }
+  if (type === "add_order_note") {
+    const orderId = cleanText(p.orderId ?? p.osId, 64);
+    const orderCode = cleanText(p.orderCode ?? p.osCode, 32);
+    const note = cleanText(p.note, 1000);
+    if (!orderId && !orderCode) return invalidCommand("Informe qual OS anotar.");
+    if (!note) return invalidCommand("Escreva a anotação.");
+    return { ok: true, payload: { orderId, orderCode, note } };
+  }
+  if (type === "create_sale") {
+    const rawItems = Array.isArray(p.items) ? p.items : [];
+    if (!rawItems.length || rawItems.length > MAX_SALE_ITEMS) {
+      return invalidCommand("A venda precisa de pelo menos um item.");
+    }
+    const items: Array<Record<string, unknown>> = [];
+    let subtotal = 0;
+    for (const rawItem of rawItems) {
+      const item = asRecord(rawItem);
+      const productId = cleanText(item.productId, 64);
+      const description = cleanText(item.description, 120);
+      const qtyRaw = typeof item.qty === "number" ? item.qty : Number(item.qty);
+      const priceRaw = typeof item.unitPrice === "number"
+        ? item.unitPrice
+        : Number(item.unitPrice);
+      if (!description) return invalidCommand("Item da venda sem descrição.");
+      if (!Number.isFinite(qtyRaw) || qtyRaw <= 0 || qtyRaw > 10_000) {
+        return invalidCommand("Quantidade inválida num item da venda.");
+      }
+      if (!Number.isFinite(priceRaw) || priceRaw < 0) {
+        return invalidCommand("Preço inválido num item da venda.");
+      }
+      const qty = Math.round(qtyRaw * 1000) / 1000;
+      const unitPrice = cleanMoney(priceRaw);
+      subtotal += qty * unitPrice;
+      items.push({ productId, description, qty, unitPrice });
+    }
+    subtotal = Math.round(subtotal * 100) / 100;
+    let discount = 0;
+    if (p.discount !== undefined && p.discount !== null && p.discount !== "") {
+      const n = typeof p.discount === "number" ? p.discount : Number(p.discount);
+      if (!Number.isFinite(n) || n < 0) {
+        return invalidCommand("O desconto não pode ser negativo.");
+      }
+      discount = cleanMoney(n);
+    }
+    if (discount > subtotal + 0.005) {
+      return invalidCommand("O desconto é maior que o valor dos itens.");
+    }
+    discount = Math.min(discount, subtotal);
+    const total = Math.round((subtotal - discount) * 100) / 100;
+    const rawPayments = Array.isArray(p.payments) ? p.payments : [];
+    if (rawPayments.length > MAX_SALE_PAYMENTS) {
+      return invalidCommand("Formas de pagamento demais numa venda só.");
+    }
+    const payments: Array<Record<string, unknown>> = [];
+    const seenMethods = new Set<string>();
+    let paid = 0;
+    for (const rawPayment of rawPayments) {
+      const payment = asRecord(rawPayment);
+      const method = typeof payment.method === "string"
+        ? payment.method.trim().toUpperCase()
+        : "";
+      const amountRaw = typeof payment.amount === "number"
+        ? payment.amount
+        : Number(payment.amount);
+      if (!SALE_PAYMENT_METHODS.has(method)) {
+        return invalidCommand("Forma de pagamento inválida na venda.");
+      }
+      if (seenMethods.has(method)) {
+        return invalidCommand("Junte os valores da mesma forma numa linha só.");
+      }
+      if (!Number.isFinite(amountRaw) || amountRaw <= 0) {
+        return invalidCommand("Valor de pagamento inválido na venda.");
+      }
+      seenMethods.add(method);
+      const amount = cleanMoney(amountRaw);
+      paid += amount;
+      payments.push({ method, amount });
+    }
+    paid = Math.round(paid * 100) / 100;
+    if (Math.abs(paid - total) > 0.01) {
+      return invalidCommand(
+        "Os pagamentos não somam o total da venda. Confira os valores.",
+      );
+    }
+    return { ok: true, payload: { items, discount, payments } };
+  }
+  return invalidCommand("Tipo de comando inválido.");
+}
+
+// Resultado que o PC devolve no ack: só ids/código/números mínimos.
+function sanitizeCommandResult(raw: unknown): Record<string, unknown> | null {
+  const r = asRecord(raw);
+  if (Object.keys(r).length === 0) return null;
+  const out: Record<string, unknown> = {};
+  for (const key of ["customerId", "osId", "osCode", "saleId", "saleCode", "status"]) {
+    const value = cleanText(r[key], 64);
+    if (value) out[key] = value;
+  }
+  if (typeof r.reused === "boolean") out.reused = r.reused;
+  if (typeof r.total === "number" && Number.isFinite(r.total)) {
+    out.total = cleanMoney(r.total);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+const COMMAND_SELECT =
+  "id,license_id,client_id,type,payload,status,reason,result,created_by,created_at,applied_at";
+
+function commandSummary(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: String(row.id || ""),
+    clientId: String(row.client_id || ""),
+    type: String(row.type || ""),
+    status: String(row.status || "pending"),
+    createdAt: cleanIsoDate(row.created_at),
+  };
+}
+
+async function findCommandByClientId(
+  licenseId: string,
+  clientId: string,
+): Promise<Record<string, unknown> | null> {
+  const res = await restFetch(
+    `owner_commands?license_id=eq.${licenseId}&client_id=eq.${
+      encodeURIComponent(clientId)
+    }&select=${COMMAND_SELECT}&limit=1`,
+    { method: "GET" },
+  );
+  if (!res.ok) throw new Error(`owner command lookup failed ${res.status}`);
+  const rows = await res.json() as Array<Record<string, unknown>>;
+  return Array.isArray(rows) && rows.length ? rows[0] : null;
+}
+
+async function handleCommandCreate(
+  req: Request,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  if (!(await rateAllowed(await ipRateKey("owner_command", req), 600, 3600))) {
+    return rateLimited();
+  }
+  const resolved = await resolveSession(body.session);
+  if (!resolved) return json({ ok: false, reason: "session_expired" }, 401);
+  if (!(await rateAllowed(`owner_command:license:${resolved.licenseId}`, 300, 3600))) {
+    return rateLimited();
+  }
+  const licenseStatus = await panelLicenseStatus(resolved.licenseId);
+  if (licenseStatus === "revoked") {
+    return json({ ok: false, reason: "session_expired" }, 401);
+  }
+  if (licenseStatus === "unknown") {
+    return json({ ok: false, reason: "server_error" }, 502);
+  }
+  const command = asRecord(body.command);
+  const clientId = typeof command.clientId === "string" ? command.clientId.trim() : "";
+  const type = normalizeCommandType(
+    typeof command.type === "string" ? command.type.trim() : "",
+  );
+  if (!COMMAND_CLIENT_ID_RE.test(clientId) || !COMMAND_TYPES.has(type)) {
+    return json(
+      {
+        ok: false,
+        reason: "invalid_command",
+        message: "Pedido inválido. Atualize o app e tente de novo.",
+      },
+      400,
+    );
+  }
+  // Funcionário só pede o que a permissão dele libera (dono pode tudo).
+  if (resolved.role !== "dono" && !resolved.permissions[COMMAND_PERMISSION[type]]) {
+    return json(
+      {
+        ok: false,
+        reason: "forbidden",
+        message: "Seu acesso no app não libera esta ação. Fale com o dono da loja.",
+      },
+      403,
+    );
+  }
+  const sanitized = sanitizeCommandPayload(type, command.payload, command.baseUpdatedAt);
+  if (!sanitized.ok) {
+    return json(
+      { ok: false, reason: "invalid_command", message: sanitized.message },
+      400,
+    );
+  }
+  // Idempotente: reenvio do mesmo clientId devolve o comando existente.
+  const existing = await findCommandByClientId(resolved.licenseId, clientId);
+  if (existing) {
+    return json({ ok: true, command: { ...commandSummary(existing), payload: sanitized.payload } });
+  }
+  const res = await restFetch("owner_commands", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify({
+      license_id: resolved.licenseId,
+      client_id: clientId,
+      type,
+      payload: sanitized.payload,
+      status: "pending",
+      created_by: resolved.email || "dono",
+    }),
+  });
+  if (!res.ok) {
+    // Corrida entre dois envios iguais: o unique barra o segundo e a
+    // gente devolve o que já existe, em vez de erro para o app.
+    const raced = await findCommandByClientId(resolved.licenseId, clientId)
+      .catch(() => null);
+    if (raced) {
+      return json({ ok: true, command: { ...commandSummary(raced), payload: sanitized.payload } });
+    }
+    throw new Error(`owner command create failed ${res.status}`);
+  }
+  const rows = await res.json().catch(() => []) as Array<Record<string, unknown>>;
+  const row = Array.isArray(rows) && rows.length
+    ? rows[0]
+    : await findCommandByClientId(resolved.licenseId, clientId);
+  if (!row) throw new Error("owner command create returned no row");
+  await audit(req, "command_created", resolved.licenseId, resolved.email, resolved.loginMethod);
+  return json({
+    ok: true,
+    command: { ...commandSummary(row), payload: sanitized.payload },
+  });
+}
+
+async function handleCommandList(
+  req: Request,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const resolved = await resolveSession(body.session);
+  if (!resolved) return json({ ok: false, reason: "session_expired" }, 401);
+  if (!(await rateAllowed(`owner_command_list:license:${resolved.licenseId}`, 600, 3600))) {
+    return rateLimited();
+  }
+  // Dono vê a fila inteira; funcionário, só os pedidos dele.
+  const mine = resolved.role !== "dono"
+    ? `&created_by=eq.${encodeURIComponent(resolved.email)}`
+    : "";
+  const res = await restFetch(
+    `owner_commands?license_id=eq.${resolved.licenseId}${mine}&select=${COMMAND_SELECT}&order=created_at.desc&limit=${MAX_COMMANDS}`,
+    { method: "GET" },
+  );
+  if (!res.ok) throw new Error(`owner command list failed ${res.status}`);
+  const rows = await res.json() as Array<Record<string, unknown>>;
+  return json({
+    ok: true,
+    commands: (Array.isArray(rows) ? rows : []).map((row) => {
+      const sanitized = sanitizeCommandPayload(
+        normalizeCommandType(String(row.type || "")),
+        row.payload,
+      );
+      return {
+        ...commandSummary(row),
+        payload: sanitized.ok ? sanitized.payload : {},
+        reason: cleanText(row.reason, 300) || null,
+        result: sanitizeCommandResult(row.result),
+        appliedAt: cleanIsoDate(row.applied_at),
+      };
+    }),
+  });
+}
+
+async function handleCommandPull(
+  req: Request,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  if (!(await rateAllowed(await ipRateKey("owner_command_pull", req), 1200, 3600))) {
+    return rateLimited();
+  }
+  const auth = await authorizeShopDevice(body);
+  if (!auth.ok) return auth.response;
+  if (!(await rateAllowed(`owner_command_pull:license:${auth.licenseId}`, 300, 3600))) {
+    return rateLimited();
+  }
+  const res = await restFetch(
+    `owner_commands?license_id=eq.${auth.licenseId}&status=eq.pending&select=${COMMAND_SELECT}&order=created_at.asc&limit=${MAX_COMMANDS}`,
+    { method: "GET" },
+  );
+  if (!res.ok) throw new Error(`owner command pull failed ${res.status}`);
+  const rows = await res.json() as Array<Record<string, unknown>>;
+  const commands: Array<Record<string, unknown>> = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const type = normalizeCommandType(String(row.type || ""));
+    // Re-sanitiza na saída: o PC só recebe campo da whitelist, mesmo
+    // que algo estranho tenha sido gravado na tabela.
+    const sanitized = sanitizeCommandPayload(type, row.payload);
+    if (!sanitized.ok) continue;
+    commands.push({
+      id: String(row.id || ""),
+      clientId: String(row.client_id || ""),
+      type,
+      payload: sanitized.payload,
+      createdAt: cleanIsoDate(row.created_at),
+    });
+  }
+  return json({ ok: true, commands });
+}
+
+const COMMAND_TYPE_LABEL: Record<string, string> = {
+  create_customer: "Cliente cadastrado",
+  create_order: "OS aberta",
+  update_order_status: "Status da OS atualizado",
+  add_order_note: "Anotação na OS",
+  create_sale: "Venda registrada",
+};
+
+async function handleCommandAck(
+  req: Request,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  if (!(await rateAllowed(await ipRateKey("owner_command_ack", req), 1200, 3600))) {
+    return rateLimited();
+  }
+  const auth = await authorizeShopDevice(body);
+  if (!auth.ok) return auth.response;
+  if (!(await rateAllowed(`owner_command_ack:license:${auth.licenseId}`, 300, 3600))) {
+    return rateLimited();
+  }
+  const rawResults = Array.isArray(body.results)
+    ? body.results.slice(0, MAX_COMMANDS)
+    : [];
+  let updated = 0;
+  const done: Array<{ type: string; status: string; reason: string }> = [];
+  for (const raw of rawResults) {
+    const item = asRecord(raw);
+    const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
+    const status = item.status === "applied" || item.status === "rejected"
+      ? item.status
+      : "";
+    if (!UUID_RE.test(id) || !status) continue;
+    const reason = status === "rejected"
+      ? cleanText(item.reason, 300) || "O PC não conseguiu aplicar este pedido."
+      : null;
+    // Só pendente da PRÓPRIA licença: ack repetido ou de outra loja
+    // simplesmente não atualiza nada.
+    const res = await restFetch(
+      `owner_commands?id=eq.${id}&license_id=eq.${auth.licenseId}&status=eq.pending&select=id,type`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify({
+          status,
+          reason,
+          result: sanitizeCommandResult(item.result),
+          applied_at: new Date().toISOString(),
+        }),
+      },
+    );
+    if (!res.ok) throw new Error(`owner command ack failed ${res.status}`);
+    const rows = await res.json().catch(() => []) as Array<Record<string, unknown>>;
+    if (Array.isArray(rows) && rows.length) {
+      updated += rows.length;
+      done.push({ type: String(rows[0].type || ""), status, reason: reason || "" });
+    }
+  }
+  if (updated > 0) {
+    await audit(req, "command_ack", auth.licenseId, "", "app");
+    // Push de confirmação (best-effort; sem VAPID configurado, pula).
+    const applied = done.filter((d) => d.status === "applied");
+    const rejected = done.filter((d) => d.status === "rejected");
+    const parts: string[] = [];
+    if (applied.length === 1) {
+      parts.push(`${COMMAND_TYPE_LABEL[applied[0].type] || "Pedido aplicado"} no PC da loja.`);
+    } else if (applied.length > 1) {
+      parts.push(`${applied.length} pedidos aplicados no PC da loja.`);
+    }
+    if (rejected.length === 1) {
+      parts.push(`Um pedido foi recusado: ${rejected[0].reason}`);
+    } else if (rejected.length > 1) {
+      parts.push(`${rejected.length} pedidos foram recusados no PC. Veja o motivo no app.`);
+    }
+    await sendPushToLicense(auth.licenseId, {
+      title: "App Assistec System",
+      body: parts.join(" "),
+      url: "/",
+    }).catch((err) => console.error("push command_ack failed", err));
+  }
+  return json({ ok: true, updated });
+}
+
+// Dashboard filtrado pelas permissões do funcionário (dono vê tudo).
+// O corte é no servidor: o celular nem recebe o que não pode ver.
+function applyPermissionsToSnapshot(
+  snapshot: NonNullable<Snapshot>,
+  permissions: Permissions,
+): NonNullable<Snapshot> {
+  if (PERMISSION_KEYS.every((k) => permissions[k])) return snapshot;
+  const out = snapshot;
+  if (!permissions.os) {
+    out.orders = [];
+    if (out.reports) {
+      const os = asRecord(out.reports.os);
+      out.reports.os = {
+        byStatus: [],
+        openCount: 0,
+        readyCount: 0,
+        lateCount: 0,
+        openedInPeriod: 0,
+        deliveredInPeriod: 0,
+        avgRepairHours: null,
+        avgRepairCount: 0,
+        daily: [],
+      };
+      void os;
+    }
+  }
+  if (!permissions.estoque) {
+    out.stock = { totalProducts: 0, lowCount: 0, items: [] };
+    if (out.reports) {
+      out.reports.stock = {
+        retailValue: 0,
+        units: 0,
+        totalProducts: 0,
+        lowCount: 0,
+        outCount: 0,
+        soldQtyInPeriod: 0,
+        topSold: [],
+      };
+    }
+  }
+  if (!permissions.financeiro) {
+    // Caixa e relatório de dinheiro somem; valor da OS também.
+    out.cash = {
+      open: out.cash.open === true,
+      openedAt: out.cash.openedAt ?? null,
+      todaySales: 0,
+      todayReceived: 0,
+      todayByMethod: {},
+      last7Sales: 0,
+      last30Sales: 0,
+      recentSales: [],
+      recentMovements: [],
+    };
+    out.orders = out.orders.map((o) => ({ ...o, total: 0, balance: 0 }));
+    if (out.reports) {
+      out.reports.sales = [];
+      out.reports.receipts = [];
+      out.reports.finance = {
+        receivableOrders: 0,
+        receivableOpenSales: 0,
+        receivableTotal: 0,
+        payableOpen: 0,
+        payableOverdue: 0,
+        payableNext30: 0,
+        upcomingPayables: [],
+      };
+      const os = asRecord(out.reports.os);
+      if (Array.isArray(os.byStatus)) {
+        os.byStatus = (os.byStatus as Array<Record<string, unknown>>).map((row) => ({
+          ...row,
+          total: 0,
+          balance: 0,
+        }));
+      }
+    }
+  }
+  if (!permissions.vendas && out.reports) {
+    out.reports.sales = [];
+  }
+  return out;
+}
+
+// ---- Push (Web Push com VAPID, sem dependência) ------------------------------
+// Inscrição guardada por aparelho; envio assinado com o par VAPID dos
+// secrets da função e payload criptografado (aes128gcm, RFC 8291).
+// Sem VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT, o envio é
+// pulado em silêncio — inscrição e app funcionam igual.
+function vapidConfig(): { publicKey: string; privateKey: string; subject: string } | null {
+  const publicKey = (Deno.env.get("VAPID_PUBLIC_KEY") || "").trim();
+  const privateKey = (Deno.env.get("VAPID_PRIVATE_KEY") || "").trim();
+  const subject = (Deno.env.get("VAPID_SUBJECT") || "").trim();
+  if (!publicKey || !privateKey || !subject) return null;
+  return { publicKey, privateKey, subject };
+}
+
+async function handlePushConfig(body: Record<string, unknown>): Promise<Response> {
+  const resolved = await resolveSession(body.session);
+  if (!resolved) return json({ ok: false, reason: "session_expired" }, 401);
+  const vapid = vapidConfig();
+  return json({
+    ok: true,
+    enabled: Boolean(vapid),
+    publicKey: vapid ? vapid.publicKey : null,
+  });
+}
+
+function validPushKey(value: unknown, expectedBytes: number): string {
+  if (typeof value !== "string" || value.length > 256) return "";
+  const bytes = base64UrlDecode(value);
+  return bytes && bytes.length === expectedBytes ? value : "";
+}
+
+async function handlePushSubscribe(
+  req: Request,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const resolved = await resolveSession(body.session);
+  if (!resolved) return json({ ok: false, reason: "session_expired" }, 401);
+  if (!(await rateAllowed(`owner_push:license:${resolved.licenseId}`, 120, 3600))) {
+    return rateLimited();
+  }
+  const subscription = asRecord(body.subscription);
+  const endpoint = typeof subscription.endpoint === "string"
+    ? subscription.endpoint.trim()
+    : "";
+  let endpointUrl: URL | null = null;
+  try {
+    endpointUrl = new URL(endpoint);
+  } catch {
+    endpointUrl = null;
+  }
+  const keys = asRecord(subscription.keys);
+  const p256dh = validPushKey(keys.p256dh, 65);
+  const auth = validPushKey(keys.auth, 16);
+  if (
+    !endpointUrl || endpointUrl.protocol !== "https:" || endpoint.length > 1024 ||
+    !p256dh || !auth
+  ) {
+    return json(
+      {
+        ok: false,
+        reason: "invalid_subscription",
+        message: "Não deu para ativar as notificações neste aparelho.",
+      },
+      400,
+    );
+  }
+  const res = await restFetch("owner_push_subscriptions?on_conflict=license_id,endpoint", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify({
+      license_id: resolved.licenseId,
+      account_email: resolved.email || "dono",
+      endpoint,
+      keys: { p256dh, auth },
+      updated_at: new Date().toISOString(),
+    }),
+  });
+  if (!res.ok) throw new Error(`owner push subscribe failed ${res.status}`);
+  await audit(req, "push_subscribed", resolved.licenseId, resolved.email, resolved.loginMethod);
+  return json({ ok: true });
+}
+
+async function handlePushUnsubscribe(
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const resolved = await resolveSession(body.session);
+  if (!resolved) return json({ ok: false, reason: "session_expired" }, 401);
+  const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+  if (!endpoint || endpoint.length > 1024) {
+    return json({ ok: false, reason: "invalid_subscription" }, 400);
+  }
+  // Funcionário remove só a inscrição dele; dono remove qualquer uma da loja.
+  const mine = resolved.role !== "dono"
+    ? `&account_email=eq.${encodeURIComponent(resolved.email)}`
+    : "";
+  const res = await restFetch(
+    `owner_push_subscriptions?license_id=eq.${resolved.licenseId}&endpoint=eq.${
+      encodeURIComponent(endpoint)
+    }${mine}`,
+    { method: "DELETE", headers: { Prefer: "return=minimal" } },
+  );
+  if (!res.ok) throw new Error(`owner push unsubscribe failed ${res.status}`);
+  return json({ ok: true });
+}
+
+async function hkdf(
+  salt: Uint8Array,
+  ikm: Uint8Array,
+  info: Uint8Array,
+  length: number,
+): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt, info },
+    key,
+    length * 8,
+  );
+  return new Uint8Array(bits);
+}
+
+function concatBytes(...parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+
+async function vapidAuthorization(endpoint: string): Promise<string | null> {
+  const vapid = vapidConfig();
+  if (!vapid) return null;
+  const publicBytes = base64UrlDecode(vapid.publicKey);
+  const privateBytes = base64UrlDecode(vapid.privateKey);
+  if (!publicBytes || publicBytes.length !== 65 || publicBytes[0] !== 0x04) return null;
+  if (!privateBytes || privateBytes.length !== 32) return null;
+  const jwk = {
+    kty: "EC",
+    crv: "P-256",
+    d: vapid.privateKey,
+    x: base64UrlEncode(publicBytes.subarray(1, 33)),
+    y: base64UrlEncode(publicBytes.subarray(33, 65)),
+  };
+  const signingKey = await crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  const header = base64UrlEncode(
+    new TextEncoder().encode(JSON.stringify({ typ: "JWT", alg: "ES256" })),
+  );
+  const claims = base64UrlEncode(
+    new TextEncoder().encode(JSON.stringify({
+      aud: new URL(endpoint).origin,
+      exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60,
+      sub: vapid.subject,
+    })),
+  );
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    signingKey,
+    new TextEncoder().encode(`${header}.${claims}`),
+  );
+  const jwt = `${header}.${claims}.${base64UrlEncode(new Uint8Array(signature))}`;
+  return `vapid t=${jwt}, k=${vapid.publicKey}`;
+}
+
+// Criptografia do payload Web Push (RFC 8291, aes128gcm): ECDH com a
+// chave pública do navegador + HKDF com o segredo auth da inscrição.
+async function encryptPushPayload(
+  payload: string,
+  p256dh: string,
+  auth: string,
+): Promise<Uint8Array | null> {
+  const uaPublic = base64UrlDecode(p256dh);
+  const authSecret = base64UrlDecode(auth);
+  if (!uaPublic || uaPublic.length !== 65 || !authSecret || authSecret.length !== 16) {
+    return null;
+  }
+  const uaKey = await crypto.subtle.importKey(
+    "raw",
+    uaPublic,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    [],
+  );
+  const serverKeys = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: "P-256" },
+    true,
+    ["deriveBits"],
+  ) as CryptoKeyPair;
+  const serverPublic = new Uint8Array(
+    await crypto.subtle.exportKey("raw", serverKeys.publicKey),
+  );
+  const shared = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: "ECDH", public: uaKey },
+      serverKeys.privateKey,
+      256,
+    ),
+  );
+  const keyInfo = concatBytes(
+    new TextEncoder().encode("WebPush: info\0"),
+    uaPublic,
+    serverPublic,
+  );
+  const ikm = await hkdf(authSecret, shared, keyInfo, 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(
+    salt,
+    ikm,
+    new TextEncoder().encode("Content-Encoding: aes128gcm\0"),
+    16,
+  );
+  const nonce = await hkdf(
+    salt,
+    ikm,
+    new TextEncoder().encode("Content-Encoding: nonce\0"),
+    12,
+  );
+  const aesKey = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const plaintext = concatBytes(new TextEncoder().encode(payload), new Uint8Array([0x02]));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, plaintext),
+  );
+  const recordSize = new Uint8Array(4);
+  new DataView(recordSize.buffer).setUint32(0, 4096);
+  return concatBytes(salt, recordSize, new Uint8Array([serverPublic.length]), serverPublic, ciphertext);
+}
+
+// Envia para todos os aparelhos inscritos da loja. Best-effort: falha
+// de push nunca derruba ack/sync. Inscrição morta (404/410) é removida.
+async function sendPushToLicense(
+  licenseId: string,
+  payload: { title: string; body: string; url: string },
+): Promise<number> {
+  if (!vapidConfig()) return 0;
+  const res = await restFetch(
+    `owner_push_subscriptions?license_id=eq.${licenseId}&select=id,endpoint,keys&limit=20`,
+    { method: "GET" },
+  );
+  if (!res.ok) throw new Error(`owner push list failed ${res.status}`);
+  const rows = await res.json() as Array<Record<string, unknown>>;
+  let sent = 0;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const endpoint = String(row.endpoint || "");
+    const keys = asRecord(row.keys);
+    try {
+      const authorization = await vapidAuthorization(endpoint);
+      const encrypted = await encryptPushPayload(
+        JSON.stringify(payload),
+        String(keys.p256dh || ""),
+        String(keys.auth || ""),
+      );
+      if (!authorization || !encrypted) continue;
+      const pushRes = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: authorization,
+          "Content-Encoding": "aes128gcm",
+          "Content-Type": "application/octet-stream",
+          TTL: "86400",
+          Urgency: "normal",
+        },
+        body: encrypted,
+      });
+      if (pushRes.status === 404 || pushRes.status === 410) {
+        await restFetch(`owner_push_subscriptions?id=eq.${String(row.id || "")}`, {
+          method: "DELETE",
+          headers: { Prefer: "return=minimal" },
+        }).catch(() => {});
+      } else if (pushRes.ok || pushRes.status === 201) {
+        sent++;
+      } else {
+        console.error("push send failed", pushRes.status);
+      }
+    } catch (err) {
+      console.error("push send failed", err);
+    }
+  }
+  return sent;
+}
 
 async function handleSync(req: Request, body: Record<string, unknown>): Promise<Response> {
   // Sync vem do programa da loja: teto por IP antes da autenticação.
@@ -1425,6 +2586,30 @@ async function handleSync(req: Request, body: Record<string, unknown>): Promise<
     return json({ ok: false, reason: "invalid_snapshot" }, 400);
   }
   const licenseId = (parsed.payload.id as string).toLowerCase();
+  // Estado anterior para avisar OS que FICOU pronta neste sync (push).
+  // Primeira sincronização não avisa nada (não é transição).
+  let previousStatus: Map<string, string> | null = null;
+  if (vapidConfig()) {
+    try {
+      const prevRes = await restFetch(
+        `owner_shops?license_id=eq.${licenseId}&select=snapshot&limit=1`,
+        { method: "GET" },
+      );
+      if (prevRes.ok) {
+        const prevRows = await prevRes.json() as Array<Record<string, unknown>>;
+        if (Array.isArray(prevRows) && prevRows.length) {
+          const prevSnapshot = sanitizeSnapshot(prevRows[0].snapshot);
+          if (prevSnapshot) {
+            previousStatus = new Map(
+              prevSnapshot.orders.map((o) => [String(o.id || o.code), String(o.status)]),
+            );
+          }
+        }
+      }
+    } catch (err) {
+      console.error("push previous snapshot failed", err);
+    }
+  }
   const res = await restFetch("owner_shops?on_conflict=license_id", {
     method: "POST",
     headers: {
@@ -1441,6 +2626,24 @@ async function handleSync(req: Request, body: Record<string, unknown>): Promise<
     }),
   });
   if (!res.ok) throw new Error(`owner sync failed ${res.status}`);
+  if (previousStatus) {
+    const ready = snapshot.orders.filter(
+      (o) =>
+        o.status === "PRONTA" &&
+        previousStatus!.get(String(o.id || o.code)) !== undefined &&
+        previousStatus!.get(String(o.id || o.code)) !== "PRONTA",
+    );
+    if (ready.length) {
+      const codes = ready.slice(0, 3).map((o) => String(o.code)).join(", ");
+      await sendPushToLicense(licenseId, {
+        title: "OS pronta",
+        body: ready.length === 1
+          ? `${codes} ficou pronta no PC da loja.`
+          : `${ready.length} OS ficaram prontas: ${codes}${ready.length > 3 ? "…" : ""}`,
+        url: "/",
+      }).catch((err) => console.error("push os pronta failed", err));
+    }
+  }
   return json({ ok: true });
 }
 
@@ -1515,6 +2718,8 @@ async function handleLogin(
     expiresAt,
     shopName: cleanText(rows[0].shop_name, 120) || "Minha oficina",
     role: "dono",
+    email: "",
+    permissions: permissionsForPage(ALL_PERMISSIONS),
   });
 }
 
@@ -1556,10 +2761,11 @@ async function handleDashboard(body: Record<string, unknown>): Promise<Response>
   }
   // Re-sanitiza na saída também: mesmo que algo estranho tenha sido
   // gravado, o painel só recebe os campos do contrato.
-  const snapshot: Snapshot = sanitizeSnapshot(rows[0].snapshot);
-  if (!snapshot) {
+  const rawSnapshot: Snapshot = sanitizeSnapshot(rows[0].snapshot);
+  if (!rawSnapshot) {
     return json({ ok: false, reason: "not_synced" }, 403);
   }
+  const snapshot = applyPermissionsToSnapshot(rawSnapshot, resolved.permissions);
   return json({
     ok: true,
     shop: {
@@ -1572,6 +2778,8 @@ async function handleDashboard(body: Record<string, unknown>): Promise<Response>
     stock: snapshot.stock,
     reports: snapshot.reports,
     role: resolved.role,
+    email: resolved.email,
+    permissions: permissionsForPage(resolved.permissions),
     loginMethod: resolved.loginMethod,
   });
 }
@@ -1613,6 +2821,14 @@ async function handleRequest(req: Request): Promise<Response> {
     if (body.action === "account_revoke_sessions") return await handleRevokeSessions(req, body);
     if (body.action === "logout") return await handleLogout(req, body);
     if (body.action === "dashboard") return await handleDashboard(body);
+    if (body.action === "account_deactivate") return await handleAccountDeactivate(req, body);
+    if (body.action === "command_create") return await handleCommandCreate(req, body);
+    if (body.action === "command_list") return await handleCommandList(req, body);
+    if (body.action === "command_pull") return await handleCommandPull(req, body);
+    if (body.action === "command_ack") return await handleCommandAck(req, body);
+    if (body.action === "push_config") return await handlePushConfig(body);
+    if (body.action === "push_subscribe") return await handlePushSubscribe(req, body);
+    if (body.action === "push_unsubscribe") return await handlePushUnsubscribe(body);
     return json({ ok: false, reason: "invalid_action" }, 400);
   } catch (err) {
     console.error("owner-panel function error", err);

@@ -1,32 +1,66 @@
-# Painel do administrador — página (PWA)
+# App Assistec System — página (PWA)
 
 Página única e genérica onde o dono da loja entra com **email e senha
-próprios do painel** (criados no app, Configurações → Painel do
-administrador) **ou** com a **chave de licença**, e vê, do celular ou do
-computador, somente leitura: relatórios de hoje/7/30/90 dias (vendas,
-recebido por forma de pagamento, comissão estimada por vendedor, OS e
-tempo médio), ordens de serviço (filtro por status e busca), caixa,
-financeiro (a receber/pagar) e estoque (valor a preço de venda, baixo,
-mais vendidos e busca). HTML/CSS/JS estático, sem build e sem CDN,
-instalável como app (PWA: `manifest.json` + `sw.js`). Fase 1 do painel
-vivo (27/12/2026); ordem de deploy em `../PAINEL-FASE1-DEPLOY.md`.
+próprios do app** (criados no programa, em Configurações) **ou** com a
+**chave de licença**, e usa, do celular ou do computador, as 11 telas do
+App Assistec System (plano Completo): início, ordens de serviço (lista,
+detalhe e nova OS), caixa/vender, clientes, estoque, financeiro,
+relatórios (hoje/7/30/90 dias) e mais. HTML/CSS/JS estático, sem build
+e sem CDN, instalável como app (PWA: `manifest.json` + `sw.js`, cache
+`assistec-app-v4`).
+
+**Leitura + alterações pela fila de comandos.** O espelho do PC alimenta
+a leitura (OS, caixa, estoque, financeiro e relatórios; senha do
+aparelho, foto, IMEI, defeito e custo não sobem — por isso não há lucro
+na tela). Alterações pelo celular — nova OS, novo cliente, mudança de
+status, observação interna e venda (carrinho, desconto, pagamento único
+ou múltiplo) — viram comandos na fila com o selo **“aguardando o PC da
+loja”**; o PC aplica na ordem quando sincronizar (estoque só baixa na
+aplicação) e devolve aplicado ou recusado com o motivo. O PC continua
+sendo a fonte da verdade; nada é mostrado como feito antes de aplicar.
 
 Ela chama `POST` na Edge Function `owner-panel` do projeto Supabase
 **Assistec-Nuvem**:
 
 - `{action:"login_email", email, password}` ou
   `{action:"login", licenseKey}` → `{ok, session, expiresAt, shopName}`
-  (senha/chave **não** ficam salvas no aparelho; só a sessão de 4h, e o
-  botão **Sair** revoga a sessão no servidor). Erro de login é genérico.
+  (senha/chave **não** ficam salvas no aparelho; só a sessão de 4h em
+  `sessionStorage`, e o botão **Sair** revoga a sessão no servidor).
+  Erro de login é genérico. A resposta pode trazer `role`
+  (`owner`/`employee`) e `permissions` — funcionário sem permissão não
+  vê financeiro/relatórios (e valores, se `permissions.values` for
+  `false`).
 - `{action:"account_reset_with_key", licenseKey, email, password}` →
   recuperação de senha pela chave, derrubando as sessões abertas.
 - `{action:"dashboard", session}` → loja, `syncedAt`, relatórios, OS,
   caixa, financeiro e estoque. A página atualiza sozinha a cada 60s e
-  no botão **Atualizar**.
+  no botão **Atualizar agora** (tela Mais).
+- `{action:"command_create", session, command:{clientId, type, payload,
+  baseUpdatedAt?}}` → enfileira uma alteração. Tipos: `create_order`
+  (cliente existente ou novo, marca/modelo, defeito informado, valor e
+  previsão opcionais — senha do aparelho nunca), `create_customer`
+  (nome + telefone), `update_order_status` e `add_order_note`
+  (`orderId`, `orderCode`, com `baseUpdatedAt` da OS pra detectar
+  conflito) e `create_sale` (`items[{productId,description,qty,
+  unitPrice}]`, `discount`, `payments[{method,amount}]`).
+- `{action:"command_list", session}` → comandos recentes com status
+  `pending`/`applied`/`rejected` + motivo, exibidos em Mais e nas telas.
+  Enquanto a função não tiver essas actions (pacote não publicado), a
+  página avisa que salvar pelo celular entra na publicação — sem fingir
+  que salvou — e a leitura segue normal.
+
+Notificações: com permissão concedida, mudança de status de comando
+(com o app aberto) avisa via Notification API / service worker. Push
+com o app fechado exige servidor de push (VAPID): a constante
+`VAPID_PUBLIC_KEY` no `index.html` está vazia (inscrição desativada,
+com aviso honesto na tela); preenchida, a página inscreve o aparelho
+via PushManager e manda a inscrição em `{action:"push_subscribe"}`.
 
 Quem alimenta os dados é o programa desktop, automaticamente. Se a loja
 ainda não sincronizou, o login responde `not_synced` e a página orienta
-o administrador a abrir o Assistec atualizado no PC da loja com a licença ativada.
+o dono a abrir o Assistec atualizado no PC da loja com a licença
+ativada. A sincronização é mostrada pela idade do `syncedAt` — a página
+nunca afirma que o PC está ligado.
 
 ## Deploy (uma vez só, custo zero)
 
@@ -50,4 +84,4 @@ o administrador a abrir o Assistec atualizado no PC da loja com a licença ativa
 
 Depois disso, nada mais é manual: cada loja entra com o próprio acesso
 e vê só os próprios dados. No celular, o navegador oferece **Instalar o
-painel** (ou "Adicionar à tela inicial") para virar app.
+app** (ou "Adicionar à tela inicial") para virar app.
