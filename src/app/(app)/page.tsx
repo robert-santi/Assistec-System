@@ -19,7 +19,7 @@ import { SimpleDashboard } from "@/components/simple-dashboard";
 import { DaySummaryCard } from "@/components/day-summary-card";
 
 const TILES = [
-  { href: "/caixa", label: "Caixa", icon: ShoppingCart, color: "from-[#1f8a4d] to-[#3ddc97]", featured: true },
+  { href: "/pdv", label: "PDV", icon: ShoppingCart, color: "from-[#1f8a4d] to-[#3ddc97]", featured: true },
   { href: "/os/nova", label: "Nova OS", icon: Wrench, color: "from-[#0d63d8] to-[#2b8fff]" },
   { href: "/os", label: "Ordens", icon: ClipboardList, color: "from-[#5b4bdb] to-[#8b7cff]" },
   { href: "/clientes", label: "Clientes", icon: Users, color: "from-[#b45309] to-[#f5c518]" },

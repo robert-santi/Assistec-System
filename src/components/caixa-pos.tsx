@@ -4,13 +4,12 @@
 // próprio (sem prompt), pagamento múltiplo com troco só no dinheiro e
 // atalhos de teclado documentados na tela:
 // F2 busca · F4 desconto · F6 pagamento · F9 finalizar.
-import { cashMovement, checkoutSale, closeCash } from "@/lib/actions/cash";
-import { Button, Field, Input } from "@/components/ui";
+import { checkoutSale } from "@/lib/actions/cash";
+import { Field, Input } from "@/components/ui";
 import { money } from "@/lib/format";
 import { parseBrNumber } from "@/lib/spreadsheet";
 import { DEVICE_CONDITIONS } from "@/lib/constants";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ShoppingCart } from "lucide-react";
 
 type Prod = {
   id: string;
@@ -27,11 +26,42 @@ type Prod = {
 };
 
 const PAY_BTNS = [
-  { id: "DINHEIRO", label: "Dinheiro" },
-  { id: "PIX", label: "PIX" },
-  { id: "CREDITO", label: "Crédito" },
-  { id: "DEBITO", label: "Débito" },
+  { id: "DINHEIRO", label: "Dinheiro", icon: "💵" },
+  { id: "PIX", label: "Pix", icon: "⚡" },
+  { id: "DEBITO", label: "Débito", icon: "💳" },
+  { id: "CREDITO", label: "Crédito", icon: "💳" },
 ] as const;
+
+// Ícone do produto/categoria como no protótipo aprovado: pelo nome
+// primeiro (capa, película, carregador…), depois pela categoria do
+// ramo (reparo, serralheria, ferragem, banho e tosa), com fallback.
+export function productIcon(name: string, category?: string): string {
+  const n = name.toLowerCase();
+  if (/pel[ií]cula|vidro temperado/.test(n)) return "🛡️";
+  if (/carregador|fonte|adaptador/.test(n)) return "🔌";
+  if (/fone|headset|airpod|earbud/.test(n)) return "🎧";
+  if (/cabo|bateria|power ?bank/.test(n)) return "🔋";
+  if (/rel[oó]gio|smartwatch|pulseira/.test(n)) return "⌚";
+  if (/caixa de som|som port[aá]til|speaker/.test(n)) return "🔊";
+  if (/capa|case|capinha/.test(n)) return "📱";
+  if (/tela|display|touch/.test(n)) return "📲";
+  if (/banho|tosa|pet|ra[cç][aã]o/.test(n)) return "🐾";
+  if (/port[aã]o|grade|solda|estrutura/.test(n)) return "🏗️";
+  if (/parafuso|prego|ferramenta|chave/.test(n)) return "🔨";
+  const c = (category || "").toLowerCase();
+  if (c === "aparelho") return "📱";
+  if (c === "peca" || c === "reparo") return "🔧";
+  if (c === "acessorio") return "🎧";
+  if (c === "insumo") return "🧰";
+  if (c.includes("banho")) return "🐾";
+  if (c.includes("serralheria")) return "🏗️";
+  if (c.includes("ferragem")) return "🔨";
+  return "📦";
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  PECA: "Peças", ACESSORIO: "Acessórios", INSUMO: "Insumos", APARELHO: "Aparelhos",
+};
 
 type PayRow = { method: string; amount: string; received: string };
 
@@ -49,16 +79,17 @@ export function CaixaPos({
   const [cart, setCart] = useState<{ id: string; qty: number }[]>([]);
   const [code, setCode] = useState("");
   const [filter, setFilter] = useState("");
+  const [catFilter, setCatFilter] = useState("");
   const [msg, setMsg] = useState("");
   const [step, setStep] = useState<"venda" | "pagamento">("venda");
   const [customerId, setCustomerId] = useState("");
   const [discountText, setDiscountText] = useState("");
   const [openSale, setOpenSale] = useState(false);
+  const [installments, setInstallments] = useState(1);
   const [payRows, setPayRows] = useState<PayRow[]>([
     { method: "PIX", amount: "", received: "" },
   ]);
   const [busy, setBusy] = useState(false);
-  const scanRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const discountRef = useRef<HTMLInputElement>(null);
 
@@ -80,7 +111,9 @@ export function CaixaPos({
   );
   const total = Math.max(0, subtotal - discount);
   const qtd = lines.reduce((s, l) => s + l.qty, 0);
+  const categories = [...new Set(products.map((p) => p.category || "").filter(Boolean))];
   const catalog = products.filter((p) => {
+    if (catFilter && p.category !== catFilter) return false;
     const q = filter.trim().toLowerCase();
     if (!q) return true;
     const digits = q.replace(/\D/g, "");
@@ -147,7 +180,7 @@ export function CaixaPos({
     }
     addProduct(p);
     setCode("");
-    scanRef.current?.focus();
+    searchRef.current?.focus();
   }
 
   const goPayment = useCallback(() => {
@@ -181,6 +214,7 @@ export function CaixaPos({
       const fd = new FormData();
       fd.set("paymentMethod", openSale ? "EM_ABERTO" : payRows.length > 1 ? "MULTIPLO" : payRows[0].method);
       fd.set("discount", String(discount));
+      if (openSale) fd.set("installments", String(installments));
       fd.set(
         "itemsJson",
         JSON.stringify(cart.map((item) => ({ productId: item.id, qty: item.qty })))
@@ -216,7 +250,7 @@ export function CaixaPos({
       setPayRows([{ method: "PIX", amount: "", received: "" }]);
       setStep("venda");
       setMsg(`Venda registrada.${changeMsg}`);
-      scanRef.current?.focus();
+      searchRef.current?.focus();
     } catch (e) {
       const raw = e instanceof Error ? e.message : "";
       setMsg(
@@ -227,7 +261,7 @@ export function CaixaPos({
     } finally {
       setBusy(false);
     }
-  }, [openSale, customerId, remaining, payRows, discount, cart, change]);
+  }, [openSale, customerId, remaining, payRows, discount, cart, change, installments]);
 
   // Atalhos do PDV. F2/F4/F6/F9 não conflitam com o Electron nem com
   // o navegador; preventDefault impede a ação padrão da tecla.
@@ -235,7 +269,7 @@ export function CaixaPos({
     function onKey(e: KeyboardEvent) {
       if (e.key === "F2") {
         e.preventDefault();
-        if (step === "venda") (searchRef.current || scanRef.current)?.focus();
+        if (step === "venda") searchRef.current?.focus();
       } else if (e.key === "F4") {
         e.preventDefault();
         if (step === "venda") discountRef.current?.focus();
@@ -274,8 +308,16 @@ export function CaixaPos({
             checked={openSale}
             onChange={(e) => setOpenSale(e.target.checked)}
           />
-          Deixar em aberto (cliente paga depois)
+          Deixar em aberto / crediário (cliente paga depois)
         </label>
+        {openSale && (
+          <Field label="Parcelas do crediário (1 = sem parcelar)">
+            <select value={installments} onChange={(e) => setInstallments(Number(e.target.value))}
+              className="h-10 w-full rounded-xl border border-line bg-paper-2/80 px-3 text-sm outline-none">
+              {[1,2,3,4,5,6,10,12].map((n) => <option key={n} value={n}>{n}x{total > 0 ? ` de ${(total/n).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}` : ""}</option>)}
+            </select>
+          </Field>
+        )}
 
         {!openSale && (
           <>
@@ -302,7 +344,7 @@ export function CaixaPos({
                             value={b.id}
                             disabled={payRows.some((r, i) => i !== idx && r.method === b.id)}
                           >
-                            {b.label}
+                            {b.icon} {b.label}
                           </option>
                         ))}
                       </select>
@@ -417,181 +459,113 @@ export function CaixaPos({
   }
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-      <section className="flex min-h-[280px] flex-1 flex-col rounded-3xl border border-line/80 bg-[linear-gradient(to_bottom,var(--card-1),var(--card-2))] p-3 shadow-[var(--card-shadow)] sm:p-4 lg:min-h-0">
-        <form
-          className="mb-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            addCode(code);
-          }}
-        >
-          <Input
-            ref={scanRef}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="Bipar código de barras, SKU ou IMEI e Enter"
-            autoFocus
-          />
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
+      <div className="min-w-0">
+        <form className="relative mb-4" onSubmit={(e) => { e.preventDefault(); addCode(filter || code); setFilter(""); }}>
+          <span className="pointer-events-none absolute left-[18px] top-1/2 -translate-y-1/2 text-xl">🔎</span>
+          <input ref={searchRef} value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus
+            placeholder="Buscar por nome, código ou IMEI…"
+            className="w-full rounded-2xl border border-line bg-black/30 py-[17px] pl-[52px] pr-16 text-[17px] outline-none transition focus:border-brass focus:ring-4 focus:ring-brass/20" />
+          <kbd className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md border border-line border-b-2 bg-white/10 px-2 py-0.5 text-[11px] text-muted">F2</kbd>
         </form>
-        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-          {lines.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center px-4 py-10 text-center"><span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-paper-2 text-xl text-muted"><ShoppingCart size={22} strokeWidth={1.6} /></span><p className="text-sm font-medium text-ink">Conta vazia</p><p className="mt-1 text-xs leading-relaxed text-muted">Toque num produto ou bipe o código de barras / IMEI.</p></div>
-          ) : (
-            <ul className="divide-y divide-line/60">
-              {lines.map((l) => (
-                <li key={l.id} className="-mx-2 flex items-center justify-between gap-2 rounded-xl px-2 py-2.5 transition hover:bg-[var(--hover)]">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{l.name}</p>
-                    <p className="tnum text-xs text-muted">
-                      {l.qty} × {money(l.salePrice)}
-                      {l.imei1 ? ` · IMEI ${l.imei1}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      className="h-9 w-9 rounded-xl border border-line bg-paper-2/60 text-lg transition hover:border-brass/40 active:scale-95"
-                      onClick={() =>
-                        setCart((prev) =>
-                          prev
-                            .map((i) => (i.id === l.id ? { ...i, qty: i.qty - 1 } : i))
-                            .filter((i) => i.qty > 0)
-                        )
-                      }
-                    >
-                      −
-                    </button>
-                    <span className="tnum w-6 text-center text-sm font-semibold">{l.qty}</span>
-                    <button
-                      type="button"
-                      className="h-9 w-9 rounded-xl border border-line bg-paper-2/60 text-lg transition hover:border-brass/40 active:scale-95"
-                      onClick={() => addProduct(l)}
-                    >
-                      +
-                    </button>
-                    <span className="tnum w-[4.5rem] text-right text-sm font-bold">{money(l.total)}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <section className="flex min-h-[320px] flex-1 flex-col rounded-3xl border border-line/80 bg-[linear-gradient(to_bottom,var(--card-1),var(--card-2))] p-3 shadow-[var(--card-shadow)] sm:p-4 lg:min-h-0 lg:max-w-[46%]">
-        <Input
-          ref={searchRef}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Buscar por nome, SKU, código ou IMEI… (F2)"
-          className="mb-3"
-        />
-        <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto sm:grid-cols-3">
-          {catalog.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => addProduct(p)}
-              className="rounded-2xl border border-line bg-paper-2/70 p-2.5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition duration-150 hover:-translate-y-px hover:border-brass/50 hover:bg-[var(--hover)] active:scale-[0.98]"
-            >
-              <p className="line-clamp-2 text-xs font-semibold leading-tight">{p.name}</p>
-              <p className="tnum mt-1 text-[10px] text-muted">
-                est. {p.stock}
-                {p.category === "APARELHO"
-                  ? ` · ${DEVICE_CONDITIONS[p.deviceCondition as keyof typeof DEVICE_CONDITIONS] || "aparelho"}${p.batteryHealth != null ? ` · bateria ${p.batteryHealth}%` : ""}`
-                  : ""}
-              </p>
-              {p.imei1 && <p className="tnum mt-0.5 truncate text-[10px] text-muted">IMEI {p.imei1}</p>}
-              <p className="tnum mt-1 text-sm font-bold text-brass">{money(p.salePrice)}</p>
+        <div className="mb-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setCatFilter("")}
+            className={`rounded-full border px-4 py-2 text-[13px] font-semibold transition ${!catFilter ? "border-brass/60 bg-brass/20 text-white" : "border-line bg-white/5 text-muted hover:text-ink"}`}>Todos</button>
+          {categories.map((c) => (
+            <button key={c} type="button" onClick={() => setCatFilter(catFilter === c ? "" : c)}
+              className={`rounded-full border px-4 py-2 text-[13px] font-semibold transition ${catFilter === c ? "border-brass/60 bg-brass/20 text-white" : "border-line bg-white/5 text-muted hover:text-ink"}`}>
+              {productIcon("", c)} {CATEGORY_LABELS[c] || c}
             </button>
           ))}
         </div>
-        <div className="-mx-1 mt-3 rounded-2xl border border-line/80 bg-paper-2/70 px-3 pb-3 pt-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-          <div className="flex items-end justify-between">
-            <span className="text-xs text-muted">
-              {qtd} itens{subtotal > 0 ? ` · subtotal ${money(subtotal)}` : ""}
-            </span>
-            <span className="display tnum text-[32px] leading-none">{money(total)}</span>
-          </div>
-          <div className="mt-3 flex items-end gap-2">
-            <Field label="Desconto (R$) — F4" className="flex-1">
-              <Input
-                ref={discountRef}
-                inputMode="decimal"
-                value={discountText}
-                onChange={(e) => setDiscountText(e.target.value)}
-                placeholder="0,00"
-              />
-            </Field>
-            {[5, 10].map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                disabled={subtotal <= 0}
-                className="h-10 rounded-xl border border-line bg-card/60 px-3 text-xs font-semibold transition hover:border-brass/40 active:scale-[0.98] disabled:opacity-40"
-                onClick={() =>
-                  setDiscountText(((subtotal * pct) / 100).toFixed(2).replace(".", ","))
-                }
-              >
-                −{pct}%
-              </button>
-            ))}
-          </div>
-          {discount > 0 && (
-            <p className="mt-1 text-xs text-muted">Desconto aplicado: {money(discount)}</p>
-          )}
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              className="h-12 rounded-xl border border-line bg-card/60 text-xs font-semibold transition hover:border-brass/40 active:scale-[0.98]"
-              onClick={() => {
-                setCart([]);
-                setDiscountText("");
-              }}
-            >
-              Limpar
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(178px,1fr))] gap-3">
+          {catalog.map((p) => (
+            <button key={p.id} type="button" onClick={() => addProduct(p)}
+              className="rounded-[17px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-4 text-left transition duration-150 hover:-translate-y-0.5 hover:border-brass/60 active:scale-[0.98]">
+              <span className="mb-3 grid h-[52px] place-items-center rounded-xl bg-brass/15 text-[26px]">{productIcon(p.name, p.category)}</span>
+              <b className="block min-h-9 text-sm leading-snug">{p.name}</b>
+              <span className="tnum block truncate text-[11px] text-muted">{p.imei1 ? `IMEI …${p.imei1.slice(-4)}` : p.sku}
+                {p.category === "APARELHO" && p.batteryHealth != null ? ` · bateria ${p.batteryHealth}%` : ""}</span>
+              <span className="mt-2 flex items-center justify-between gap-2">
+                <b className="tnum text-base text-brass">{money(p.salePrice)}</b>
+                <span className={`tnum whitespace-nowrap text-[11px] ${p.stock <= 6 ? "font-bold text-warn" : "text-muted"}`}>{p.stock} em estoque</span>
+              </span>
             </button>
-            <button
-              type="button"
-              disabled={lines.length === 0}
-              className="h-12 rounded-xl bg-gradient-to-br from-[#27a35c] to-[#177a41] text-sm font-bold text-white shadow-[0_8px_22px_rgba(31,138,77,0.4),inset_0_1px_0_rgba(255,255,255,0.25)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
-              onClick={goPayment}
-            >
-              Pagar (F6)
-            </button>
-          </div>
-          {msg && <p className="mt-2 text-xs text-brass">{msg}</p>}
+          ))}
+          {catalog.length === 0 && <p className="col-span-full py-10 text-center text-sm text-muted">Nenhum produto encontrado.</p>}
         </div>
-      </section>
       </div>
-      <p className="shrink-0 text-center text-[11px] text-muted">{SHORTCUTS}</p>
-    </div>
-  );
-}
 
-export function CaixaExtras({ cashExpected }: { cashExpected: number }) {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <form action={cashMovement} className="flex flex-wrap gap-2 rounded-2xl border border-line/80 bg-[linear-gradient(to_bottom,var(--card-1),var(--card-2))] p-3 shadow-[var(--card-shadow)]">
-        <select name="type" className="h-10 rounded-xl border border-line bg-paper-2/80 px-2 text-sm outline-none transition hover:border-brass/35 focus:border-brass/60 focus:ring-4 focus:ring-brass/15">
-          <option value="SANGRIA">Sangria</option>
-          <option value="SUPRIMENTO">Suprimento</option>
-        </select>
-        <Input name="amount" type="number" step="0.01" placeholder="Valor" className="max-w-28" required />
-        <Button type="submit" size="sm" variant="outline">
-          Lançar
-        </Button>
-      </form>
-      <form action={closeCash} className="flex flex-wrap items-end gap-2 rounded-2xl border border-line/80 bg-[linear-gradient(to_bottom,var(--card-1),var(--card-2))] p-3 shadow-[var(--card-shadow)]">
-        <Field label="Dinheiro na gaveta" className="min-w-32 flex-1">
-          <Input key={cashExpected.toFixed(2)} name="countedAmount" type="number" step="0.01" required defaultValue={cashExpected.toFixed(2)} />
-        </Field>
-        <Button type="submit" size="sm" variant="secondary">
-          Fechar caixa
-        </Button>
-      </form>
+      <aside className="rounded-[20px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-5 shadow-[var(--card-shadow)] lg:sticky lg:top-0">
+        <h2 className="text-lg font-bold">Venda atual</h2>
+        <div className="mb-3 mt-1 flex items-center gap-1.5 text-[13px] text-muted">
+          <span>Cliente:</span>
+          <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} aria-label="Cliente da venda"
+            className="max-w-[220px] rounded-lg border border-transparent bg-transparent px-1 py-0.5 font-semibold text-ink outline-none transition hover:border-line focus:border-brass/60">
+            <option value="">Consumidor final</option>
+            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <span className="text-brass">· trocar</span>
+        </div>
+        {lines.length === 0 ? (
+          <div className="py-8 text-center text-sm leading-relaxed text-muted">
+            <span className="mb-2 block text-3xl">🛒</span>
+            Conta vazia.<br />Toque num produto ou bipe o código de barras / IMEI.
+          </div>
+        ) : lines.map((l) => (
+          <div key={l.id} className="flex items-center gap-2.5 border-b border-dashed border-white/10 py-3">
+            <div className="min-w-0 flex-1">
+              <b className="block truncate text-[13.5px] leading-snug">{l.name}</b>
+              <span className="tnum text-[11.5px] text-muted">{money(l.salePrice)} un.{l.imei1 ? ` · IMEI ${l.imei1}` : ""}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button type="button" aria-label="Diminuir" className="h-7 w-7 rounded-lg border border-line bg-white/5 text-base transition hover:border-brass/50 active:scale-95"
+                onClick={() => setCart((prev) => prev.map((i) => i.id === l.id ? { ...i, qty: i.qty - 1 } : i).filter((i) => i.qty > 0))}>−</button>
+              <b className="tnum min-w-[18px] text-center text-sm">{l.qty}</b>
+              <button type="button" aria-label="Aumentar" className="h-7 w-7 rounded-lg border border-line bg-white/5 text-base transition hover:border-brass/50 active:scale-95"
+                onClick={() => addProduct(l)}>+</button>
+            </div>
+            <b className="tnum min-w-[74px] shrink-0 text-right text-sm">{money(l.total)}</b>
+          </div>
+        ))}
+        <div className="mt-3.5 flex items-center gap-2.5">
+          <label htmlFor="pdv-desconto" className="text-[13px] text-muted">Desconto <kbd className="rounded-md border border-line border-b-2 bg-white/10 px-1.5 py-0.5 text-[11px]">F4</kbd></label>
+          <input id="pdv-desconto" ref={discountRef} inputMode="decimal" value={discountText}
+            onChange={(e) => setDiscountText(e.target.value)} placeholder="0"
+            className="w-[110px] rounded-xl border border-line bg-black/30 px-3 py-2 text-sm outline-none transition focus:border-brass focus:ring-4 focus:ring-brass/20" />
+          <span className="text-[13px] text-muted">R$</span>
+          {[5, 10].map((pct) => (
+            <button key={pct} type="button" disabled={subtotal <= 0}
+              className="rounded-lg border border-line bg-white/5 px-2 py-1.5 text-[11px] font-semibold transition hover:border-brass/50 disabled:opacity-40"
+              onClick={() => setDiscountText(((subtotal * pct) / 100).toFixed(2).replace(".", ","))}>−{pct}%</button>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-2 text-sm">
+          <div className="flex justify-between text-muted"><span>Subtotal</span><span className="tnum">{money(subtotal)}</span></div>
+          <div className="flex justify-between text-muted"><span>Desconto</span><span className="tnum">− {money(discount)}</span></div>
+          <div className="mt-1 flex justify-between border-t border-line pt-3 text-[21px] font-extrabold"><span>Total</span><span className="tnum">{money(total)}</span></div>
+        </div>
+        <div className="my-4 grid grid-cols-4 gap-2">
+          {PAY_BTNS.map((b) => (
+            <button key={b.id} type="button"
+              onClick={() => setPayRows([{ method: b.id, amount: "", received: "" }])}
+              className={`rounded-[13px] border px-1 py-3 text-center text-xs font-semibold transition ${payRows[0]?.method === b.id && !openSale ? "border-brass bg-brass/15 text-white" : "border-line bg-white/5 text-muted hover:text-ink"}`}>
+              <span className="mb-1 block text-[19px]">{b.icon}</span>{b.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" disabled={lines.length === 0} onClick={goPayment}
+          className="w-full rounded-2xl bg-gradient-to-br from-[#3ecf7f] to-[#128a4c] py-4 text-[17px] font-bold text-white shadow-[0_12px_28px_rgba(47,191,113,0.35)] transition hover:brightness-110 active:scale-[0.99] disabled:opacity-40 disabled:shadow-none">
+          Finalizar venda · {money(total)}
+        </button>
+        <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
+          <span><kbd className="rounded-md border border-line border-b-2 bg-white/10 px-1.5 py-0.5">F2</kbd> buscar</span>
+          <span><kbd className="rounded-md border border-line border-b-2 bg-white/10 px-1.5 py-0.5">F4</kbd> desconto</span>
+          <span><kbd className="rounded-md border border-line border-b-2 bg-white/10 px-1.5 py-0.5">F6</kbd> pagamento</span>
+          <span><kbd className="rounded-md border border-line border-b-2 bg-white/10 px-1.5 py-0.5">F9</kbd> finalizar</span>
+        </div>
+        {msg && <p className="mt-3 text-center text-xs text-brass">{msg}</p>}
+      </aside>
     </div>
   );
 }

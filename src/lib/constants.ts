@@ -213,7 +213,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     id: "caixa", label: "Caixa", href: "/caixa", icon: "ShoppingCart", simples: true,
     children: [
-      { label: "Vender", href: "/caixa" },
+      { label: "PDV (vender)", href: "/pdv" },
+      { label: "Caixa", href: "/caixa" },
       { label: "Financeiro", href: "/financeiro" },
       { label: "Relatórios", href: "/relatorios" },
     ],
@@ -243,6 +244,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Produtos", href: "/estoque" },
       { label: "Estoque baixo", href: "/estoque?filtro=baixo", badge: "estoqueBaixo" },
       { label: "Etiquetas", href: "/estoque/etiquetas" },
+      { label: "Inventário", href: "/estoque/inventario" },
       { label: "Fornecedores", href: "/fornecedores" },
     ],
   },

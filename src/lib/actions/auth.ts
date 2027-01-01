@@ -15,6 +15,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { branchProfile } from "@/lib/branch";
 import { dataDir, verifyLicenseForPasswordRecovery } from "@/lib/license";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -108,6 +109,18 @@ export async function setupAction(prev: { error?: string } | null, formData: For
       role: "ADMIN",
     },
   });
+  // Ramo escolhido na primeira configuração + catálogo inicial do ramo
+  // (preço zerado: a loja preenche; nada de preço inventado).
+  const profile = branchProfile(String(formData.get("branch") || "ASSISTENCIA"));
+  await prisma.settings.upsert({
+    where: { id: "main" },
+    create: { id: "main", branch: profile.id },
+    update: { branch: profile.id },
+  });
+  for (const item of profile.catalog) {
+    const exists = await prisma.service.findFirst({ where: { name: item.name } });
+    if (!exists) await prisma.service.create({ data: { name: item.name, category: item.category, defaultPrice: 0 } });
+  }
   await createSession({
     id: user.id,
     name: user.name,

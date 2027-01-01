@@ -1,5 +1,7 @@
+import { BRANCHES, BRANCH_PROFILES, branchProfile } from "@/lib/branch";
+import { changeBranch } from "@/lib/actions/misc";
 import path from "path";
-import { Button, Card, PageHeader } from "@/components/ui";
+import { Button, Card, Field, PageHeader } from "@/components/ui";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { SettingsForm } from "@/components/forms/simple-forms";
@@ -137,6 +139,30 @@ export default async function ConfigPage({
       <>
       <Card>
         <SettingsForm s={s as unknown as Record<string, string | number>} />
+      </Card>
+      <Card className="mt-4">
+        <p className="text-base font-bold">🏪 Ramo da loja</p>
+        <p className="mb-4 mt-1 text-sm text-muted">
+          Ramo atual: <strong className="text-ink">{branchProfile(s.branch).icon} {branchProfile(s.branch).label}</strong>. Trocar muda termos, telas e catálogo
+          inicial — sem apagar dado nenhum. Só o administrador troca.
+        </p>
+        <form action={changeBranch}>
+          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+            {BRANCHES.map((b) => (
+              <label key={b} className="flex cursor-pointer items-start gap-3 rounded-[17px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-4 text-sm transition hover:-translate-y-0.5 hover:border-brass/60 has-checked:border-brass has-checked:bg-brass/15 has-checked:shadow-[0_12px_28px_rgba(43,143,255,0.25)]">
+                <input type="radio" name="branch" value={b} defaultChecked={s.branch === b} className="sr-only" />
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brass/15 text-[22px]">{BRANCH_PROFILES[b].icon}</span>
+                <span><strong className="block leading-snug">{BRANCH_PROFILES[b].label}</strong>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted">{BRANCH_PROFILES[b].description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button type="submit">Trocar ramo</Button>
+            <p className="text-xs text-muted">Preset fiscal sugerido: {branchProfile(s.branch).fiscalPreset}.</p>
+          </div>
+        </form>
       </Card>
       <Card className="mt-4">
         <ShopLogoCard shopLogo={s.shopLogo || ""} />

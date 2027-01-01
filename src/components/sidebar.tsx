@@ -30,6 +30,7 @@ import {
 import { Logo } from "./logo";
 import { NAV_GROUPS, type NavGroup } from "@/lib/constants";
 import { canAccessArea, canSeeFinance } from "@/lib/permissions";
+import { branchProfile } from "@/lib/branch";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/lib/actions/auth";
 import { setUiMode } from "@/lib/actions/ui-mode";
@@ -80,7 +81,7 @@ function groupForPath(path: string): string | null {
   if (path.startsWith("/equipamentos")) return "clientes";
   if (path.startsWith("/catalogo")) return "orcamentos";
   if (path.startsWith("/fornecedores")) return "estoque";
-  if (path.startsWith("/financeiro")) return "caixa";
+  if (path.startsWith("/financeiro") || path.startsWith("/pdv")) return "caixa";
   if (path.startsWith("/equipe") || path.startsWith("/relatorios")) return "gestao";
   return null;
 }
@@ -93,6 +94,7 @@ function SidebarInner({
   collapsed,
   onToggleCollapsed,
   counts,
+  branch = "ASSISTENCIA",
   showClose = false,
   onClose,
 }: {
@@ -103,6 +105,7 @@ function SidebarInner({
   collapsed: boolean;
   onToggleCollapsed: () => void;
   counts: SidebarCounts;
+  branch?: string;
   showClose?: boolean;
   onClose?: () => void;
 }) {
@@ -121,7 +124,9 @@ function SidebarInner({
   const initial = user.name.trim().charAt(0).toUpperCase() || "?";
   const finance = canSeeFinance(user.roleKey);
 
+  const profile = branchProfile(branch);
   const groups = NAV_GROUPS.filter((g) => {
+    if (profile.hiddenNav.includes(g.href)) return false;
     if (!canAccessArea(user.roleKey, g.href)) return false;
     if (simples && !g.simples) return false;
     return true;
@@ -129,6 +134,7 @@ function SidebarInner({
 
   const childrenOf = (g: NavGroup) =>
     (g.children || []).filter((c) => {
+      if (profile.hiddenNav.includes(c.href.split("?")[0])) return false;
       if (c.financeOnly && !finance) return false;
       const base = c.href.split("?")[0];
       if (!canAccessArea(user.roleKey, base)) return false;
@@ -328,7 +334,7 @@ function SidebarInner({
                       </span>
                     )}
                   </span>
-                  {!rail && <span className="truncate">{g.label}</span>}
+                  {!rail && <span className="truncate">{profile.navLabels[g.href] || g.label}</span>}
                   {!rail && badge(g.badge)}
                 </Link>
                 {!rail && children.length > 0 && (
@@ -366,7 +372,7 @@ function SidebarInner({
                             : "text-muted hover:bg-[var(--hover)] hover:text-ink"
                         )}
                       >
-                        <span className="truncate">{c.label}</span>
+                        <span className="truncate">{profile.navLabels[c.href.split("?")[0]] && c.href === c.href.split("?")[0] ? profile.navLabels[c.href] : c.label}</span>
                         {badge(c.badge)}
                       </Link>
                     );

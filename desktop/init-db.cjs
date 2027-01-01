@@ -7,7 +7,7 @@ const path = require("path");
 // Versão do esquema gravada em PRAGMA user_version. Banco de versão maior
 // que esta (backup de programa mais novo) não é migrado nem restaurado:
 // abrir com código velho poderia corromper dado novo.
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const INDEXES = [
   ["Customer_name_idx", "Customer", "name"],
@@ -435,6 +435,37 @@ async function migrate(prisma) {
     await prisma.$executeRawUnsafe(
       `CREATE INDEX IF NOT EXISTS "${name}" ON "SalePayment"(${columns})`
     );
+  }
+  // Caixa + PDV novo (v8, aditivo): conferência do fechamento por forma
+  // de pagamento em JSON. Caixa antigo fica com vazio.
+  const cashCols8 = await prisma.$queryRawUnsafe("PRAGMA table_info(CashRegister)");
+  if (!(cashCols8 || []).some((c) => c.name === "countedByMethod")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE CashRegister ADD COLUMN countedByMethod TEXT NOT NULL DEFAULT ''"
+    );
+    console.log("Migração: CashRegister.countedByMethod adicionada.");
+  }
+  const setCols8 = await prisma.$queryRawUnsafe("PRAGMA table_info(Settings)");
+  if (!(setCols8 || []).some((c) => c.name === "branch")) {
+    await prisma.$executeRawUnsafe(
+      "ALTER TABLE Settings ADD COLUMN branch TEXT NOT NULL DEFAULT 'ASSISTENCIA'"
+    );
+    console.log("Migração: Settings.branch adicionada (assistência).");
+  }
+  // Fase 2 (v8, aditivo): crediário, devolução, checklist/assinatura.
+  for (const [table, col, type] of [
+    ["Customer", "creditLimit", "REAL NOT NULL DEFAULT 0"],
+    ["Sale", "returnedAt", "DATETIME"],
+    ["Sale", "returnReason", "TEXT"],
+    ["WorkOrder", "checklistJson", "TEXT NOT NULL DEFAULT ''"],
+    ["WorkOrder", "signatureData", "TEXT"],
+    ["WorkOrder", "signedAt", "DATETIME"],
+  ]) {
+    const cols = await prisma.$queryRawUnsafe(`PRAGMA table_info(${table})`);
+    if (!(cols || []).some((c) => c.name === col)) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+      console.log(`Migração: ${table}.${col} adicionada.`);
+    }
   }
   if (version < SCHEMA_VERSION) {
     await prisma.$executeRawUnsafe(`PRAGMA user_version = ${SCHEMA_VERSION}`);

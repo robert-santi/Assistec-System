@@ -78,7 +78,7 @@ export async function SimpleDashboard({ firstName }: { firstName: string }) {
       tone: "bg-amber-500/20 text-amber-300",
     },
     {
-      href: "/caixa",
+      href: "/pdv",
       icon: ShoppingCart,
       value: money(vendasHoje._sum.total || 0),
       label: "Caixa do dia",

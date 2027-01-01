@@ -86,7 +86,7 @@ const assert = (name, cond) => {
   console.log(`${cond ? "ok  " : "FALHA"} ${name}`);
   if (!cond) failures++;
 };
-assert("user_version virou 7", Number((await one("PRAGMA user_version")).user_version) === 7);
+assert("user_version virou 8", Number((await one("PRAGMA user_version")).user_version) >= 8);
 assert("OS preservada", Number((await one("SELECT COUNT(*) AS n FROM WorkOrder")).n) === 1);
 assert("produto preservado", Number((await one("SELECT COUNT(*) AS n FROM Product")).n) === 1);
 assert("venda antiga preservada", Number((await one("SELECT COUNT(*) AS n FROM Sale")).n) === 1);

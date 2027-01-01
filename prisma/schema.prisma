@@ -63,6 +63,8 @@ model Customer {
   state        String?
   notes        String?
   tags         String?
+  // Limite de crediário (0 = sem limite definido/bloqueia? ver ação: 0 = sem trava)
+  creditLimit  Float    @default(0)
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -123,6 +125,10 @@ model WorkOrder {
   solution           String?
   internalNotes      String?
   conditionChecklist String?
+  // Checklist de entrada/saída (JSON) e assinatura do cliente na tela (local).
+  checklistJson String   @default("")
+  signatureData String?
+  signedAt      DateTime?
   accessoriesIn      String?
   estimatedReadyAt   DateTime?
   approvedAt         DateTime?
@@ -507,6 +513,8 @@ model Settings {
   // JSON (ramo, regime, vende peças/serviço/outro estado/ST, código de
   // serviço escolhido). Vazio = preset ainda não aplicado.
   fiscalBranchPreset  String  @default("")
+  // Ramo da loja (seletor na primeira configuração; existente = assistência).
+  branch              String  @default("ASSISTENCIA")
 }
 
 model CashRegister {
@@ -519,6 +527,9 @@ model CashRegister {
   countedAmount  Float?
   expectedAmount Float?
   difference     Float?
+  // Conferência do fechamento por forma (JSON: DINHEIRO/PIX/DEBITO/CREDITO
+  // contado x esperado). Vazio em caixa antigo.
+  countedByMethod String   @default("")
   status         String    @default("ABERTO")
   notes          String?
 
@@ -558,6 +569,8 @@ model Sale {
   // Quem deu baixa numa venda em aberto (nulo nas vendas antigas/pagas no ato).
   settledById   String?
   settledAt     DateTime?
+  returnedAt    DateTime?
+  returnReason  String?
   createdAt     DateTime @default(now())
 
   register  CashRegister @relation(fields: [registerId], references: [id])

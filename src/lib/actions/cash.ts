@@ -3,7 +3,8 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { currentUser, formNum, formOpt, formStr } from "./helpers";
+import { currentUser, formNum, formOpt, formStr, requireFinance } from "./helpers";
+import { CASH_METHODS, cashSummary, hasDifference, type CountedByMethod } from "@/lib/cash-summary";
 import {
   moneyNonNegative,
   parseItemsJson,
@@ -37,10 +38,13 @@ export async function openCash(formData: FormData) {
     },
   });
   revalidatePath("/caixa");
+  revalidatePath("/pdv");
 }
 
 export async function cashMovement(formData: FormData) {
-  const user = await currentUser();
+  // Sangria/suprimento só ADMIN/FINANCEIRO (regra do Robert, 31/12/2026),
+  // conferido no banco, não só escondido na tela.
+  const user = await requireFinance();
   const reg = await openRegister();
   if (!reg) throw new Error("Abra o caixa primeiro.");
   const amount = formNum(formData, "amount");
@@ -49,6 +53,7 @@ export async function cashMovement(formData: FormData) {
     formStr(formData, "type") || "SANGRIA"
   );
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Informe o valor.");
+  if (!formOpt(formData, "notes")) throw new Error("Informe o motivo do movimento.");
   await prisma.cashMovement.create({
     data: {
       registerId: reg.id,
@@ -142,7 +147,7 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
     // (src/lib/sale-core.ts, o mesmo núcleo da venda pelo app): falha
     // no meio não deixa venda parcial nem estoque furado. No balcão o
     // preço é sempre o do cadastro, nunca o que o navegador mandou.
-    await createSaleCore({
+    const created = await createSaleCore({
       actorId: dbUser.id,
       registerId: reg.id,
       customerId,
@@ -157,7 +162,35 @@ export async function checkoutSale(formData: FormData): Promise<{ ok: true } | {
         !isOpen && !(paymentInputs && paymentInputs.length) ? method : undefined,
       honorItemPrice: false,
     });
+    // Crediário: venda em aberto com parcelas vira recebíveis mensais,
+    // respeitando o limite do cliente (0 = sem trava definida).
+    if (isOpen && customerId) {
+      const installments = Math.min(24, Math.max(1, Math.trunc(formNum(formData, "installments") || 1)));
+      const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { creditLimit: true, name: true } });
+      if (customer && customer.creditLimit > 0) {
+        const openSales = await prisma.sale.aggregate({ where: { customerId, status: "EM_ABERTO" }, _sum: { total: true } });
+        if ((openSales._sum.total || 0) > customer.creditLimit + 0.01) {
+          // A venda já gravou; avisa sem desfazer (limite é trava de balcão).
+          revalidatePath("/caixa"); revalidatePath("/pdv");
+          return { ok: false, error: `Venda gravada, mas passou do limite de crediário de ${customer.name}.` };
+        }
+      }
+      if (installments > 1) {
+        const groupId = created.saleId;
+        const each = Math.round((created.total / installments) * 100) / 100;
+        for (let i = 1; i <= installments; i++) {
+          const due = new Date(); due.setMonth(due.getMonth() + i);
+          await prisma.payable.create({ data: {
+            customerId, kind: "RECEBER", category: "Crediário",
+            description: `Crediário venda ${created.number} ${i}/${installments}`,
+            amount: i === installments ? Math.round((created.total - each * (installments - 1)) * 100) / 100 : each,
+            dueDate: due, groupId, installmentNumber: i, installmentTotal: installments,
+          }});
+        }
+      }
+    }
     revalidatePath("/caixa");
+    revalidatePath("/pdv");
     revalidatePath("/estoque");
     return { ok: true };
   } catch (error) {
@@ -219,47 +252,58 @@ export async function settleOpenSale(saleId: string, formData: FormData) {
   });
 
   revalidatePath("/caixa");
+  revalidatePath("/pdv");
   revalidatePath("/financeiro");
   revalidatePath("/painel");
 }
 
 export async function closeCash(formData: FormData) {
-  const user = await currentUser();
+  // Fechamento só ADMIN/FINANCEIRO (regra do Robert, 31/12/2026).
+  const user = await requireFinance();
   const reg = await openRegister();
   if (!reg) throw new Error("Nenhum caixa aberto.");
   const sales = await prisma.sale.findMany({
-    where: { registerId: reg.id, status: "PAGA" },
+    where: { registerId: reg.id },
     include: { payments: { select: { method: true, amount: true } } },
   });
   const moves = await prisma.cashMovement.findMany({ where: { registerId: reg.id } });
-  const salesTotal = sales.reduce((s, x) => s + x.total, 0);
-  // Dinheiro na gaveta: linha DINHEIRO do pagamento múltiplo; venda
-  // antiga sem linhas vale pela forma gravada.
-  const cashSales = sales.reduce((sum, sale) => {
-    if (sale.payments.length) {
-      return sum + sale.payments.filter((p) => p.method === "DINHEIRO").reduce((a, p) => a + p.amount, 0);
-    }
-    return sum + (sale.paymentMethod === "DINHEIRO" ? sale.total : 0);
-  }, 0);
-  const sangria = moves.filter((m) => m.type === "SANGRIA").reduce((s, x) => s + x.amount, 0);
-  const suprimento = moves.filter((m) => m.type === "SUPRIMENTO").reduce((s, x) => s + x.amount, 0);
-  const expected = reg.openingAmount + cashSales + suprimento - sangria;
-  const counted = parseOrThrow(
-    moneyNonNegative("Valor contado"),
-    formNum(formData, "countedAmount")
-  );
+  const summary = cashSummary(reg.openingAmount, sales, moves);
+  // Conferência por forma: campo counted_<FORMA>. Sem os campos novos
+  // (tela antiga), vale o countedAmount como dinheiro contado.
+  const counted: CountedByMethod = {};
+  for (const method of CASH_METHODS) {
+    const raw = formData.get(`counted_${method}`);
+    const value =
+      raw == null || raw === ""
+        ? method === "DINHEIRO"
+          ? formNum(formData, "countedAmount")
+          : summary.expected[method]
+        : formNum(formData, `counted_${method}`);
+    counted[method] = {
+      counted: parseOrThrow(moneyNonNegative(`Valor contado (${method})`), value),
+      expected: summary.expected[method],
+    };
+  }
+  const notes = formOpt(formData, "notes");
+  // Diferença em qualquer forma exige motivo/observação.
+  if (hasDifference(counted) && !notes) {
+    throw new Error("Fechamento com diferença exige o motivo/observação.");
+  }
+  const cash = counted.DINHEIRO!;
   await prisma.cashRegister.update({
     where: { id: reg.id },
     data: {
       status: "FECHADO",
       closedAt: new Date(),
       closedById: user.id,
-      countedAmount: counted,
-      expectedAmount: expected,
-      difference: counted - expected,
-      notes: formOpt(formData, "notes") || `Vendas ${salesTotal.toFixed(2)}`,
+      countedAmount: cash.counted,
+      expectedAmount: cash.expected,
+      difference: Math.round((cash.counted - cash.expected) * 100) / 100,
+      countedByMethod: JSON.stringify(counted),
+      notes: notes || `Vendas ${summary.salesTotal.toFixed(2)}`,
     },
   });
   revalidatePath("/caixa");
-  redirect("/caixa?tab=historico");
+  revalidatePath("/pdv");
+  redirect(`/caixa?id=${reg.id}`);
 }

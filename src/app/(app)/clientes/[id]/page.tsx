@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { Button, Card, PageHeader, Badge } from "@/components/ui";
+import { Button, Card, Field, Input, PageHeader, Badge } from "@/components/ui";
+import { setCreditLimit } from "@/lib/actions/fase2";
 import { CustomerForm, DeviceForm } from "@/components/forms/simple-forms";
 import { RecordActions } from "@/components/record-actions";
 import { deleteCustomer, setCustomerActive } from "@/lib/actions/customers";
@@ -67,7 +68,23 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CustomerForm customer={c} />
+          <div className="mb-4 rounded-[18px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-5 shadow-[var(--card-shadow)]">
+        <div className="flex items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ok/15 text-[22px]">💵</span>
+          <div>
+            <p className="font-bold">Crediário</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted">Limite pra vender em aberto pra este cliente. Passando do limite, a venda grava e o sistema avisa.</p>
+          </div>
+          <b className="tnum ml-auto shrink-0 text-xl">{c.creditLimit > 0 ? money(c.creditLimit) : "sem trava"}</b>
+        </div>
+        <form action={setCreditLimit.bind(null, c.id)} className="mt-4 flex flex-wrap items-end gap-2">
+          <Field label="Limite de crediário (R$, 0 = sem trava)">
+            <Input name="creditLimit" type="number" step="0.01" defaultValue={c.creditLimit} className="max-w-44" />
+          </Field>
+          <Button type="submit">Salvar limite</Button>
+        </form>
+      </div>
+      <CustomerForm customer={c} />
         </Card>
         <div className="space-y-4">
           <Card>

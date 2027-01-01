@@ -140,7 +140,7 @@ export async function createBackupNow(): Promise<BackupInfo> {
   };
 }
 
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
 
 // PRAGMA user_version fica no cabeçalho SQLite (offset 60, big-endian).
 export function backupSchemaVersion(filePath: string) {

@@ -250,8 +250,8 @@ check("follow-up passa nome da loja", read("src/app/(app)/follow-up/page.tsx").i
 // Fase 1 comparativo Mercadophone (28/12/2026): lucro/margem, PDV de
 // verdade, financeiro completo, relatórios-pergunta, aparelho/IMEI.
 const metrics = read("src/lib/metrics.ts");
-check("migração v7 aditiva", initDb.includes("SCHEMA_VERSION = 7") && initDb.includes("SalePayment") && initDb.includes("imei1") && initDb.includes("paidAmount") && initDb.includes("hideValues"));
-check("backup conhece esquema v7", read("src/lib/backup.ts").includes("CURRENT_SCHEMA_VERSION = 7"));
+check("migração v8 aditiva", /SCHEMA_VERSION = [8-9]/.test(initDb) && initDb.includes("countedByMethod") && initDb.includes("SalePayment") && initDb.includes("imei1") && initDb.includes("paidAmount") && initDb.includes("hideValues"));
+check("backup conhece esquema v8", /CURRENT_SCHEMA_VERSION = [8-9]/.test(read("src/lib/backup.ts")));
 check("init.sql v7", read("prisma/init.sql").includes("SalePayment") && read("prisma/init.sql").includes("imei1") && read("prisma/init.sql").includes("hideValues"));
 check("schema v7 completo", schema.includes("model SalePayment") && schema.includes("imei1") && schema.includes("wholesalePrice") && schema.includes("hideValues"));
 check("lucro OS só financeiro no servidor", read("src/app/(app)/os/[id]/page.tsx").includes("canFinance ? profitOf") && read("src/app/(app)/os/[id]/page.tsx").includes("canFinance ? ` × custo"));
@@ -260,9 +260,14 @@ check("ocultar valores persistido", read("src/lib/actions/ui-mode.ts").includes(
 check("custo fora do tracking/painel", !read("src/lib/tracking-payload.ts").includes("cost") && !read("src/lib/owner-reports.ts").includes("costPrice"));
 check("PDV atalhos documentados", read("src/components/caixa-pos.tsx").includes("F2 buscar") && read("src/components/caixa-pos.tsx").includes('"F9"'));
 check("PDV desconto sem prompt", !read("src/components/caixa-pos.tsx").includes("prompt(") && read("src/components/caixa-pos.tsx").includes("discountRef"));
-check("PDV busca IMEI", read("src/components/caixa-pos.tsx").includes("imei1") && read("src/app/(app)/caixa/page.tsx").includes("imei1: true"));
+check("PDV busca IMEI", read("src/components/caixa-pos.tsx").includes("imei1") && read("src/app/(app)/pdv/page.tsx").includes("imei1: true"));
 check("pagamento múltiplo validado no servidor", read("src/lib/sale-core.ts").includes("validateSalePayments") && read("src/lib/sale-core.ts").includes("salePayment.create") && metrics.includes("Troco só existe no dinheiro"));
-check("caixa esperado usa linhas de pagamento", cash.includes("sale.payments.filter") && read("src/app/(app)/caixa/page.tsx").includes("sale.payments.filter"));
+check("caixa esperado usa linhas de pagamento", read("src/lib/cash-summary.ts").includes("sale.payments") && cash.includes("cashSummary"));
+check("PDV só vende com caixa aberto", read("src/app/(app)/pdv/page.tsx").includes("Caixa fechado") && cash.includes("Abra o caixa primeiro"));
+check("PDV sem sangria/info de caixa", !read("src/app/(app)/pdv/page.tsx").includes("cashMovement") && !read("src/components/caixa-pos.tsx").includes("cashMovement"));
+check("sangria/fechamento só financeiro", (cash.match(/requireFinance\(\)/g) || []).length >= 2);
+check("fechamento com diferença exige motivo", cash.includes("Fechamento com diferença exige"));
+check("relatório de caixa A4/térmica", read("src/lib/pdf.ts").includes("buildCashReportPdf"));
 check("financeiro recorrência/parcelas/baixa parcial", read("src/lib/actions/finance.ts").includes("createFinanceEntry") && read("src/lib/actions/finance.ts").includes("settlePayable") && read("src/lib/actions/finance.ts").includes("splitInstallments"));
 check("recebível baixado vira Payment uma vez", read("src/lib/actions/finance.ts").includes("Baixa de recebível"));
 check("calendário financeiro", read("src/app/(app)/financeiro/page.tsx").includes("Calendário financeiro"));
@@ -303,6 +308,15 @@ check("layout monta overlay e fila", read("src/app/(app)/layout.tsx").includes("
 check("funcionário só ADMIN no PC", read("src/lib/actions/system.ts").includes("deactivateAppEmployeeAction") && read("src/components/system-cards.tsx").includes("Funcionário no app"));
 check("teste da fila existe", existsSync(join(root, "scripts/test-app-commands.ts")));
 
+
+// Caixa+PDV / ramo / Fase 2 (31/12/2026)
+check("ramo padrao assistencia", read("src/lib/branch.ts").includes("ASSISTENCIA") && read("desktop/init-db.cjs").includes("Settings.branch"));
+check("seletor ramo no setup", read("src/components/forms/setup-form.tsx").includes("Qual é o ramo"));
+check("troca ramo so admin", read("src/lib/actions/misc.ts").includes("changeBranch") && read("src/lib/actions/misc.ts").includes("requireAdmin"));
+check("crediario parcelas recebiveis", cash.includes("installments") && cash.includes("Crediário"));
+check("devolucao estorna estoque", read("src/lib/actions/fase2.ts").includes("DEVOLVIDA") && read("src/lib/actions/fase2.ts").includes("increment"));
+check("checklist e assinatura OS", read("src/components/os-checklist-signature.tsx").includes("saveOsSignature"));
+check("inventario codigo imei", read("src/components/inventory-count.tsx").includes("imei1"));
 
 if (failures) {
   console.error(`\n${failures} check(s) de regressão falharam.`);

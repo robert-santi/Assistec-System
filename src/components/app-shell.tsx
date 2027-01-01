@@ -31,6 +31,7 @@ export function AppShell({
   users = [],
   companyName,
   businessHours = "",
+  branch = "ASSISTENCIA",
   initialMode = "GERAL",
   counts = { prontas: 0, aguardandoPeca: 0, estoqueBaixo: 0 },
   children,
@@ -39,6 +40,7 @@ export function AppShell({
   users?: UserOption[];
   companyName: string;
   businessHours?: string;
+  branch?: string;
   initialMode?: "GERAL" | "SIMPLES";
   counts?: SidebarCounts;
   children: React.ReactNode;
@@ -68,7 +70,7 @@ export function AppShell({
   const [q, setQ] = useState("");
   const path = usePathname();
   const router = useRouter();
-  const pos = path.startsWith("/caixa");
+  const pos = path.startsWith("/pdv");
   // Menu móvel fecha sozinho ao navegar (aberto só na rota atual).
   const open = openForPath === path;
   const setOpen = (v: boolean) => setOpenForPath(v ? path : null);
@@ -113,6 +115,7 @@ export function AppShell({
           collapsed={collapsed}
           onToggleCollapsed={toggleCollapsed}
           counts={counts}
+          branch={branch}
           showClose={pos}
           onClose={() => setOpen(false)}
         />

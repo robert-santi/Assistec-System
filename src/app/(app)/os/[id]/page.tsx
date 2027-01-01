@@ -1,3 +1,4 @@
+import { OsChecklistSignature } from "@/components/os-checklist-signature";
 import { notFound } from "next/navigation";
 import { AutoPrint, PrintFormatButton } from "@/components/print-format-button";
 import Link from "next/link";
@@ -421,6 +422,12 @@ export default async function OsDetailPage({
                 </li>
               ))}
             </ul>
+          </Card>
+          <Card>
+            <OsChecklistSignature osId={os.id}
+              initial={(() => { try { return JSON.parse(os.checklistJson || "{}"); } catch { return {}; } })()}
+              signatureData={os.signatureData}
+              signedAt={os.signedAt ? dateTime(os.signedAt) : null} />
           </Card>
           <Card>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Financeiro</p>

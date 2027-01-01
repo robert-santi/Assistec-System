@@ -252,3 +252,21 @@ export async function saveSettings(formData: FormData) {
   maybeSyncTrackingOnOpen(true);
   revalidatePath("/configuracoes");
 }
+
+/** Troca de ramo: só administrador, sem apagar dado nenhum. */
+export async function changeBranch(formData: FormData) {
+  await requireAdmin();
+  const { branchProfile } = await import("@/lib/branch");
+  const profile = branchProfile(formStr(formData, "branch"));
+  await prisma.settings.upsert({
+    where: { id: "main" },
+    create: { id: "main", branch: profile.id },
+    update: { branch: profile.id },
+  });
+  for (const item of profile.catalog) {
+    const exists = await prisma.service.findFirst({ where: { name: item.name } });
+    if (!exists) await prisma.service.create({ data: { name: item.name, category: item.category, defaultPrice: 0 } });
+  }
+  revalidatePath("/", "layout");
+  redirect("/configuracoes?secao=loja");
+}

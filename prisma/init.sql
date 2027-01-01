@@ -36,6 +36,7 @@ CREATE TABLE "Customer" (
     "state" TEXT,
     "notes" TEXT,
     "tags" TEXT,
+    "creditLimit" REAL NOT NULL DEFAULT 0,
     "active" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
@@ -82,6 +83,9 @@ CREATE TABLE "WorkOrder" (
     "solution" TEXT,
     "internalNotes" TEXT,
     "conditionChecklist" TEXT,
+    "checklistJson" TEXT NOT NULL DEFAULT '',
+    "signatureData" TEXT,
+    "signedAt" DATETIME,
     "accessoriesIn" TEXT,
     "estimatedReadyAt" DATETIME,
     "approvedAt" DATETIME,
@@ -404,7 +408,8 @@ CREATE TABLE "Settings" (
     "fiscalIpiRate" REAL NOT NULL DEFAULT 0,
     "fiscalCreditRate" REAL NOT NULL DEFAULT 0,
     "fiscalBaseReduction" REAL NOT NULL DEFAULT 0,
-    "fiscalBranchPreset" TEXT NOT NULL DEFAULT ''
+    "fiscalBranchPreset" TEXT NOT NULL DEFAULT '',
+    "branch" TEXT NOT NULL DEFAULT 'ASSISTENCIA'
 );
 
 -- CreateTable
@@ -418,6 +423,7 @@ CREATE TABLE "CashRegister" (
     "countedAmount" REAL,
     "expectedAmount" REAL,
     "difference" REAL,
+    "countedByMethod" TEXT NOT NULL DEFAULT '',
     "status" TEXT NOT NULL DEFAULT 'ABERTO',
     "notes" TEXT,
     CONSTRAINT "CashRegister_openedById_fkey" FOREIGN KEY ("openedById") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -453,6 +459,8 @@ CREATE TABLE "Sale" (
     "notes" TEXT,
     "settledById" TEXT,
     "settledAt" DATETIME,
+    "returnedAt" DATETIME,
+    "returnReason" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Sale_registerId_fkey" FOREIGN KEY ("registerId") REFERENCES "CashRegister" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "Sale_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,

@@ -42,7 +42,7 @@ export default async function AppLayout({
   const [settings, users, prontas, aguardandoPeca, estoqueBaixoRows] = await Promise.all([
     prisma.settings.findUnique({
       where: { id: "main" },
-      select: { tradeName: true, businessHours: true },
+      select: { tradeName: true, businessHours: true, branch: true },
     }),
     // Equipe ativa para o seletor/troca de usuário do cabeçalho.
     prisma.user.findMany({
@@ -70,6 +70,7 @@ export default async function AppLayout({
       users={users}
       companyName={settings?.tradeName?.trim() || "Assistec System"}
       businessHours={settings?.businessHours || ""}
+      branch={settings?.branch || "ASSISTENCIA"}
       initialMode={me?.uiMode === "SIMPLES" ? "SIMPLES" : "GERAL"}
       counts={{
         prontas,

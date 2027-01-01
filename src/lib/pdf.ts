@@ -1125,3 +1125,74 @@ export async function buildLabelsPdf(
   }
   return doc.save();
 }
+
+/** Relatório de um caixa (A4 ou térmica 80/58): vendas, formas, conferência. */
+export async function buildCashReportPdf(id: string, format: PrintFormat = "80") {
+  const { cashSummary, CASH_METHODS, parseCountedByMethod } = await import("@/lib/cash-summary");
+  const { paymentMethodLabel } = await import("@/lib/constants");
+  const reg = await prisma.cashRegister.findUnique({
+    where: { id },
+    include: {
+      openedBy: { select: { name: true } },
+      closedBy: { select: { name: true } },
+      sales: { include: { payments: true, user: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
+      movements: { orderBy: { createdAt: "asc" } },
+    },
+  });
+  if (!reg) throw new Error("Caixa não encontrado");
+  const s = await loadSettings();
+  const summary = cashSummary(reg.openingAmount, reg.sales, reg.movements);
+  const counted = parseCountedByMethod(reg.countedByMethod);
+  const lines: { text: string; bold?: boolean; size?: number }[] = [
+    { text: `Abertura: ${dateTime(reg.openedAt)} por ${reg.openedBy.name}` },
+    ...(reg.closedAt ? [{ text: `Fechamento: ${dateTime(reg.closedAt)}${reg.closedBy ? ` por ${reg.closedBy.name}` : ""}` }] : [{ text: "Caixa ainda aberto" }]),
+    { text: `Fundo de troco: ${money(reg.openingAmount)}` },
+    { text: "", size: 4 },
+    { text: "VENDAS", bold: true },
+    ...reg.sales.map((sale) => ({
+      text: `${sale.number} ${dateTime(sale.createdAt)} ${sale.user?.name || ""} ${sale.payments.length > 1 ? sale.payments.map((p) => paymentMethodLabel(p.method)).join("+") : paymentMethodLabel(sale.paymentMethod)} ${money(sale.total)}${sale.status === "EM_ABERTO" ? " (em aberto)" : ""}`,
+    })),
+    ...(reg.sales.length ? [] : [{ text: "Nenhuma venda." }]),
+    { text: "", size: 4 },
+    { text: "POR FORMA (esperado / contado)", bold: true },
+    ...CASH_METHODS.map((m) => ({
+      text: `${paymentMethodLabel(m)}: vendas ${money(summary.byMethod[m])} · esperado ${money(summary.expected[m])}${counted[m] ? ` · contado ${money(counted[m]!.counted)} · dif. ${money(counted[m]!.counted - counted[m]!.expected)}` : ""}`,
+    })),
+    { text: `Sangria: ${money(summary.sangria)} · Suprimento: ${money(summary.suprimento)}` },
+    { text: `TOTAL DE VENDAS: ${money(summary.salesTotal)} (${summary.salesCount})`, bold: true, size: 11 },
+    ...(reg.notes ? [{ text: `Obs.: ${reg.notes}` }] : []),
+  ];
+
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  if (format === "a4") {
+    let page = doc.addPage([595.28, 841.89]);
+    let y = await drawA4Header(doc, page, s, "RELATORIO DE CAIXA", dateTime(reg.openedAt), reg.status);
+    for (const line of lines) {
+      if (y < 60) { page = doc.addPage([595.28, 841.89]); y = 800; }
+      page.drawText(latin1(line.text).slice(0, 105), { x: 36, y, size: line.size ?? 9, font: line.bold ? bold : font, color: ink });
+      y -= (line.size ?? 9) + 5;
+    }
+    drawCredit(page, 595.28, font);
+  } else {
+    const widthMm = Number(format);
+    const width = (widthMm / 25.4) * 72;
+    const margin = widthMm === 58 ? 14 : 18;
+    const lineH = 12;
+    const height = 90 + lines.length * lineH + 40;
+    const page = doc.addPage([width, height]);
+    let y = height - 28;
+    page.drawText(tradeUpper(s).slice(0, 30), { x: margin, y, size: 11, font: bold, color: ink });
+    y -= 15;
+    page.drawText("RELATORIO DE CAIXA", { x: margin, y, size: 9, font: bold, color: brass });
+    y -= 10;
+    for (const line of lines) {
+      y -= lineH;
+      const max = widthMm === 58 ? 38 : 52;
+      page.drawText(latin1(line.text).slice(0, max), { x: margin, y, size: Math.min(line.size ?? 8, 9), font: line.bold ? bold : font, color: ink });
+    }
+    drawCredit(page, width, font);
+  }
+  return doc.save();
+}
