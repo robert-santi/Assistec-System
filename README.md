@@ -18,7 +18,7 @@ quem instalou, sem internet e sem servidor externo.
 Para backup, copie o arquivo `%APPDATA%\Assistec System\assistec.db`
 com o programa fechado.
 
-> **Banco de dados em nuvem: em breve.**
+> **Banco de dados em nuvem: Em Breve**
 
 ## Desenvolvimento
 
