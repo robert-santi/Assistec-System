@@ -1,9 +1,10 @@
 import { Badge } from "./ui";
 import { OS_STATUS, PRIORITY, type OsStatus } from "@/lib/constants";
+import { branchProfile, branchStatusLabel } from "@/lib/branch";
 
-export function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status, branch }: { status: string; branch?: string }) {
   const meta = OS_STATUS[status as OsStatus];
-  return <Badge color={meta?.color || "slate"}>{meta?.label || status}</Badge>;
+  return <Badge color={meta?.color || "slate"}>{branchStatusLabel(branchProfile(branch), status)}</Badge>;
 }
 
 export function PriorityBadge({ priority }: { priority: string }) {

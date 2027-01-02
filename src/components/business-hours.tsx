@@ -25,7 +25,7 @@ export function OpenBadge({ businessHours }: { businessHours: string }) {
     return (
       <span className="flex items-center gap-1.5 rounded-full bg-ok/10 px-2.5 py-1 font-semibold text-ok ring-1 ring-inset ring-ok/25">
         <span className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_8px_rgba(61,220,151,0.7)]" />
-        Oficina aberta
+        Loja aberta
       </span>
     );
   }
@@ -43,7 +43,7 @@ export function OpenBadge({ businessHours }: { businessHours: string }) {
           status.open ? "bg-ok shadow-[0_0_8px_rgba(61,220,151,0.7)]" : "bg-danger"
         }`}
       />
-      {status.open ? "Oficina aberta" : "Oficina fechada"}
+      {status.open ? "Loja aberta" : "Loja fechada"}
       <span className="hidden font-normal opacity-80 xl:inline">· {status.detail}</span>
     </span>
   );
@@ -72,7 +72,7 @@ export function BusinessHoursCard({ businessHours }: { businessHours: string }) 
         Horário de funcionamento
       </p>
       <p className="mb-4 text-sm leading-relaxed text-muted">
-        Alimenta o selo “Oficina aberta/fechada” do topo e o aviso na página do cliente
+        Alimenta o selo “Loja aberta/fechada” do topo e o aviso na página do cliente
         (Acompanhar OS), com o próximo horário de abertura quando estiver fechada.
       </p>
       <form action={action} className="space-y-2">

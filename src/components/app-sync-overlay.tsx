@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, CloudDownload, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, CloudDownload, X, XCircle } from "lucide-react";
 
 // Tela de sincronização com a nuvem ao abrir o programa: aplica os
 // pedidos feitos pelo App Assistec System (celular) que estavam
@@ -10,11 +11,18 @@ import { CheckCircle2, CloudDownload, XCircle } from "lucide-react";
 // Regra de ouro: NÃO piscar a cada abertura. A verificação inicial é
 // silenciosa (fase "checking" não mostra nada); a tela só aparece se
 // houver fila de verdade, mostra o progresso item a item, o resumo
-// final (aplicados/recusados com motivo) e some sozinha. O periódico
-// de 2 minutos roda sem tela — isto aqui é só a abertura.
+// final (aplicados/recusados com motivo) e some sozinha.
+//
+// Com o programa ABERTO (correção 01/01/2027): este componente continua
+// vigiando a fila — consulta o estado local a cada 8s, dispara a
+// puxada ao focar a janela e, quando uma rodada nova termina com
+// pedidos, atualiza a tela atual (router.refresh) e mostra um aviso
+// discreto no canto. Antes, o aplicado pelo periódico só aparecia ao
+// navegar ou reabrir o programa.
 
 type Detail = { label: string; status: string; reason?: string };
 type SyncState = {
+  runId: number;
   phase: "idle" | "checking" | "applying" | "done" | "error";
   total: number;
   applied: number;
@@ -26,13 +34,22 @@ type SyncState = {
 };
 
 export function AppSyncOverlay() {
+  const router = useRouter();
   const [state, setState] = useState<SyncState | null>(null);
   const [visible, setVisible] = useState(false);
+  const [toast, setToast] = useState<SyncState | null>(null);
   const doneSinceRef = useRef<number>(0);
+  const seenRunRef = useRef<number>(-1);
+  const mountedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function schedule(ms: number) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void poll(false), ms);
+    }
 
     async function poll(first: boolean) {
       try {
@@ -44,47 +61,121 @@ export function AppSyncOverlay() {
           ok?: boolean;
           state?: SyncState;
         } | null;
-        if (cancelled || !data?.ok || !data.state) return;
+        if (cancelled || !data?.ok || !data.state) {
+          if (!cancelled) schedule(8000);
+          return;
+        }
         const next = data.state;
         setState(next);
+        const opening = Date.now() - mountedAtRef.current < 20000;
         if (next.phase === "applying" && next.total > 0) {
-          setVisible(true);
-          timer = setTimeout(() => void poll(false), 400);
+          if (opening) setVisible(true);
+          schedule(400);
           return;
         }
         if (next.phase === "checking") {
-          // Silencioso até saber se há fila.
-          timer = setTimeout(() => void poll(false), 400);
+          schedule(opening ? 400 : 8000);
           return;
         }
         if (next.phase === "done" && next.total > 0) {
-          // Resumo final: fica um pouco mais se houve recusa para ler
-          // o motivo, depois some sozinho.
-          setVisible(true);
-          if (!doneSinceRef.current) doneSinceRef.current = Date.now();
-          const stayMs = next.rejected > 0 ? 9000 : 3500;
-          if (Date.now() - doneSinceRef.current < stayMs) {
-            timer = setTimeout(() => void poll(false), 500);
-          } else {
-            setVisible(false);
+          const isNewRun = next.runId !== seenRunRef.current;
+          if (isNewRun) {
+            seenRunRef.current = next.runId;
+            // Reflete na tela atual sem recarregar manualmente.
+            router.refresh();
+            if (!opening) setToast(next);
           }
+          if (opening) {
+            setVisible(true);
+            if (!doneSinceRef.current) doneSinceRef.current = Date.now();
+            const stayMs = next.rejected > 0 ? 9000 : 3500;
+            if (Date.now() - doneSinceRef.current >= stayMs) setVisible(false);
+          }
+          schedule(8000);
           return;
         }
-        // idle/error sem fila: nada aparece, nada fica consultando.
+        // idle/error sem fila: nada aparece, mas continua vigiando.
         setVisible(false);
+        schedule(8000);
       } catch {
-        /* sem rede local não há o que mostrar; o periódico tenta depois */
+        if (!cancelled) schedule(8000);
       }
     }
+
+    // Ao voltar para a janela do programa, puxa a fila na hora
+    // (o servidor tem trava curta para não repetir à toa).
+    function onFocus() {
+      void fetch("/api/app-sync", { method: "POST", cache: "no-store" })
+        .then(() => poll(false))
+        .catch(() => {});
+    }
+    function onVisibility() {
+      if (document.visibilityState === "visible") onFocus();
+    }
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
 
     void poll(true);
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!visible || !state || state.total === 0) return null;
+  // Aviso discreto some sozinho (mais tempo se houve recusa).
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), toast.rejected > 0 ? 12000 : 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const toastEl = toast ? (
+    <div
+      className="fixed bottom-4 right-4 z-[90] w-[min(92vw,360px)] rounded-2xl border border-line bg-card p-4 shadow-2xl"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-start gap-2">
+        <CloudDownload className="mt-0.5 h-5 w-5 shrink-0 text-[#2b8fff]" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-ink">App Assistec System</p>
+          <p className="text-sm text-muted">{toast.message}</p>
+          {toast.details.length > 0 ? (
+            <ul className="mt-2 space-y-1">
+              {toast.details.map((detail, index) => (
+                <li key={index} className="flex items-start gap-1.5 text-[13px]">
+                  {detail.status === "applied" ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden />
+                  ) : (
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden />
+                  )}
+                  <span className="text-ink">
+                    {detail.label}
+                    {detail.reason ? (
+                      <span className="block text-xs text-muted">{detail.reason}</span>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={() => setToast(null)}
+          aria-label="Fechar aviso"
+          className="shrink-0 rounded-lg p-1 text-muted hover:text-ink"
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  if (!visible || !state || state.total === 0) return toastEl;
 
   const doneCount = state.applied + state.rejected;
   const percent =
@@ -92,6 +183,8 @@ export function AppSyncOverlay() {
   const finished = state.phase === "done";
 
   return (
+    <>
+    {toastEl}
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       role="status"
@@ -180,5 +273,6 @@ export function AppSyncOverlay() {
         ) : null}
       </div>
     </div>
+    </>
   );
 }

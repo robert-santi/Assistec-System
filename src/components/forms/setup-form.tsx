@@ -75,8 +75,8 @@ export function SetupForm() {
         <legend className="mb-1 text-base font-bold">Qual é o ramo da sua loja?</legend>
         <div className="grid gap-2.5 sm:grid-cols-2">
         {BRANCHES.map((b) => (
-          <label key={b} className="flex cursor-pointer items-start gap-3 rounded-[17px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-4 text-sm transition hover:-translate-y-0.5 hover:border-brass/60 has-checked:border-brass has-checked:bg-brass/15 has-checked:shadow-[0_12px_28px_rgba(43,143,255,0.25)]">
-            <input type="radio" name="branch" value={b} defaultChecked={b === "ASSISTENCIA"} className="sr-only" />
+          <label key={b} className="relative flex cursor-pointer items-start gap-3 rounded-[17px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-4 text-sm transition hover:-translate-y-0.5 hover:border-brass/60 has-checked:border-brass has-checked:bg-brass/15 has-checked:shadow-[0_12px_28px_rgba(43,143,255,0.25)]">
+            <input type="radio" name="branch" value={b} defaultChecked={b === "ASSISTENCIA"} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brass/15 text-[22px]">{BRANCH_PROFILES[b].icon}</span>
             <span><strong className="block leading-snug">{BRANCH_PROFILES[b].label}</strong>
               <span className="mt-0.5 block text-xs leading-relaxed text-muted">{BRANCH_PROFILES[b].description}</span>

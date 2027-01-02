@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Poppins } from "next/font/google";
 import { Toaster } from "sonner";
 import { PwaRegister } from "@/components/pwa";
+import { UpdateModal } from "@/components/update-modal";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -12,11 +13,11 @@ const poppins = Poppins({
 
 export const metadata: Metadata = {
   title: {
-    default: "Assistec System — Gestão para assistência técnica",
+    default: "Assistec System — Gestão Completa para sua Empresa",
     template: "%s · Assistec System",
   },
   description:
-    "Assistec System — gestão para assistência técnica: ordens de serviço, estoque, caixa e financeiro num só lugar.",
+    "Assistec System — Gestão Completa para sua Empresa: ordens de serviço, estoque, caixa e financeiro num só lugar.",
   icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
@@ -52,6 +53,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
         {children}
+        {/* Tela de atualização (só desktop): modal bonito no lugar do
+            dialog nativo; na web não renderiza nada. */}
+        <UpdateModal />
         <PwaRegister />
         <Toaster richColors position="top-right" />
       </body>

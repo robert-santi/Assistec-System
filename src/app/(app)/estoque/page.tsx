@@ -10,6 +10,8 @@ import { PRODUCT_CATEGORIES, STOCK_MOVE_TYPES, DEVICE_CONDITIONS, DEVICE_ORIGINS
 import { deleteProduct, setProductActive } from "@/lib/actions/inventory";
 import { StockImport } from "@/components/stock-import";
 import Link from "next/link";
+import { getBranchProfile } from "@/lib/branch-server";
+
 import { productFiscalIssues } from "@/lib/fiscal-product";
 
 export default async function EstoquePage({
@@ -18,6 +20,7 @@ export default async function EstoquePage({
   searchParams: Promise<{ edit?: string; novo?: string; aba?: string; filtro?: string; q?: string }>;
 }) {
   const { edit, novo, aba, filtro, q } = await searchParams;
+  const profile = await getBranchProfile();
   const session = await getSession();
   const me = session
     ? await prisma.user.findUnique({
@@ -78,7 +81,7 @@ export default async function EstoquePage({
       <PageHeader
         kicker="Almoxarifado"
         title="Estoque"
-        subtitle="Peças e acessórios da loja: entrada por nota, planilha ou lançamento manual."
+        subtitle={profile.id === "ASSISTENCIA" ? "Peças e acessórios da loja: entrada por nota, planilha ou lançamento manual." : "Produtos da loja: entrada por nota, planilha ou lançamento manual."}
         actions={
           <>
             <Button href="/estoque?novo=1" size="sm">
@@ -102,8 +105,10 @@ export default async function EstoquePage({
         <Stat label="Produtos ativos" value={String(active.length)} hint={`${products.length - active.length} inativo(s)`} />
         {canFiscal ? (
           <Stat label="Custo em prateleira" value={money(value)} tone="brass" />
-        ) : (
+        ) : profile.features.imei ? (
           <Stat label="Aparelhos (mercadoria)" value={String(active.filter((p) => p.category === "APARELHO").length)} />
+        ) : (
+          <Stat label="Categorias" value={String(new Set(active.map((p) => p.category)).size)} />
         )}
         <Stat label="Potencial de venda" value={money(saleValue)} tone="ok" />
         <Stat
@@ -118,7 +123,7 @@ export default async function EstoquePage({
         <input
           name="q"
           defaultValue={q || ""}
-          placeholder="Buscar por nome, SKU, código de barras ou IMEI…"
+          placeholder={profile.features.imei ? "Buscar por nome, SKU, código de barras ou IMEI…" : "Buscar por nome, SKU ou código de barras…"}
           className="h-10 min-w-64 flex-1 rounded-xl border border-line bg-paper-2/80 px-3 text-sm outline-none focus:border-brass/60"
         />
         <Button size="sm" type="submit" variant="outline">Buscar</Button>
@@ -186,7 +191,7 @@ export default async function EstoquePage({
                       <p className="text-xs text-muted">
                         {p.brand} {p.supplier ? `· ${p.supplier.name}` : ""}
                       </p>
-                      {p.category === "APARELHO" && (
+                      {profile.features.imei && p.category === "APARELHO" && (
                         <p className="tnum text-xs text-muted">
                           {DEVICE_CONDITIONS[p.deviceCondition as keyof typeof DEVICE_CONDITIONS] || "Aparelho"}
                           {p.deviceOrigin ? ` · ${DEVICE_ORIGINS[p.deviceOrigin as keyof typeof DEVICE_ORIGINS] || p.deviceOrigin}` : ""}
@@ -198,7 +203,7 @@ export default async function EstoquePage({
                       )}
                     </Td>
                     <Td className="text-muted">
-                      {PRODUCT_CATEGORIES[p.category as keyof typeof PRODUCT_CATEGORIES] || p.category}
+                      {!profile.features.imei && p.category === "PECA" ? "Material / produto" : PRODUCT_CATEGORIES[p.category as keyof typeof PRODUCT_CATEGORIES] || p.category}
                     </Td>
                     {canFiscal && <Td className="tnum">{money(p.costPrice)}</Td>}
                     <Td className="tnum font-medium text-ink">{money(p.salePrice)}</Td>
@@ -327,6 +332,7 @@ export default async function EstoquePage({
               canFiscal={canFiscal}
               fiscalEnabled={Boolean(settings?.fiscalEnabled)}
               initialTab={aba === "fiscal" ? "fiscal" : aba === "precos" ? "precos" : "dados"}
+              branch={profile.id}
             />
           </div>
         </div>

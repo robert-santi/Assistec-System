@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { money } from "@/lib/format";
-import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { branchProfile, branchStatusLabel } from "@/lib/branch";
 
 // Dashboard do modo Simples: poucos cartões grandes em vidro fosco leve
 // (blur só nos cartões), contraste alto, um assunto por cartão. Mesmos
@@ -18,7 +18,8 @@ import { OS_STATUS, type OsStatus } from "@/lib/constants";
 const glass =
   "rounded-3xl border border-white/10 bg-[linear-gradient(150deg,color-mix(in_srgb,var(--card-1)_78%,transparent),color-mix(in_srgb,var(--card-2)_88%,transparent))] shadow-[0_18px_44px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-md transition duration-150 hover:border-brass/40";
 
-export async function SimpleDashboard({ firstName }: { firstName: string }) {
+export async function SimpleDashboard({ firstName, branch }: { firstName: string; branch?: string }) {
+  const profile = branchProfile(branch);
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const [abertas, prontas, aguardandoPeca, estoqueBaixoRows, vendasHoje, recentes] =
@@ -57,24 +58,24 @@ export async function SimpleDashboard({ firstName }: { firstName: string }) {
       href: "/os",
       icon: ClipboardList,
       value: String(abertas),
-      label: "Ordens abertas",
-      hint: "Em análise, aguardando aprovação e em reparo.",
+      label: `${profile.osLabel} em aberto`,
+      hint: `Tudo que ainda não foi entregue.`,
       tone: "bg-brass/20 text-brass",
     },
     {
       href: "/os?status=PRONTA",
       icon: CheckCircle2,
       value: String(prontas),
-      label: "Prontas para retirada",
-      hint: "Esperando o cliente passar na loja.",
+      label: profile.readyLabel,
+      hint: `Esperando o ${profile.customerSingular.toLowerCase()} passar na loja.`,
       tone: "bg-emerald-500/20 text-emerald-300",
     },
     {
       href: "/os?status=AGUARDANDO_PECA",
       icon: Hourglass,
       value: String(aguardandoPeca),
-      label: "Aguardando peça",
-      hint: "Peça pedida ao fornecedor.",
+      label: profile.statusLabels.AGUARDANDO_PECA,
+      hint: "Parado esperando chegar.",
       tone: "bg-amber-500/20 text-amber-300",
     },
     {
@@ -116,10 +117,10 @@ export async function SimpleDashboard({ firstName }: { firstName: string }) {
             </span>
             <span>
               <span className="display block text-2xl sm:text-3xl">
-                Nova ordem de serviço
+                {profile.newOsLabel}
               </span>
               <span className="mt-1 block text-sm text-white/85">
-                Cliente → equipamento → defeito e senha → impressão. Quatro
+                {profile.customerSingular} → {profile.deviceSingular.toLowerCase()} → {profile.features.devicePassword ? "defeito e senha" : profile.defectLabel.toLowerCase()} → impressão. Quatro
                 janelas, sem se perder.
               </span>
             </span>
@@ -135,14 +136,14 @@ export async function SimpleDashboard({ firstName }: { firstName: string }) {
       </div>
 
       <h2 className="mt-8 text-lg font-bold text-ink">
-        Ordens recentes{" "}
+        {profile.osLabel} recentes{" "}
         <span className="text-sm font-normal text-muted">toque para abrir</span>
       </h2>
       <div className={`${glass} mt-3 divide-y divide-line/50`}>
         {recentes.length === 0 ? (
           <p className="p-5 text-sm text-muted">
-            Nenhuma ordem ainda. Toque em “Nova ordem de serviço” para abrir a
-            primeira.
+            Nada por aqui ainda. Toque em “{profile.newOsLabel}” para abrir o
+            primeiro.
           </p>
         ) : (
           recentes.map((os) => (
@@ -161,7 +162,7 @@ export async function SimpleDashboard({ firstName }: { firstName: string }) {
                 </span>
               </span>
               <span className="shrink-0 rounded-full bg-brass/15 px-2.5 py-1 text-[11px] font-semibold text-ink">
-                {OS_STATUS[os.status as OsStatus]?.label || os.status}
+                {branchStatusLabel(profile, os.status)}
               </span>
             </Link>
           ))

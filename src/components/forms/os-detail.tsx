@@ -12,9 +12,11 @@ import { issueInvoiceFromOrder } from "@/lib/actions/invoices";
 import { Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { OS_FLOW, OS_STATUS, ORIGIN, PAYMENT_METHODS, PRIORITY } from "@/lib/constants";
 import { money } from "@/lib/format";
+import { branchProfile, branchStatusLabel } from "@/lib/branch";
 
 
-export function StatusPipeline({ id, current }: { id: string; current: string }) {
+export function StatusPipeline({ id, current, branch }: { id: string; current: string; branch?: string }) {
+  const profile = branchProfile(branch);
   return (
     <div className="flex flex-wrap gap-1.5">
       {OS_FLOW.map((s) => (
@@ -24,13 +26,13 @@ export function StatusPipeline({ id, current }: { id: string; current: string })
               current === s ? "bg-brass text-white" : "bg-paper-2 text-ink hover:bg-line"
             }`}
           >
-            {OS_STATUS[s].label}
+            {branchStatusLabel(profile, s)}
           </button>
         </form>
       ))}
       <form action={setWorkOrderStatus.bind(null, id, "GARANTIA")}>
         <button className="rounded-full bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-800">
-          Garantia
+          {branchStatusLabel(profile, "GARANTIA")}
         </button>
       </form>
       <form action={setWorkOrderStatus.bind(null, id, "CANCELADA")}>
@@ -45,7 +47,9 @@ export function StatusPipeline({ id, current }: { id: string; current: string })
 export function OsMetaForm({
   os,
   techs,
+  branch,
 }: {
+  branch?: string;
   os: {
     id: string;
     reportedIssue: string;
@@ -63,6 +67,7 @@ export function OsMetaForm({
   };
   techs: { id: string; name: string }[];
 }) {
+  const profile = branchProfile(branch);
   const est = os.estimatedReadyAt
     ? new Date(os.estimatedReadyAt).toISOString().slice(0, 16)
     : "";
@@ -70,7 +75,7 @@ export function OsMetaForm({
     <form action={updateWorkOrderMeta} className="space-y-3">
       <input type="hidden" name="id" value={os.id} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Técnico">
+        <Field label={profile.technicianLabel}>
           <Select name="technicianId" defaultValue={os.technicianId || ""}>
             <option value="">—</option>
             {techs.map((t) => (
@@ -108,26 +113,26 @@ export function OsMetaForm({
           <Input type="number" step="0.01" name="discount" defaultValue={os.discount} />
         </Field>
       </div>
-      <Field label="Defeito relatado">
+      <Field label={profile.defectLabel}>
         <Textarea name="reportedIssue" defaultValue={os.reportedIssue} />
       </Field>
-      <Field label="Diagnóstico técnico">
+      <Field label={profile.id === "ASSISTENCIA" ? "Diagnóstico técnico" : "Avaliação"}>
         <Textarea name="diagnosis" defaultValue={os.diagnosis || ""} />
       </Field>
       <Field label="Solução / serviço executado">
         <Textarea name="solution" defaultValue={os.solution || ""} />
       </Field>
-      <Field label="Acessórios">
+      <Field label={profile.id === "ASSISTENCIA" ? "Acessórios" : "Itens junto"}>
         <Input name="accessoriesIn" defaultValue={os.accessoriesIn || ""} />
       </Field>
-      <Field label="Recado para o cliente (aparece no link público)">
-        <Textarea name="publicNotes" defaultValue={os.publicNotes || ""} placeholder="Ex.: Aprovado, peça chega quinta. Pode buscar sexta." />
+      <Field label={profile.features.tracking ? `Recado para o ${profile.customerSingular.toLowerCase()} (aparece no link público)` : `Recado para o ${profile.customerSingular.toLowerCase()}`}>
+        <Textarea name="publicNotes" defaultValue={os.publicNotes || ""} placeholder="Ex.: Aprovado, fica pronto sexta." />
       </Field>
-      <Field label="Notas internas (só a oficina vê)">
+      <Field label="Notas internas (só a equipe vê)">
         <Textarea name="internalNotes" defaultValue={os.internalNotes || ""} />
       </Field>
       <Button type="submit" variant="outline">
-        Salvar dados da OS
+        Salvar dados
       </Button>
     </form>
   );
@@ -137,21 +142,24 @@ export function AddItemForm({
   workOrderId,
   products,
   services,
+  branch,
 }: {
+  branch?: string;
   workOrderId: string;
   products: { id: string; name: string; salePrice: number; stock: number }[];
   services: { id: string; name: string; defaultPrice: number }[];
 }) {
+  const profile = branchProfile(branch);
   return (
     <form action={addWorkOrderItem} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="workOrderId" value={workOrderId} />
       <Field label="Tipo">
         <Select name="type" defaultValue="SERVICO">
           <option value="SERVICO">Serviço / mão de obra</option>
-          <option value="PECA">Peça vendida separada (avançado)</option>
+          <option value="PECA">{profile.id === "ASSISTENCIA" ? "Peça vendida separada (avançado)" : "Item vendido separado (avançado)"}</option>
         </Select>
       </Field>
-      <Field label="Peça do estoque">
+      <Field label={profile.id === "ASSISTENCIA" ? "Peça do estoque" : "Produto do estoque"}>
         <Select name="productId">
           <option value="">—</option>
           {products.map((p) => (
@@ -246,7 +254,7 @@ export function IssueInvoiceButton({ workOrderId }: { workOrderId: string }) {
   return (
     <form action={issueInvoiceFromOrder.bind(null, workOrderId, "NFS")}>
       <Button type="submit" variant="secondary" className="w-full">
-        Emitir NFS-e da OS
+        Emitir NFS-e do serviço
       </Button>
     </form>
   );
@@ -259,16 +267,20 @@ export function IssueInvoiceButton({ workOrderId }: { workOrderId: string }) {
 export function AddInternalPartForm({
   workOrderId,
   products,
+  branch,
 }: {
   workOrderId: string;
   products: { id: string; name: string; stock: number }[];
+  branch?: string;
 }) {
+  const profile = branchProfile(branch);
+  const partLabel = profile.id === "ASSISTENCIA" ? "peça" : "material";
   return (
     <form action={addInternalPart} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="workOrderId" value={workOrderId} />
-      <Field label="Peça do estoque (interna)">
+      <Field label={profile.id === "ASSISTENCIA" ? "Peça do estoque (interna)" : "Material do estoque (interno)"}>
         <Select name="productId" required>
-          <option value="">Escolha a peça…</option>
+          <option value="">Escolha o {partLabel}…</option>
           {products.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name} · est. {p.stock}
@@ -285,11 +297,11 @@ export function AddInternalPartForm({
       </label>
       <div className="sm:col-span-2">
         <Button type="submit" size="sm" variant="outline">
-          Vincular peça interna
+          Vincular {partLabel} interno
         </Button>
         <p className="mt-2 text-xs text-muted">
-          Baixa do estoque ao concluir/entregar a OS; cancelar ou reabrir
-          estorna. Não aparece na nota nem no impresso do cliente.
+          Baixa do estoque ao concluir/entregar; cancelar ou reabrir
+          estorna. Não aparece na nota nem no impresso do {profile.customerSingular.toLowerCase()}.
         </p>
       </div>
     </form>

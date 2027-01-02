@@ -3,6 +3,7 @@ import { OsWizard } from "@/components/forms/os-wizard";
 import { Button, PageHeader } from "@/components/ui";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getBranchProfile } from "@/lib/branch-server";
 
 export default async function NovaOsPage({
   searchParams,
@@ -10,6 +11,7 @@ export default async function NovaOsPage({
   searchParams: Promise<{ simples?: string; geral?: string }>;
 }) {
   const sp = await searchParams;
+  const profile = await getBranchProfile();
   const session = await getSession();
   const me = session
     ? await prisma.user.findUnique({
@@ -60,18 +62,19 @@ export default async function NovaOsPage({
         customers={customers}
         devices={devices}
         userId={session?.id || "local"}
+        branch={profile.id}
       />
     );
   }
   return (
     <div>
       <PageHeader
-        kicker="Nova OS"
-        title="Abrir ordem de serviço"
-        subtitle="Identifique o cliente, o equipamento e registre o estado na entrada."
+        kicker={profile.newOsLabel}
+        title={profile.openOsLabel}
+        subtitle={`Identifique o ${profile.customerSingular.toLowerCase()}, o ${profile.deviceSingular.toLowerCase()} e registre tudo na entrada.`}
         actions={<Button href="/os" variant="outline">Voltar</Button>}
       />
-      <OsForm customers={customers} devices={devices} techs={techs} />
+      <OsForm customers={customers} devices={devices} techs={techs} branch={profile.id} />
     </div>
   );
 }

@@ -33,6 +33,7 @@ import { hasCompletoPlan } from "@/lib/license";
 import { PlanLockedCard } from "@/components/plan-lock";
 import { canSeeFinance } from "@/lib/permissions";
 import { profitOf } from "@/lib/metrics";
+import { branchProfile } from "@/lib/branch";
 
 export default async function OsDetailPage({
   params,
@@ -101,10 +102,11 @@ export default async function OsDetailPage({
     }),
     prisma.settings.findUnique({
       where: { id: "main" },
-      select: { googleReviewUrl: true, tradeName: true, companyName: true },
+      select: { googleReviewUrl: true, tradeName: true, companyName: true, branch: true },
     }),
   ]);
 
+  const profile = branchProfile(settings?.branch);
   const paid = os.payments.filter((p) => p.status === "PAGO").reduce((s, p) => s + p.amount, 0);
   // Lucro/margem só para quem pode ver financeiro: sem o papel, o
   // custo nem é calculado nem vai para a tela.
@@ -127,7 +129,7 @@ export default async function OsDetailPage({
   return (
     <div>
       <PageHeader
-        kicker="Ordem de serviço"
+        kicker={profile.osSingular}
         title={os.number}
         subtitle={`${os.customer.name} · ${os.device.brand} ${os.device.model}`}
         actions={
@@ -135,7 +137,7 @@ export default async function OsDetailPage({
             <Button href="/os" variant="outline">
               Voltar
             </Button>
-            <PrintFormatButton href={`/api/pdf/os/${os.id}`} label="Imprimir OS" />
+            <PrintFormatButton href={`/api/pdf/os/${os.id}`} label={`Imprimir ${profile.osSingular}`} />
             {wa && (
               <a
                 href={wa}
@@ -154,17 +156,17 @@ export default async function OsDetailPage({
         <AutoPrint href={`/api/pdf/os/${os.id}?format=${imprimir}`} />
       )}
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <StatusBadge status={os.status} />
+        <StatusBadge status={os.status} branch={profile.id} />
         <PriorityBadge priority={os.priority} />
         <PayBadge status={os.paymentStatus} />
-        <span className="text-xs text-muted">Aberta {dateTime(os.createdAt)}</span>
+        <span className="text-xs text-muted">Abertura {dateTime(os.createdAt)}</span>
         {os.notifiedAt ? (
           <span className="text-xs font-medium text-ok">
-            Cliente avisado em {dateTime(os.notifiedAt)}
+            {profile.customerSingular} avisado em {dateTime(os.notifiedAt)}
           </span>
         ) : os.status === "PRONTA" ? (
           <span className="text-xs font-medium text-warn">
-            Pronta — cliente ainda não avisado
+            {profile.statusLabels.PRONTA} — {profile.customerSingular.toLowerCase()} ainda não avisado
           </span>
         ) : null}
       </div>
@@ -172,7 +174,7 @@ export default async function OsDetailPage({
         <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
           Pipeline
         </p>
-        <StatusPipeline id={os.id} current={os.status} />
+        <StatusPipeline id={os.id} current={os.status} branch={profile.id} />
         <div className="mt-4">
           <NotifyCustomer
             phone={os.customer.whatsapp || os.customer.phone}
@@ -183,6 +185,7 @@ export default async function OsDetailPage({
             highlight={avisar === "1"}
             reviewUrl={settings?.googleReviewUrl || ""}
             shopName={shopDisplayName(settings?.tradeName, settings?.companyName)}
+            branch={profile.id}
           />
         </div>
       </Card>
@@ -194,7 +197,7 @@ export default async function OsDetailPage({
           </Card>
           <Card>
             <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-              Dados técnicos
+              {profile.id === "ASSISTENCIA" ? "Dados técnicos" : "Detalhes"}
             </p>
             <OsMetaForm
               os={{
@@ -213,6 +216,7 @@ export default async function OsDetailPage({
                 estimatedReadyAt: os.estimatedReadyAt,
               }}
               techs={techs}
+              branch={profile.id}
             />
           </Card>
 
@@ -221,8 +225,8 @@ export default async function OsDetailPage({
               Serviço faturável
             </p>
             <p className="mb-4 text-xs text-muted">
-              É isto que vai para o cliente e para a nota: a OS fatura o
-              serviço inteiro (ex.: “Troca de tela Samsung Xxx”).
+              É isto que vai para o {profile.customerSingular.toLowerCase()} e para a nota: o {profile.osSingular.toLowerCase()} fatura o
+              serviço inteiro.
             </p>
             <ul className="mb-4 divide-y divide-line">
               {os.items.filter((i) => i.type !== "PECA_INTERNA").length === 0 && (
@@ -234,7 +238,7 @@ export default async function OsDetailPage({
                 <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <div>
                     <p className="font-medium">
-                      {item.type === "PECA" ? "Peça vendida separada" : "Serviço"} · {item.description}
+                      {item.type === "PECA" ? (profile.id === "ASSISTENCIA" ? "Peça vendida separada" : "Item vendido separado") : "Serviço"} · {item.description}
                     </p>
                     <p className="text-xs text-muted">
                       {item.qty} × {money(item.unitPrice)}
@@ -247,18 +251,18 @@ export default async function OsDetailPage({
                 </li>
               ))}
             </ul>
-            <AddItemForm workOrderId={os.id} products={products} services={services} />
+            <AddItemForm workOrderId={os.id} products={products} services={services} branch={profile.id} />
             <div className="mt-6 rounded-2xl border border-dashed border-line p-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                Peças internas — só baixa e custo
+                {profile.id === "ASSISTENCIA" ? "Peças internas — só baixa e custo" : "Material interno — só baixa e custo"}
               </p>
               <p className="mb-3 mt-1 text-xs text-muted">
-                Vinculadas à OS só para controle interno. Nunca aparecem na
-                nota, no impresso do cliente nem como venda.
+                Vinculado só para controle interno. Nunca aparece na
+                nota, no impresso do {profile.customerSingular.toLowerCase()} nem como venda.
               </p>
               <ul className="mb-4 divide-y divide-line">
                 {os.items.filter((i) => i.type === "PECA_INTERNA").length === 0 && (
-                  <li className="py-2 text-sm text-muted">Nenhuma peça interna vinculada.</li>
+                  <li className="py-2 text-sm text-muted">Nenhum material interno vinculado.</li>
                 )}
                 {os.items
                   .filter((i) => i.type === "PECA_INTERNA")
@@ -292,7 +296,7 @@ export default async function OsDetailPage({
                     </li>
                   ))}
               </ul>
-              <AddInternalPartForm workOrderId={os.id} products={products} />
+              <AddInternalPartForm workOrderId={os.id} products={products} branch={profile.id} />
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4 text-sm sm:grid-cols-4">
               <div>
@@ -300,7 +304,7 @@ export default async function OsDetailPage({
                 <p className="font-semibold">{money(os.laborTotal)}</p>
               </div>
               <div>
-                <p className="text-xs text-muted">Peças vendidas separadas</p>
+                <p className="text-xs text-muted">{profile.id === "ASSISTENCIA" ? "Peças vendidas separadas" : "Itens vendidos separados"}</p>
                 <p className="font-semibold">{money(os.partsTotal)}</p>
               </div>
               <div>
@@ -332,6 +336,7 @@ export default async function OsDetailPage({
         </div>
 
         <div className="space-y-4">
+          {profile.features.tracking && (
           <Card>
             <ShareOsLink
               url={trackingUrl(publicToken)}
@@ -348,35 +353,36 @@ export default async function OsDetailPage({
               customerEmail={os.customer.email}
             />
           </Card>
+          )}
           <Card>
             {!hasCompletoPlan() ? (
               <PlanLockedCard
                 title="Nota fiscal"
-                description="Emitir NFS-e do serviço da OS direto do programa faz parte do plano Completo."
+                description={`Emitir NFS-e do serviço direto do programa faz parte do plano Completo.`}
               />
             ) : (
               <>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Nota fiscal</p>
             <div className="flex flex-wrap gap-2">
               <FiscalIssueButton
-                label="Emitir NFS-e (serviço da OS)"
+                label="Emitir NFS-e (serviço)"
                 action={issueOsNfse.bind(null, os.id)}
                 customerName={os.customer.name}
                 customerDocument={os.customer.document}
               />
               <FiscalIssueButton
-                label="Emitir NFC-e (peça separada)"
+                label={profile.id === "ASSISTENCIA" ? "Emitir NFC-e (peça separada)" : "Emitir NFC-e (item separado)"}
                 action={issueOsNfce.bind(null, os.id)}
                 customerName={os.customer.name}
                 customerDocument={os.customer.document}
               />
             </div>
-            <p className="mt-2 text-xs text-muted">A OS fatura o serviço inteiro na NFS-e; peça interna não vai para nota. Acompanhe na Área Fiscal.</p>
+            <p className="mt-2 text-xs text-muted">O serviço inteiro vai na NFS-e; material interno não vai para nota. Acompanhe na Área Fiscal.</p>
               </>
             )}
           </Card>
           <Card>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Cliente</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{profile.customerSingular}</p>
             <Link href={`/clientes/${os.customer.id}`} className="mt-2 block font-semibold hover:underline">
               {os.customer.name}
             </Link>
@@ -386,18 +392,18 @@ export default async function OsDetailPage({
           </Card>
           <Card>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-              Equipamento
+              {profile.deviceSingular}
             </p>
             <p className="mt-2 font-semibold">
               {os.device.brand} {os.device.model}
             </p>
             <p className="text-sm text-muted">
-              {DEVICE_TYPES[os.device.type as keyof typeof DEVICE_TYPES] || os.device.type}
+              {profile.features.deviceCondition ? (DEVICE_TYPES[os.device.type as keyof typeof DEVICE_TYPES] || os.device.type) : ""}
               {os.device.color ? ` · ${os.device.color}` : ""}
             </p>
-            <p className="mt-2 text-xs text-muted">IMEI {os.device.imei || "—"}</p>
-            <p className="text-xs text-muted">S/N {os.device.serialNumber || "—"}</p>
-            {os.device.unlockCode && (
+            {profile.features.imei && <p className="mt-2 text-xs text-muted">IMEI {os.device.imei || "—"}</p>}
+            {profile.features.imei && <p className="text-xs text-muted">S/N {os.device.serialNumber || "—"}</p>}
+            {profile.features.devicePassword && os.device.unlockCode && (
               <p className="mt-2 rounded-lg bg-paper-2 px-2 py-1 text-xs">
                 Senha/PIN:{" "}
                 <strong>
@@ -413,7 +419,7 @@ export default async function OsDetailPage({
               Checklist de entrada
             </p>
             <ul className="mt-2 grid grid-cols-1 gap-1 text-xs">
-              {[...CONDITION_FIELDS, ...DAMAGE_FIELDS].map((f) => (
+              {(profile.features.deviceCondition ? [...CONDITION_FIELDS, ...DAMAGE_FIELDS] : profile.checklist.map((label) => ({ key: label, label }))).map((f) => (
                 <li key={f.key} className="flex justify-between">
                   <span>{f.label}</span>
                   <span className={checklist[f.key] ? "font-semibold text-ok" : "text-muted"}>
@@ -427,7 +433,7 @@ export default async function OsDetailPage({
             <OsChecklistSignature osId={os.id}
               initial={(() => { try { return JSON.parse(os.checklistJson || "{}"); } catch { return {}; } })()}
               signatureData={os.signatureData}
-              signedAt={os.signedAt ? dateTime(os.signedAt) : null} />
+              signedAt={os.signedAt ? dateTime(os.signedAt) : null} branch={profile.id} />
           </Card>
           <Card>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Financeiro</p>
@@ -454,7 +460,7 @@ export default async function OsDetailPage({
                   </p>
                 </div>
                 <p className="col-span-3 text-[11px] text-muted">
-                  Total − custo (peça interna + itens com custo). Só financeiro vê; não vai para impresso nem para o cliente.
+                  Total − custo (material interno + itens com custo). Só financeiro vê; não vai para impresso nem para o {profile.customerSingular.toLowerCase()}.
                 </p>
               </div>
             )}
@@ -482,7 +488,7 @@ export default async function OsDetailPage({
           </Card>
           <Card>
             <p className="text-xs text-muted">
-              Aberta por {os.attendant?.name || "não registrado"}
+              Aberto por {os.attendant?.name || "não registrado"}
               {os.estimatedReadyAt ? ` · previsão ${dateTime(os.estimatedReadyAt)}` : ""}
               {os.warrantyDays ? ` · garantia ${os.warrantyDays} dias` : ""}
             </p>

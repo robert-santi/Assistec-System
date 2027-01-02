@@ -14,9 +14,8 @@
 // - { action: "login", licenseKey }
 //     Valida a chave no servidor de licenças (action panel_validate:
 //     assinatura + status, SEM deviceHash, sem criar ativação) e exige
-//     que a loja já tenha sincronizado alguma vez. Devolve sessão curta
-//     (4h) assinada com HMAC usando segredo do servidor; o payload da
-//     sessão só tem licenseId + expiração — a chave crua nunca é guardada
+//     que a loja já tenha sincronizado alguma vez. Devolve sessão opaca
+//     longa e revogável (ver abaixo); a chave crua nunca é guardada
 //     nem volta para o navegador. Rate limit por hash da chave + IP e
 //     por IP (tabela owner_login_attempts).
 // - { action: "dashboard", session }
@@ -38,8 +37,14 @@
 //     Recuperação pela chave de ativação (quem tem a chave já entra no
 //     painel; definir senha nova não dá poder novo). Derruba sessões.
 // - { action: "logout", session } — revoga a sessão no servidor.
-// Sessões novas são opacas (só o hash do token fica no banco), curtas
-// (4h) e revogáveis; sessões HMAC antigas valem até expirar (compat).
+// Sessões são opacas (só o hash do token fica no banco) e revogáveis,
+// com validade deslizante de 30 dias: cada uso renova o prazo (no máximo
+// 1 renovação por dia), então o app abre já logado e só pede login de
+// novo após 30 dias sem uso, logout ou revogação (troca de senha,
+// funcionário desativado, licença revogada). Senha/chave nunca são
+// guardadas no aparelho — só o token. Sessões HMAC antigas valem até
+// expirar (compat); sessões de 4h já emitidas ganham o prazo novo no
+// primeiro uso depois desta publicação, sem novo login.
 // Papel nesta fase: só "dono" (coluna pronta para funcionário liberado
 // pelo dono numa fase seguinte). Login/acesso geram trilha de auditoria
 // (owner_audit_log, sem email cru nem segredo).
@@ -106,7 +111,10 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_ORDERS = 500;
 const MAX_STOCK_ITEMS = 1000;
 const MAX_RECENT = 50;
-const SESSION_TTL_MS = 4 * 60 * 60 * 1000;
+// Validade deslizante: 30 dias sem uso. Renova quando faltam menos de
+// 29 dias (ou seja, no máximo ~1x por dia por sessão ativa).
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_RENEW_WHEN_REMAINING_MS = 29 * 24 * 60 * 60 * 1000;
 // Login: no máximo 20 tentativas por chave+IP e 60 por IP a cada 15 min.
 const LOGIN_LIMIT_KEY_IP = 20;
 const LOGIN_LIMIT_IP = 60;
@@ -1164,7 +1172,39 @@ type ResolvedSession = {
   permissions: Permissions;
   loginMethod: string;
   sessionId: string | null; // null = sessão HMAC antiga (sem revogação)
+  // Validade (já renovada) da sessão opaca; null na HMAC antiga. O
+  // dashboard devolve como sessionExpiresAt pra página atualizar o
+  // prazo guardado no aparelho.
+  expiresAt: string | null;
 };
+
+// Renovação deslizante, best-effort: se o PATCH falhar, a sessão segue
+// válida até o prazo antigo e a próxima chamada tenta de novo — nunca
+// derruba uma requisição válida por causa da renovação.
+async function maybeRenewSession(
+  sessionId: string,
+  currentExpMs: number,
+): Promise<string> {
+  const now = Date.now();
+  if (currentExpMs - now >= SESSION_RENEW_WHEN_REMAINING_MS) {
+    return new Date(currentExpMs).toISOString();
+  }
+  const renewed = new Date(now + SESSION_TTL_MS).toISOString();
+  try {
+    const res = await restFetch(
+      `owner_sessions?id=eq.${sessionId}&revoked_at=is.null`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ expires_at: renewed }),
+      },
+    );
+    if (!res.ok) return new Date(currentExpMs).toISOString();
+  } catch {
+    return new Date(currentExpMs).toISOString();
+  }
+  return renewed;
+}
 
 async function resolveSession(session: unknown): Promise<ResolvedSession | null> {
   if (typeof session === "string" && session.startsWith("ps1.")) {
@@ -1192,6 +1232,7 @@ async function resolveSession(session: unknown): Promise<ResolvedSession | null>
     if (email) {
       const account = await getAccountByLicenseEmail(licenseId, email);
       if (!account || !account.active) return null;
+      const sessionId = typeof row.id === "string" ? row.id : null;
       return {
         licenseId,
         role: account.role,
@@ -1200,20 +1241,23 @@ async function resolveSession(session: unknown): Promise<ResolvedSession | null>
           ? ALL_PERMISSIONS
           : sanitizePermissions(account.permissions),
         loginMethod: typeof row.login_method === "string" ? row.login_method : "email",
-        sessionId: typeof row.id === "string" ? row.id : null,
+        sessionId,
+        expiresAt: sessionId ? await maybeRenewSession(sessionId, exp) : null,
       };
     }
+    const sessionId = typeof row.id === "string" ? row.id : null;
     return {
       licenseId,
       role: "dono",
       email: "",
       permissions: ALL_PERMISSIONS,
       loginMethod: typeof row.login_method === "string" ? row.login_method : "chave",
-      sessionId: typeof row.id === "string" ? row.id : null,
+      sessionId,
+      expiresAt: sessionId ? await maybeRenewSession(sessionId, exp) : null,
     };
   }
-  // Compatibilidade: sessão HMAC emitida antes da Fase 1 vale até expirar
-  // (máx. 4h); o próximo login já nasce revogável.
+  // Compatibilidade: sessão HMAC emitida antes da Fase 1 vale até expirar;
+  // o próximo login já nasce opaco, revogável e renovável.
   const licenseId = await verifySession(session);
   if (!licenseId) return null;
   return {
@@ -1223,6 +1267,7 @@ async function resolveSession(session: unknown): Promise<ResolvedSession | null>
     permissions: permissionsForPage(ALL_PERMISSIONS),
     loginMethod: "chave",
     sessionId: null,
+    expiresAt: null,
   };
 }
 
@@ -2781,6 +2826,7 @@ async function handleDashboard(body: Record<string, unknown>): Promise<Response>
     email: resolved.email,
     permissions: permissionsForPage(resolved.permissions),
     loginMethod: resolved.loginMethod,
+    sessionExpiresAt: resolved.expiresAt,
   });
 }
 

@@ -61,11 +61,12 @@ export type SidebarCounts = {
   estoqueBaixo: number;
 };
 
-const BADGE_LABEL: Record<keyof SidebarCounts, string> = {
-  prontas: "OS prontas para retirada",
-  aguardandoPeca: "OS aguardando peça",
-  estoqueBaixo: "produtos em estoque baixo",
-};
+function badgeLabel(key: keyof SidebarCounts, branch: string): string {
+  const p = branchProfile(branch);
+  if (key === "estoqueBaixo") return "produtos em estoque baixo";
+  if (key === "aguardandoPeca") return `${p.osLabel} — ${p.statusLabels.AGUARDANDO_PECA.toLowerCase()}`;
+  return p.readyLabel.toLowerCase();
+}
 
 // No Simples os módulos avançados somem do caminho (continuam no Geral):
 // nada de relatório/financeiro/fornecedor na lateral enxuta.
@@ -180,8 +181,8 @@ function SidebarInner({
   const badge = (key?: keyof SidebarCounts) =>
     key && counts[key] > 0 ? (
       <span
-        title={`${counts[key]} ${BADGE_LABEL[key]}`}
-        aria-label={`${counts[key]} ${BADGE_LABEL[key]}`}
+        title={`${counts[key]} ${badgeLabel(key, branch)}`}
+        aria-label={`${counts[key]} ${badgeLabel(key, branch)}`}
         className={cn(
           "ml-auto inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold",
           key === "estoqueBaixo"
@@ -198,7 +199,7 @@ function SidebarInner({
   return (
     <aside
       className={cn(
-        "no-print flex h-dvh w-full flex-col border-r text-ink transition-[width] duration-200",
+        "no-print flex h-full min-h-0 w-full flex-col border-r text-ink transition-[width] duration-200",
         simples
           ? "border-white/10 bg-[linear-gradient(to_bottom,color-mix(in_srgb,var(--side-1)_82%,transparent),color-mix(in_srgb,var(--sidebar)_88%,transparent)_45%,color-mix(in_srgb,var(--side-2)_85%,transparent))] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl"
           : "border-line/80 bg-[linear-gradient(to_bottom,var(--side-1),var(--sidebar)_45%,var(--side-2))]"
@@ -372,7 +373,7 @@ function SidebarInner({
                             : "text-muted hover:bg-[var(--hover)] hover:text-ink"
                         )}
                       >
-                        <span className="truncate">{profile.navLabels[c.href.split("?")[0]] && c.href === c.href.split("?")[0] ? profile.navLabels[c.href] : c.label}</span>
+                        <span className="truncate">{profile.childLabels[`${c.href.split("?")[0]}|${c.label}`] || c.label}</span>
                         {badge(c.badge)}
                       </Link>
                     );

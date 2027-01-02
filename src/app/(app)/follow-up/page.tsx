@@ -4,6 +4,8 @@ import { money } from "@/lib/format";
 import { FollowUpWa } from "@/components/follow-up-wa";
 import { shopDisplayName } from "@/lib/tracking-sync";
 import Link from "next/link";
+import { getBranchProfile } from "@/lib/branch-server";
+
 
 function daysAgo(from: Date) {
   return Math.max(0, Math.floor((Date.now() - from.getTime()) / 86400000));
@@ -12,8 +14,10 @@ function daysAgo(from: Date) {
 export default async function FollowUpPage() {
   const settings = await prisma.settings.findUnique({
     where: { id: "main" },
-    select: { tradeName: true, companyName: true },
+    select: { tradeName: true, companyName: true, branch: true },
   });
+  const { branchProfile } = await import("@/lib/branch");
+  const profile = branchProfile(settings?.branch);
   const waiting = await prisma.workOrder.findMany({
     where: { status: "AGUARDANDO_APROVACAO" },
     orderBy: { updatedAt: "asc" },
@@ -33,23 +37,23 @@ export default async function FollowUpPage() {
     <div>
       <PageHeader
         kicker="Comercial"
-        title="Follow-up de orçamento"
-        subtitle="OS paradas aguardando o cliente autorizar. Quanto mais dias, mais urgente cobrar."
+        title={`${profile.followUpLabel} de orçamento`}
+        subtitle={`${profile.osLabel} aguardando o ${profile.customerSingular.toLowerCase()} autorizar. Quanto mais dias, mais urgente cobrar.`}
       />
       <Card pad={false}>
         {rows.length === 0 ? (
           <Empty
             title="Nenhum orçamento parado"
-            text="Quando uma OS for para 'Aguardando aprovação', ela aparece aqui."
-            action={<Button href="/os">Ver OS</Button>}
+            text={`Quando algo for para '${profile.statusLabels.AGUARDANDO_APROVACAO}', aparece aqui.`}
+            action={<Button href="/os">Ver {profile.osLabel.toLowerCase()}</Button>}
           />
         ) : (
           <TableWrap>
             <thead>
               <tr>
-                <Th>OS</Th>
-                <Th>Cliente</Th>
-                <Th>Aparelho</Th>
+                <Th>{profile.osSingular}</Th>
+                <Th>{profile.customerSingular}</Th>
+                <Th>{profile.deviceSingular}</Th>
                 <Th>Parado</Th>
                 <Th>Total</Th>
                 <Th>Ação</Th>

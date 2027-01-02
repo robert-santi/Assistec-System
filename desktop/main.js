@@ -11,6 +11,7 @@ const net = require("net");
 const crypto = require("crypto");
 const os = require("os");
 const { spawn, execFileSync } = require("child_process");
+const { cleanUpdateItems } = require("./update-notes");
 
 log.transports.file.level = "info";
 autoUpdater.logger = log;
@@ -570,14 +571,128 @@ function waitForServer(port, timeoutMs = 30000) {
   });
 }
 
-function plainTextNotes(notes) {
-  if (!notes) return "";
-  if (typeof notes === "string") return notes.replace(/<[^>]*>/g, "").trim();
-  if (Array.isArray(notes)) return notes.map((n) => n.note || n).join("\n").replace(/<[^>]*>/g, "").trim();
-  return "";
+// ---- Tela de atualização (modal no app, não dialog nativo) ---------------
+// O main avisa o renderer pelo canal "update-event" e o modal bonito
+// (src/components/update-modal.tsx) mostra versão + melhorias já limpas
+// (desktop/update-notes.js tira a vitrine da release: download
+// Windows/Linux, planos, preços, teste, links). O renderer confirma o
+// recebimento ("update-event-ack"); se não confirmar em 4s (tela ainda
+// carregando, erro no renderer), cai para o dialog nativo com os mesmos
+// itens limpos — a atualização nunca fica travada esperando a tela.
+let pendingUpdate = null; // { version, items } aguardando o clique
+let downloadedVersion = ""; // versão já baixada, pronta para instalar
+let downloadingUpdate = false;
+let updateAckTimer = null;
+let updateFallbackOpen = false;
+
+function sendUpdateEvent(payload, expectAck = false) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    log.warn("update-event sem janela para mostrar:", payload.type);
+    if (expectAck) fallbackUpdateDialog(payload);
+    return;
+  }
+  mainWindow.webContents.send("update-event", payload);
+  if (expectAck) {
+    clearTimeout(updateAckTimer);
+    updateAckTimer = setTimeout(() => {
+      log.warn(
+        "Renderer não confirmou a tela de atualização (" + payload.type + "); usando dialog nativo."
+      );
+      fallbackUpdateDialog(payload);
+    }, 4000);
+  }
+}
+
+async function fallbackUpdateDialog(payload) {
+  if (updateFallbackOpen) return;
+  updateFallbackOpen = true;
+  try {
+    if (payload.type === "available") {
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: "info",
+        title: "Nova versão disponível",
+        message: `Assistec System ${payload.version} está disponível.`,
+        detail:
+          "Melhorias desta versão:\n" +
+          payload.items.map((i) => "• " + i).join("\n") +
+          "\n\nDeseja baixar e instalar a atualização agora? A instalação acontece ao reiniciar o programa.",
+        buttons: ["Atualizar agora", "Depois"],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0) startUpdateDownload();
+    } else if (payload.type === "downloaded") {
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: "info",
+        title: "Atualização pronta",
+        message: "A nova versão foi baixada.",
+        detail: "O programa será reiniciado para concluir a instalação.",
+        buttons: ["Reiniciar e instalar", "Depois"],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0) installDownloadedUpdate();
+    } else if (payload.type === "not-available") {
+      await dialog.showMessageBox(mainWindow, {
+        type: "info",
+        title: "Atualizações",
+        message: `Você já está na versão mais recente (${payload.version}).`,
+      });
+    } else if (payload.type === "error") {
+      await dialog.showMessageBox(mainWindow, {
+        type: "warning",
+        title: "Atualizações",
+        message:
+          payload.kind === "download"
+            ? "Não foi possível baixar a atualização agora."
+            : "Não foi possível verificar atualizações agora.",
+        detail: "Confira sua conexão com a internet e tente novamente.",
+      });
+    }
+  } catch (err) {
+    log.error("Dialog de atualização (fallback) falhou:", err);
+  } finally {
+    updateFallbackOpen = false;
+    // Se o modal do app apareceu atrasado, fecha para não duplicar a pergunta.
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("update-event", { type: "dismiss" });
+    }
+  }
+}
+
+function startUpdateDownload() {
+  if (downloadingUpdate || downloadedVersion) return;
+  downloadingUpdate = true;
+  sendUpdateEvent({ type: "progress", version: pendingUpdate?.version || "", percent: 0 });
+  autoUpdater.downloadUpdate().catch((err) => {
+    downloadingUpdate = false;
+    log.error("downloadUpdate:", err);
+    sendUpdateEvent({ type: "error", kind: "download" }, true);
+  });
+}
+
+async function installDownloadedUpdate() {
+  if (!downloadedVersion) return;
+  updateReady = true;
+  // Para o servidor interno ANTES de chamar o instalador: ele roda com o
+  // mesmo nome do executável do app e o NSIS bloquearia a atualização
+  // achando que o programa continua aberto.
+  await stopNextServer();
+  autoUpdater.quitAndInstall();
 }
 
 function setupAutoUpdater() {
+  // IPC da tela de atualização (preload expõe em window.assistec).
+  ipcMain.on("update-event-ack", () => clearTimeout(updateAckTimer));
+  ipcMain.handle("download-update", () => {
+    startUpdateDownload();
+    return { ok: true };
+  });
+  ipcMain.handle("install-update", () => {
+    installDownloadedUpdate();
+    return { ok: true };
+  });
+
   const cfg = readUpdateConfig();
   if (!cfg) {
     log.info("Atualização automática desligada: configure desktop/update.json com owner/repo do GitHub.");
@@ -585,65 +700,40 @@ function setupAutoUpdater() {
   }
   autoUpdater.setFeedURL({ provider: "github", owner: cfg.owner, repo: cfg.repo });
 
-  autoUpdater.on("update-available", async (info) => {
-    const notes = plainTextNotes(info.releaseNotes);
-    const { response } = await dialog.showMessageBox(mainWindow, {
-      type: "info",
-      title: "Nova versão disponível",
-      message: `Assistec System ${info.version} está disponível.`,
-      detail:
-        (notes ? `Novidades e mudanças:\n${notes}\n\n` : "") +
-        "Deseja baixar e instalar a atualização agora? A instalação acontece ao reiniciar o programa.",
-      buttons: ["Atualizar agora", "Depois"],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    if (response === 0) {
-      await autoUpdater.downloadUpdate();
-    }
+  autoUpdater.on("update-available", (info) => {
+    manualCheck = false;
+    pendingUpdate = { version: info.version, items: cleanUpdateItems(info.releaseNotes) };
+    if (downloadedVersion === info.version) return; // já baixada: o aviso é o de instalar
+    sendUpdateEvent({ type: "available", ...pendingUpdate }, true);
   });
 
-  autoUpdater.on("update-downloaded", async () => {
-    const { response } = await dialog.showMessageBox(mainWindow, {
-      type: "info",
-      title: "Atualização pronta",
-      message: "A nova versão foi baixada.",
-      detail: "O programa será reiniciado para concluir a instalação.",
-      buttons: ["Reiniciar e instalar", "Depois"],
-      defaultId: 0,
-      cancelId: 1,
+  autoUpdater.on("download-progress", (progress) => {
+    sendUpdateEvent({
+      type: "progress",
+      version: pendingUpdate?.version || "",
+      percent: Math.max(0, Math.min(100, Math.round(progress.percent || 0))),
     });
-    if (response === 0) {
-      updateReady = true;
-      // Para o servidor interno ANTES de chamar o instalador: ele roda com o
-      // mesmo nome do executável do app e o NSIS bloquearia a atualização
-      // achando que o programa continua aberto.
-      await stopNextServer();
-      autoUpdater.quitAndInstall();
-    }
+  });
+
+  autoUpdater.on("update-downloaded", (info) => {
+    downloadingUpdate = false;
+    downloadedVersion = info.version || pendingUpdate?.version || "";
+    sendUpdateEvent({ type: "downloaded", version: downloadedVersion }, true);
   });
 
   autoUpdater.on("update-not-available", () => {
     if (manualCheck) {
       manualCheck = false;
-      dialog.showMessageBox(mainWindow, {
-        type: "info",
-        title: "Atualizações",
-        message: `Você já está na versão mais recente (${app.getVersion()}).`,
-      });
+      sendUpdateEvent({ type: "not-available", version: app.getVersion() }, true);
     }
   });
 
   autoUpdater.on("error", (err) => {
     log.error("Falha na verificação de atualização:", err);
+    downloadingUpdate = false;
     if (manualCheck) {
       manualCheck = false;
-      dialog.showMessageBox(mainWindow, {
-        type: "warning",
-        title: "Atualizações",
-        message: "Não foi possível verificar atualizações agora.",
-        detail: "Confira sua conexão com a internet e tente novamente.",
-      });
+      sendUpdateEvent({ type: "error", kind: "check" }, true);
     }
   });
 
@@ -659,7 +749,7 @@ function createWindow(port) {
     height: 800,
     minWidth: 1024,
     minHeight: 640,
-    title: "Assistec System — Gestão para assistência técnica",
+    title: "Assistec System — Gestão Completa para sua Empresa",
     icon: path.join(appDir, "public", "icon-192.png"),
     // Sem a barra de título branca do Windows nem menu Arquivo/Ajuda:
     // os controles nativos (minimizar/maximizar/fechar) ficam sobrepostos
@@ -805,6 +895,16 @@ async function start() {
   ipcMain.handle("check-for-updates", async () => {
     if (!readUpdateConfig()) {
       return { ok: false, reason: "feed-nao-configurado" };
+    }
+    // Já há atualização esperando decisão (clicou "Depois" antes): mostra
+    // a tela de novo em vez de verificar outra vez no servidor.
+    if (downloadedVersion) {
+      sendUpdateEvent({ type: "downloaded", version: downloadedVersion }, true);
+      return { ok: true };
+    }
+    if (pendingUpdate && !downloadingUpdate) {
+      sendUpdateEvent({ type: "available", ...pendingUpdate }, true);
+      return { ok: true };
     }
     manualCheck = true;
     try {

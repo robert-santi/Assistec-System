@@ -7,7 +7,7 @@ App Assistec System (plano Completo): início, ordens de serviço (lista,
 detalhe e nova OS), caixa/vender, clientes, estoque, financeiro,
 relatórios (hoje/7/30/90 dias) e mais. HTML/CSS/JS estático, sem build
 e sem CDN, instalável como app (PWA: `manifest.json` + `sw.js`, cache
-`assistec-app-v4`).
+`assistec-app-v6`).
 
 **Leitura + alterações pela fila de comandos.** O espelho do PC alimenta
 a leitura (OS, caixa, estoque, financeiro e relatórios; senha do
@@ -24,8 +24,11 @@ Ela chama `POST` na Edge Function `owner-panel` do projeto Supabase
 
 - `{action:"login_email", email, password}` ou
   `{action:"login", licenseKey}` → `{ok, session, expiresAt, shopName}`
-  (senha/chave **não** ficam salvas no aparelho; só a sessão de 4h em
-  `sessionStorage`, e o botão **Sair** revoga a sessão no servidor).
+  (senha/chave **não** ficam salvas no aparelho; só o token de sessão
+  opaco e revogável em `localStorage`, válido por 30 dias sem uso e
+  renovado a cada uso — o app abre já logado. **Sair**/**Trocar de
+  conta** em Mais apaga o token do aparelho e revoga no servidor;
+  `dashboard` devolve `sessionExpiresAt` com o prazo renovado).
   Erro de login é genérico. A resposta pode trazer `role`
   (`owner`/`employee`) e `permissions` — funcionário sem permissão não
   vê financeiro/relatórios (e valores, se `permissions.values` for
@@ -83,5 +86,25 @@ nunca afirma que o PC está ligado.
    aberto e sincronizado.
 
 Depois disso, nada mais é manual: cada loja entra com o próprio acesso
-e vê só os próprios dados. No celular, o navegador oferece **Instalar o
-app** (ou "Adicionar à tela inicial") para virar app.
+e vê só os próprios dados.
+
+## Instalar como app (PWA — iPhone e Android)
+
+O App é um PWA completo: manifest (`Assistec System`, ícones 192/512 +
+maskable), metas Apple, splash do iPhone, service worker com cache da
+casca e áreas seguras (notch/indicador de início). A própria página
+mostra a instrução discreta no login e em **Mais → Instalar no celular**
+(some quando já está instalado).
+
+- **iPhone (Safari):** abrir `painel.assistecsystem.com.br` → tocar em
+  **Compartilhar** (quadrado com seta) → **Adicionar à Tela de Início**
+  → **Adicionar**. Abre em tela cheia, sem barra do Safari, com ícone e
+  splash do Assistec.
+- **Android (Chrome):** tocar em **Instalar o app no celular** na página
+  (ou menu ⋮ → **Instalar app / Adicionar à tela inicial**).
+
+**Push no iPhone — limite honesto:** aviso com o app fechado só funciona
+com o Assistec **instalado na tela de início** e **iOS 16.4 ou mais novo**,
+ativando as notificações de dentro do app instalado. Pelo Safari aberto
+(sem instalar), push não chega. A inscrição VAPID já está preparada na
+página e no service worker; depende do servidor de push configurado.

@@ -3,21 +3,25 @@
 // Checklist de entrada/saída + assinatura do cliente na tela (Fase 2).
 // Assinatura fica só no banco local, nunca sobe pra nuvem.
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button, CheckRow } from "@/components/ui";
 import { saveOsChecklist, saveOsSignature } from "@/lib/actions/fase2";
-import { CHECKLIST_ITEMS } from "@/lib/checklist";
+import { branchProfile } from "@/lib/branch";
 
 export function OsChecklistSignature({
   osId,
   initial,
   signatureData,
   signedAt,
+  branch,
 }: {
   osId: string;
   initial: Record<string, boolean>;
   signatureData?: string | null;
   signedAt?: string | null;
+  branch?: string;
 }) {
+  const profile = branchProfile(branch);
+  const CHECKLIST_ITEMS = profile.checklist;
   const [checks, setChecks] = useState<Record<string, boolean>>(initial);
   const [msg, setMsg] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -58,12 +62,12 @@ export function OsChecklistSignature({
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {CHECKLIST_ITEMS.map((item) => (
-            <label key={item} className={`flex min-w-0 cursor-pointer items-center gap-2.5 break-words rounded-[13px] border px-3.5 py-2.5 text-sm transition hover:border-brass/60 ${checks[item] ? "border-ok/50 bg-ok/10 font-semibold" : "border-line bg-white/5 text-muted"}`}>
-              <input type="checkbox" className="sr-only" checked={Boolean(checks[item])}
-                onChange={(e) => setChecks((c) => ({ ...c, [item]: e.target.checked }))} />
-              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${checks[item] ? "bg-ok text-white" : "border border-line"}`}>{checks[item] ? "✓" : ""}</span>
-              {item}
-            </label>
+            <CheckRow
+              key={item}
+              label={item}
+              checked={Boolean(checks[item])}
+              onToggle={() => setChecks((c) => ({ ...c, [item]: !c[item] }))}
+            />
           ))}
         </div>
         <Button size="sm" className="mt-3" onClick={() => void saveChecks()}>Salvar checklist</Button>
@@ -72,13 +76,13 @@ export function OsChecklistSignature({
         <div className="flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-500/20 text-lg">✍️</span>
           <div>
-            <p className="font-bold">Assinatura do cliente</p>
+            <p className="font-bold">Assinatura do {profile.customerSingular.toLowerCase()}</p>
             <p className="text-xs text-muted">{signedAt ? `Assinado em ${signedAt} · fica só neste PC` : "Assine com mouse ou dedo · fica só neste PC, nunca sobe pra nuvem"}</p>
           </div>
         </div>
         {signatureData && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={signatureData} alt="Assinatura do cliente" className="mt-3 h-20 rounded-2xl border border-line bg-white object-contain" />
+          <img src={signatureData} alt={`Assinatura do ${profile.customerSingular.toLowerCase()}`} className="mt-3 h-20 rounded-2xl border border-line bg-white object-contain" />
         )}
         <canvas
           ref={canvasRef} width={600} height={200}

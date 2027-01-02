@@ -12,6 +12,7 @@ import { useRef, useState } from "react";
 import { OS_FLOW, OS_STATUS, type OsStatus } from "@/lib/constants";
 import { moveWorkOrderStatusAction } from "@/lib/actions/orders";
 import { PriorityBadge } from "./status-badge";
+import { branchProfile, branchStatusLabel } from "@/lib/branch";
 
 type CardOs = {
   id: string;
@@ -23,7 +24,8 @@ type CardOs = {
   totalLabel: string;
 };
 
-export function OsBoard({ items: initialItems }: { items: CardOs[] }) {
+export function OsBoard({ items: initialItems, branch }: { items: CardOs[]; branch?: string }) {
+  const profile = branchProfile(branch);
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -47,13 +49,13 @@ export function OsBoard({ items: initialItems }: { items: CardOs[] }) {
     const result = await moveWorkOrderStatusAction(id, status);
     if (!result.ok) {
       setItems(previous);
-      setError(result.error || "Não foi possível mudar o status da OS.");
+      setError(result.error || "Não foi possível mudar o status.");
       return;
     }
     setNotice(
       status === "PRONTA"
-        ? `${card.number} marcada como pronta — o cliente é avisado por email (se configurado) e entra na fila do WhatsApp.`
-        : `${card.number} movida para ${OS_STATUS[status].label}.`
+        ? `${card.number} ${profile.statusLabels.PRONTA.toLowerCase()} — o ${profile.customerSingular.toLowerCase()} é avisado por email (se configurado) e entra na fila do WhatsApp.`
+        : `${card.number} movido para ${branchStatusLabel(profile, status)}.`
     );
     router.refresh();
   }
@@ -61,7 +63,7 @@ export function OsBoard({ items: initialItems }: { items: CardOs[] }) {
   return (
     <div>
       <p className="mb-3 text-xs text-muted">
-        Arraste o cartão para outra coluna para mudar o status. Clique no cartão para abrir a OS.
+        Arraste o cartão para outra coluna para mudar o status. Clique no cartão para abrir.
       </p>
       {error && (
         <p className="mb-3 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
@@ -98,7 +100,7 @@ export function OsBoard({ items: initialItems }: { items: CardOs[] }) {
             >
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  {OS_STATUS[status as OsStatus].label}
+                  {branchStatusLabel(profile, status)}
                 </p>
                 <span className="text-xs font-semibold text-ink">{col.length}</span>
               </div>

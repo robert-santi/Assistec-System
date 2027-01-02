@@ -2,7 +2,7 @@
 
 import { customerStatusMessage, reviewMessage } from "@/lib/notify";
 import { waLink } from "@/lib/format";
-import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { branchProfile, branchStatusLabel } from "@/lib/branch";
 
 export function NotifyCustomer({
   phone,
@@ -13,7 +13,9 @@ export function NotifyCustomer({
   highlight = false,
   reviewUrl,
   shopName,
+  branch,
 }: {
+  branch?: string;
   phone?: string | null;
   firstName: string;
   number: string;
@@ -30,16 +32,18 @@ export function NotifyCustomer({
     status,
     reviewUrl: reviewUrl || undefined,
     shopName,
+    branch,
   });
   const href = waLink(phone, text);
   const reviewHref =
     status === "ENTREGUE" && reviewUrl
       ? waLink(phone, reviewMessage({ firstName, number, device, reviewUrl, shopName }))
       : null;
-  const label = OS_STATUS[status as OsStatus]?.label || status;
+  const profile = branchProfile(branch);
+  const label = branchStatusLabel(profile, status);
 
   if (!href) {
-    return <p className="text-sm text-muted">Cadastre o WhatsApp do cliente para avisar o status.</p>;
+    return <p className="text-sm text-muted">Cadastre o WhatsApp do {profile.customerSingular.toLowerCase()} para avisar o status.</p>;
   }
 
   return (
@@ -48,7 +52,7 @@ export function NotifyCustomer({
     >
       {highlight && (
         <p className="mb-2 text-sm font-semibold text-ink">
-          Status atualizado para “{label}”. Avise o cliente:
+          Status atualizado para “{label}”. Avise o {profile.customerSingular.toLowerCase()}:
         </p>
       )}
       <div className="space-y-2">

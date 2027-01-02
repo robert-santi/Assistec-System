@@ -16,10 +16,13 @@ import {
   INVOICE_TYPES,
 } from "@/lib/constants";
 import { useActionState, useEffect, useMemo, useState } from "react";
+import { branchProfile } from "@/lib/branch";
 
 export function CustomerForm({
   customer,
+  branch,
 }: {
+  branch?: string;
   customer?: {
     id: string;
     type: string;
@@ -41,6 +44,7 @@ export function CustomerForm({
     tags: string | null;
   };
 }) {
+  const profile = branchProfile(branch);
   return (
     <form action={upsertCustomer} className="grid gap-4 sm:grid-cols-2">
       {customer && <input type="hidden" name="id" value={customer.id} />}
@@ -99,7 +103,7 @@ export function CustomerForm({
         <Textarea name="notes" defaultValue={customer?.notes || ""} />
       </Field>
       <div className="sm:col-span-2">
-        <Button type="submit">{customer ? "Salvar cliente" : "Cadastrar cliente"}</Button>
+        <Button type="submit">{customer ? `Salvar ${profile.customerSingular.toLowerCase()}` : `Cadastrar ${profile.customerSingular.toLowerCase()}`}</Button>
       </div>
     </form>
   );
@@ -109,7 +113,9 @@ export function DeviceForm({
   customers,
   presetCustomerId,
   device,
+  branch,
 }: {
+  branch?: string;
   customers: { id: string; name: string }[];
   presetCustomerId?: string;
   device?: {
@@ -130,10 +136,14 @@ export function DeviceForm({
     notes: string | null;
   };
 }) {
+  const profile = branchProfile(branch);
+  const pet = profile.id === "PETSHOP";
+  const brandLabel = pet ? "Nome do pet" : profile.id === "SERRALHERIA" ? "Local" : profile.id === "FERRAGEM" ? "Item" : "Marca";
+  const modelLabel = pet ? "Raça / porte" : profile.id === "ASSISTENCIA" ? "Modelo" : "Medidas / detalhes";
   return (
     <form action={upsertDevice} className="grid gap-4 sm:grid-cols-2">
       {device && <input type="hidden" name="id" value={device.id} />}
-      <Field label="Cliente">
+      <Field label={profile.customerSingular}>
         <Select name="customerId" defaultValue={device?.customerId || presetCustomerId || ""} required>
           {customers.map((c) => (
             <option key={c.id} value={c.id}>
@@ -142,6 +152,7 @@ export function DeviceForm({
           ))}
         </Select>
       </Field>
+      {profile.features.deviceCondition && (
       <Field label="Tipo">
         <Select name="type" defaultValue={device?.type || "CELULAR"}>
           {Object.entries(DEVICE_TYPES).map(([k, v]) => (
@@ -151,44 +162,59 @@ export function DeviceForm({
           ))}
         </Select>
       </Field>
-      <Field label="Marca">
+      )}
+      <Field label={brandLabel}>
         <Input name="brand" required defaultValue={device?.brand} />
       </Field>
-      <Field label="Modelo">
+      <Field label={modelLabel}>
         <Input name="model" required defaultValue={device?.model} />
       </Field>
-      <Field label="Cor">
+      <Field label={pet ? "Cor do pelo" : "Cor"}>
         <Input name="color" defaultValue={device?.color || ""} />
       </Field>
+      {profile.features.imei && (
       <Field label="IMEI">
         <Input name="imei" defaultValue={device?.imei || ""} />
       </Field>
+      )}
+      {profile.features.imei && (
       <Field label="IMEI 2">
         <Input name="imei2" defaultValue={device?.imei2 || ""} />
       </Field>
+      )}
+      {profile.features.imei && (
       <Field label="Número de série">
         <Input name="serialNumber" defaultValue={device?.serialNumber || ""} />
       </Field>
+      )}
+      {profile.features.imei && (
       <Field label="Armazenamento">
         <Input name="storage" defaultValue={device?.storage || ""} />
       </Field>
+      )}
+      {profile.features.imei && (
       <Field label="RAM">
         <Input name="ram" defaultValue={device?.ram || ""} />
       </Field>
+      )}
+      {profile.features.imei && (
       <Field label="Sistema">
         <Input name="osVersion" defaultValue={device?.osVersion || ""} />
       </Field>
+      )}
+      {profile.features.devicePassword && (
       <Field label="Senha / PIN / padrão">
         <Input name="unlockCode" defaultValue={device?.unlockCode || ""} />
       </Field>
-      <Field label="Acessórios do cliente">
+      )}
+      <Field label={profile.id === "ASSISTENCIA" ? "Acessórios do cliente" : "Itens junto"}>
         <Input name="accessories" defaultValue={device?.accessories || ""} />
       </Field>
       <Field label="Notas" className="sm:col-span-2">
         <Textarea name="notes" defaultValue={device?.notes || ""} />
       </Field>
       <div className="sm:col-span-2">
-        <Button type="submit">Salvar equipamento</Button>
+        <Button type="submit">Salvar {profile.deviceSingular.toLowerCase()}</Button>
       </div>
     </form>
   );
@@ -199,10 +225,13 @@ type Line = { type: string; description: string; qty: number; unitPrice: number 
 export function QuoteForm({
   customers,
   devices,
+  branch,
 }: {
   customers: { id: string; name: string }[];
   devices: { id: string; customerId: string; brand: string; model: string }[];
+  branch?: string;
 }) {
+  const profile = branchProfile(branch);
   const [customerId, setCustomerId] = useState(customers[0]?.id || "");
   const [lines, setLines] = useState<Line[]>([
     { type: "SERVICO", description: "", qty: 1, unitPrice: 0 },
@@ -216,7 +245,7 @@ export function QuoteForm({
     <form action={createQuote} className="space-y-4">
       <input type="hidden" name="itemsJson" value={JSON.stringify(lines)} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Cliente">
+        <Field label={profile.customerSingular}>
           <Select name="customerId" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
@@ -225,7 +254,7 @@ export function QuoteForm({
             ))}
           </Select>
         </Field>
-        <Field label="Equipamento">
+        <Field label={profile.deviceSingular}>
           <Select name="deviceId">
             <option value="">—</option>
             {filtered.map((d) => (
@@ -485,7 +514,9 @@ export function SupplierForm({
 
 export function ServiceForm({
   service,
+  branch,
 }: {
+  branch?: string;
   service?: {
     id: string;
     name: string;
@@ -495,6 +526,7 @@ export function ServiceForm({
     estimatedMinutes: number;
   };
 }) {
+  const profile = branchProfile(branch);
   return (
     <form action={upsertService} className="grid gap-3 sm:grid-cols-5">
       {service && <input type="hidden" name="id" value={service.id} />}
@@ -504,6 +536,7 @@ export function ServiceForm({
       <Field label="Categoria">
         <Input name="category" defaultValue={service?.category || "GERAL"} />
       </Field>
+      {profile.features.deviceCondition && (
       <Field label="Tipo aparelho">
         <Select name="deviceType" defaultValue={service?.deviceType || "TODOS"}>
           <option value="TODOS">Todos</option>
@@ -514,6 +547,7 @@ export function ServiceForm({
           ))}
         </Select>
       </Field>
+      )}
       <Field label="Preço">
         <Input name="defaultPrice" type="number" step="0.01" defaultValue={service?.defaultPrice} />
       </Field>

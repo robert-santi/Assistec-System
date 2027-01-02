@@ -1,6 +1,7 @@
 import { Button, Card } from "@/components/ui";
 import { CaixaPos } from "@/components/caixa-pos";
 import { prisma } from "@/lib/prisma";
+import { getBranchProfile } from "@/lib/branch-server";
 
 // PDV focado só em venda (protótipo aprovado 31/12/2026): sem sangria e
 // sem informação de caixa — gestão fica na tela Caixa. Só vende com
@@ -14,7 +15,7 @@ export default async function PdvPage() {
       select: { id: true, sku: true, barcode: true, name: true, salePrice: true, stock: true, category: true, imei1: true, imei2: true, batteryHealth: true, deviceCondition: true },
       orderBy: { name: "asc" },
     }),
-    prisma.settings.findUnique({ where: { id: "main" }, select: { pixKey: true } }),
+    prisma.settings.findUnique({ where: { id: "main" }, select: { pixKey: true, branch: true } }),
     prisma.customer.findMany({
       where: { active: true },
       select: { id: true, name: true },
@@ -22,6 +23,7 @@ export default async function PdvPage() {
     }),
   ]);
 
+  const profile = await getBranchProfile();
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-start gap-4">
@@ -35,7 +37,7 @@ export default async function PdvPage() {
             <span className="h-2 w-2 rounded-full bg-ok shadow-[0_0_10px_var(--ok)]" /> Balcão
           </span>
         )}
-        <Button href="/os/nova?simples=1">🔧 Abrir OS →</Button>
+        <Button href="/os/nova?simples=1">{profile.icon} {profile.openOsLabel} →</Button>
       </div>
       {!open ? (
         <div className="flex min-h-[calc(100dvh-16rem)] items-center justify-center">
@@ -51,7 +53,7 @@ export default async function PdvPage() {
         </div>
       ) : (
         <div>
-          <CaixaPos products={products} customers={customers} pixKey={settings?.pixKey || ""} />
+          <CaixaPos products={products} customers={customers} pixKey={settings?.pixKey || ""} branch={profile.id} />
         </div>
       )}
     </div>

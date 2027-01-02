@@ -37,8 +37,8 @@
       "category": "Office",
       "icon": "build/icon.png",
       "maintainer": "Assistec System",
-      "synopsis": "Gestão para assistência técnica",
-      "description": "Assistec System — Gestão para assistência técnica (versão desktop offline)",
+      "synopsis": "Gestão Completa para sua Empresa",
+      "description": "Assistec System — Gestão Completa para sua Empresa (versão desktop offline)",
       "syncDesktopName": true
     }
   },
@@ -65,7 +65,7 @@
     "xml-crypto": "^6.4.0",
     "zod": "^4.6.7"
   },
-  "description": "Assistec System — Gestão para assistência técnica (versão desktop offline para Windows)",
+  "description": "Assistec System — Gestão Completa para sua Empresa (versão desktop offline para Windows)",
   "main": "desktop/main.js",
   "name": "assistec-system",
   "prisma": {
@@ -90,7 +90,7 @@
     "test:app-assistec": "node scripts/test-app-assistec.mjs",
     "test:fase1": "tsx scripts/test-fase1.ts && node scripts/test-migration-v7.mjs"
   },
-  "version": "0.1.19",
+  "version": "0.1.20",
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "26.6.12",

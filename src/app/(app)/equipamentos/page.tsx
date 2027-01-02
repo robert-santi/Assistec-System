@@ -3,6 +3,7 @@ import { DeviceForm } from "@/components/forms/simple-forms";
 import { prisma } from "@/lib/prisma";
 import { DEVICE_TYPES } from "@/lib/constants";
 import Link from "next/link";
+import { getBranchProfile } from "@/lib/branch-server";
 
 import { RecordActions } from "@/components/record-actions";
 import { deleteDevice, setDeviceActive } from "@/lib/actions/devices";
@@ -13,6 +14,7 @@ export default async function EquipamentosPage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const { edit } = await searchParams;
+  const profile = await getBranchProfile();
   const [devices, customers, editing] = await Promise.all([
     prisma.device.findMany({
       orderBy: { createdAt: "desc" },
@@ -47,21 +49,21 @@ export default async function EquipamentosPage({
     <div>
       <PageHeader
         kicker="Cadastros"
-        title="Equipamentos"
-        subtitle="Celulares, notebooks e demais aparelhos com IMEI, série e senha de desbloqueio."
+        title={profile.deviceLabel}
+        subtitle={profile.features.imei ? "Celulares, notebooks e demais aparelhos com IMEI, série e senha de desbloqueio." : `${profile.deviceLabel} de cada ${profile.customerSingular.toLowerCase()}, ligados ao histórico.`}
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2" pad={false}>
           {devices.length === 0 ? (
-            <Empty title="Nenhum equipamento" text="Cadastre o aparelho na ficha do cliente ou ao lado." />
+            <Empty title={`Nenhum ${profile.deviceSingular.toLowerCase()}`} text={`Cadastre na ficha do ${profile.customerSingular.toLowerCase()} ou ao lado.`} />
           ) : (
             <TableWrap>
               <thead>
                 <tr>
-                  <Th>Aparelho</Th>
-                  <Th>Cliente</Th>
-                  <Th>IMEI / Série</Th>
-                  <Th>OS</Th>
+                  <Th>{profile.deviceSingular}</Th>
+                  <Th>{profile.customerSingular}</Th>
+                  {profile.features.imei && <Th>IMEI / Série</Th>}
+                  <Th>{profile.osSingular}</Th>
                   <Th>Ações</Th>
                 </tr>
               </thead>
@@ -69,22 +71,33 @@ export default async function EquipamentosPage({
                 {devices.map((d) => (
                   <tr key={d.id} className={`hover:bg-paper/50 ${!d.active ? "opacity-60" : ""}`}>
                     <Td>
-                      <p className="font-medium">
-                        {d.brand} {d.model}
-                      </p>
-                      <p className="text-xs text-muted">
-                        {DEVICE_TYPES[d.type as keyof typeof DEVICE_TYPES]} {d.color || ""}
-                      </p>
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] border border-line bg-paper-2 text-base">
+                          {profile.icon}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink">
+                            {d.brand} {d.model}
+                          </p>
+                          <p className="text-xs text-muted">
+                            {profile.features.deviceCondition
+                              ? `${DEVICE_TYPES[d.type as keyof typeof DEVICE_TYPES] || ""} ${d.color || ""}`
+                              : d.color || ""}
+                          </p>
+                        </div>
+                      </div>
                     </Td>
                     <Td>
                       <Link href={`/clientes/${d.customerId}`} className="hover:underline">
                         {d.customer.name}
                       </Link>
                     </Td>
-                    <Td className="text-xs">
-                      {d.imei || "—"}
-                      <p className="text-muted">{d.serialNumber}</p>
-                    </Td>
+                    {profile.features.imei && (
+                      <Td className="text-xs">
+                        {d.imei || "—"}
+                        <p className="text-muted">{d.serialNumber}</p>
+                      </Td>
+                    )}
                     <Td>{d._count.workOrders}</Td>
                     <Td>
                       <div className="space-y-2">
@@ -107,14 +120,14 @@ export default async function EquipamentosPage({
         </Card>
         <Card>
           <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-            {editing ? "Editar equipamento" : "Novo equipamento"}
+            {editing ? `Editar ${profile.deviceSingular.toLowerCase()}` : `Novo ${profile.deviceSingular.toLowerCase()}`}
           </p>
           {customers.length === 0 ? (
             <p className="text-sm text-muted">
-              Cadastre um cliente antes. <Button href="/clientes/novo" size="sm">Cliente</Button>
+              Cadastre um {profile.customerSingular.toLowerCase()} antes. <Button href="/clientes/novo" size="sm">{profile.customerSingular}</Button>
             </p>
           ) : (
-            <DeviceForm customers={customers} device={editing ?? undefined} />
+            <DeviceForm customers={customers} device={editing ?? undefined} branch={profile.id} />
           )}
           {editing && (
             <Link href="/equipamentos" className="mt-2 inline-block text-xs text-brass underline">

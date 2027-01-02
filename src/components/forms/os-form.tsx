@@ -1,9 +1,11 @@
 "use client";
 
 import { createWorkOrder } from "@/lib/actions/orders";
-import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { Button, Card, CheckRow, Field, Input, Select, Textarea } from "@/components/ui";
 import { CONDITION_FIELDS, DAMAGE_FIELDS, DEVICE_TYPES, ORIGIN, PRIORITY } from "@/lib/constants";
 import { useMemo, useState } from "react";
+import { branchProfile } from "@/lib/branch";
+import { Picker } from "@/components/picker";
 
 type Customer = { id: string; name: string; document: string };
 type Device = {
@@ -20,11 +22,17 @@ export function OsForm({
   customers,
   devices,
   techs,
+  branch,
 }: {
   customers: Customer[];
   devices: Device[];
   techs: Tech[];
+  branch?: string;
 }) {
+  const profile = branchProfile(branch);
+  const pet = profile.id === "PETSHOP";
+  const brandLabel = pet ? "Nome do pet" : profile.id === "SERRALHERIA" ? "Local" : profile.id === "FERRAGEM" ? "Item" : "Marca";
+  const modelLabel = pet ? "Raça / porte" : profile.id === "ASSISTENCIA" ? "Modelo" : "Medidas / detalhes";
   const [customerId, setCustomerId] = useState(customers[0]?.id || "__new__");
   const [deviceId, setDeviceId] = useState("");
   const [checks, setChecks] = useState<Record<string, boolean>>({});
@@ -42,53 +50,59 @@ export function OsForm({
       <input type="hidden" name="conditionChecklist" value={checklistJson} />
       <Card className="lg:col-span-2 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Cliente">
-            <Select
+          <Field label={profile.customerSingular}>
+            <Picker
               name="customerId"
               value={customerId}
-              onChange={(e) => {
-                setCustomerId(e.target.value);
+              onChange={(id) => {
+                setCustomerId(id);
                 setDeviceId("");
               }}
-              required
-            >
-              <option value="__new__">+ Novo cliente</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} · {c.document}
-                </option>
-              ))}
-            </Select>
+              newLabel={`Novo ${profile.customerSingular.toLowerCase()}`}
+              searchPlaceholder={`Buscar ${profile.customerSingular.toLowerCase()} por nome ou documento…`}
+              options={customers.map((c) => ({
+                id: c.id,
+                title: c.name,
+                subtitle: c.document,
+              }))}
+            />
           </Field>
-          <Field label="Equipamento">
+          <Field label={profile.deviceSingular}>
             {newCustomer ? (
               <>
                 <input type="hidden" name="deviceId" value="__new__" />
-                <Input value="Novo equipamento (preencha abaixo)" disabled />
+                <Input value={`Novo ${profile.deviceSingular.toLowerCase()} (preencha abaixo)`} disabled />
               </>
             ) : (
-              <Select
+              <Picker
                 name="deviceId"
                 value={deviceId || (filtered[0]?.id ?? "__new__")}
-                onChange={(e) => setDeviceId(e.target.value)}
-                required
-              >
-                <option value="__new__">+ Novo equipamento</option>
-                {filtered.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {DEVICE_TYPES[d.type as keyof typeof DEVICE_TYPES] || d.type} · {d.brand} {d.model}
-                    {d.imei ? ` · ${d.imei}` : ""}
-                  </option>
-                ))}
-              </Select>
+                onChange={setDeviceId}
+                newLabel={`Novo ${profile.deviceSingular.toLowerCase()}`}
+                searchPlaceholder={`Buscar ${profile.deviceSingular.toLowerCase()}…`}
+                emptyText={`Nenhum ${profile.deviceSingular.toLowerCase()} cadastrado — use o novo acima.`}
+                options={filtered.map((d) => ({
+                  id: d.id,
+                  icon: profile.icon,
+                  title: `${d.brand} ${d.model}`,
+                  subtitle: [
+                    profile.features.deviceCondition
+                      ? DEVICE_TYPES[d.type as keyof typeof DEVICE_TYPES] || d.type
+                      : "",
+                    profile.features.imei && d.imei ? `IMEI ${d.imei}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                }))}
+              />
             )}
           </Field>
         </div>
 
         {newCustomer && (
-          <div className="grid gap-4 rounded-xl border border-line bg-sidebar/40 p-4 sm:grid-cols-2">
+          <div className="grid gap-4 rounded-[18px] border border-line bg-sidebar/40 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] sm:grid-cols-2 sm:p-5">
             <p className="sm:col-span-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-brass">
-              Dados do novo cliente
+              Dados do novo {profile.customerSingular.toLowerCase()}
             </p>
             <Field label="Tipo">
               <Select name="newCustomerType" defaultValue="PF">
@@ -112,10 +126,11 @@ export function OsForm({
         )}
 
         {newDevice && (
-          <div className="grid gap-4 rounded-xl border border-line bg-sidebar/40 p-4 sm:grid-cols-2">
+          <div className="grid gap-4 rounded-[18px] border border-line bg-sidebar/40 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] sm:grid-cols-2 sm:p-5">
             <p className="sm:col-span-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-brass">
-              Dados do novo equipamento
+              Dados do novo {profile.deviceSingular.toLowerCase()}
             </p>
+            {profile.features.deviceCondition && (
             <Field label="Tipo">
               <Select name="newDeviceType" defaultValue="CELULAR">
                 {Object.entries(DEVICE_TYPES).map(([k, v]) => (
@@ -125,24 +140,31 @@ export function OsForm({
                 ))}
               </Select>
             </Field>
-            <Field label="Cor">
+            )}
+            <Field label={pet ? "Cor do pelo" : "Cor"}>
               <Input name="newDeviceColor" />
             </Field>
-            <Field label="Marca">
-              <Input name="newDeviceBrand" required={newDevice} placeholder="Apple, Samsung…" />
+            <Field label={brandLabel}>
+              <Input name="newDeviceBrand" required={newDevice} placeholder={profile.id === "ASSISTENCIA" ? "Apple, Samsung…" : ""} />
             </Field>
-            <Field label="Modelo">
-              <Input name="newDeviceModel" required={newDevice} placeholder="iPhone 13, Galaxy S21…" />
+            <Field label={modelLabel}>
+              <Input name="newDeviceModel" required={newDevice} placeholder={profile.id === "ASSISTENCIA" ? "iPhone 13, Galaxy S21…" : ""} />
             </Field>
-            <Field label="IMEI">
-              <Input name="newDeviceImei" />
-            </Field>
-            <Field label="Nº de série">
-              <Input name="newDeviceSerial" />
-            </Field>
-            <Field label="Senha / PIN / padrão" className="sm:col-span-2">
-              <Input name="newDeviceUnlock" />
-            </Field>
+            {profile.features.imei && (
+              <Field label="IMEI">
+                <Input name="newDeviceImei" />
+              </Field>
+            )}
+            {profile.features.imei && (
+              <Field label="Nº de série">
+                <Input name="newDeviceSerial" />
+              </Field>
+            )}
+            {profile.features.devicePassword && (
+              <Field label="Senha / PIN / padrão" className="sm:col-span-2">
+                <Input name="newDeviceUnlock" />
+              </Field>
+            )}
           </div>
         )}
 
@@ -165,7 +187,7 @@ export function OsForm({
               ))}
             </Select>
           </Field>
-          <Field label="Técnico">
+          <Field label={profile.technicianLabel}>
             <Select name="technicianId">
               <option value="">Atribuir depois</option>
               {techs.map((t) => (
@@ -181,15 +203,15 @@ export function OsForm({
           <Field label="Garantia (dias)">
             <Input type="number" name="warrantyDays" defaultValue={90} />
           </Field>
-          <Field label="Acessórios recebidos">
-            <Input name="accessoriesIn" placeholder="Capa, chip, carregador…" />
+          <Field label={profile.id === "ASSISTENCIA" ? "Acessórios recebidos" : "Itens recebidos"}>
+            <Input name="accessoriesIn" placeholder={profile.id === "ASSISTENCIA" ? "Capa, chip, carregador…" : ""} />
           </Field>
         </div>
-        <Field label="Defeito relatado pelo cliente">
-          <Textarea name="reportedIssue" required placeholder="Não liga, tela azul, não carrega…" />
+        <Field label={profile.defectLabel}>
+          <Textarea name="reportedIssue" required placeholder={profile.defectPlaceholder} />
         </Field>
         <Field label="Observações internas">
-          <Textarea name="internalNotes" placeholder="Senha, combinados, recusa de orçamento anterior…" />
+          <Textarea name="internalNotes" placeholder="Combinados e observações da equipe…" />
         </Field>
       </Card>
 
@@ -199,36 +221,35 @@ export function OsForm({
             Checklist de entrada
           </p>
           <div className="mt-3 space-y-2">
-            {CONDITION_FIELDS.map((f) => (
-              <label key={f.key} className="flex items-center justify-between text-sm">
-                {f.label}
-                <input
-                  type="checkbox"
-                  checked={!!checks[f.key]}
-                  onChange={(e) => setChecks({ ...checks, [f.key]: e.target.checked })}
-                />
-              </label>
+            {(profile.features.deviceCondition ? CONDITION_FIELDS : profile.checklist.map((label) => ({ key: label, label }))).map((f) => (
+              <CheckRow
+                key={f.key}
+                label={f.label}
+                checked={!!checks[f.key]}
+                onToggle={() => setChecks({ ...checks, [f.key]: !checks[f.key] })}
+              />
             ))}
           </div>
         </Card>
+        {profile.features.deviceCondition && (
         <Card>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
             Avarias visíveis
           </p>
           <div className="mt-3 space-y-2">
             {DAMAGE_FIELDS.map((f) => (
-              <label key={f.key} className="flex items-center justify-between text-sm">
-                {f.label}
-                <input
-                  type="checkbox"
-                  checked={!!checks[f.key]}
-                  onChange={(e) => setChecks({ ...checks, [f.key]: e.target.checked })}
-                />
-              </label>
+              <CheckRow
+                key={f.key}
+                label={f.label}
+                tone="danger"
+                checked={!!checks[f.key]}
+                onToggle={() => setChecks({ ...checks, [f.key]: !checks[f.key] })}
+              />
             ))}
           </div>
         </Card>
-        <Button className="w-full">Abrir ordem de serviço</Button>
+        )}
+        <Button className="w-full">{profile.openOsLabel}</Button>
       </div>
     </form>
   );

@@ -154,7 +154,21 @@ const landing = read("landing-page/index.html");
 check("landing planos aprovados", landing.includes("49,90") && landing.includes("79,90") && landing.includes("15 dias"));
 check("landing WhatsApp de venda", landing.includes("5551993508168") && landing.includes("(51) 99350-8168"));
 check("landing demo é prévia", landing.includes("prévia interativa") && landing.includes("não é o Assistec completo"));
-check("landing fiscal honesto", landing.includes("em homologação") && landing.includes("Área Fiscal"));
+// Texto aprovado pelo Robert (01/01/2027): painel fiscal em testes,
+// utilizável pela empresa que configurar corretamente certificado,
+// credenciamento e códigos com o contador — sem promessa antes da
+// homologação final. A guarda barra promessa de fiscal pronto/produção.
+check("landing fiscal honesto",
+  landing.includes("Painel fiscal") &&
+  landing.includes("em testes") &&
+  landing.includes("configurar corretamente o certificado") &&
+  landing.includes("credenciamento") &&
+  landing.includes("códigos com o contador") &&
+  landing.includes("Sem promessa antes da homologação final") &&
+  !/fiscal[^<]{0,40}\bpront[oa]\b/i.test(landing) &&
+  !/pront[oa] (para|pra) produção/i.test(landing) &&
+  !/homologação (final )?(concluída|aprovada)/i.test(landing) &&
+  !/emissão (fiscal )?garantida/i.test(landing));
 check("landing download release atual", landing.includes("releases/latest"));
 check("landing sem CDN/fonte externa", !/fonts\.googleapis|cdn\.|unpkg|jsdelivr/.test(landing));
 check("landing sem painel do dono (nome velho)", !landing.includes("painel do dono"));
@@ -307,6 +321,7 @@ check("rota app-sync exige sessão", read("src/app/api/app-sync/route.ts").inclu
 check("layout monta overlay e fila", read("src/app/(app)/layout.tsx").includes("AppSyncOverlay") && read("src/app/(app)/layout.tsx").includes("startAppSyncOnOpen"));
 check("funcionário só ADMIN no PC", read("src/lib/actions/system.ts").includes("deactivateAppEmployeeAction") && read("src/components/system-cards.tsx").includes("Funcionário no app"));
 check("teste da fila existe", existsSync(join(root, "scripts/test-app-commands.ts")));
+check("fila aplica com PC aberto (30s+foco+refresh)", ownerCommands.includes("PERIODIC_MS = 30 * 1000") && read("src/components/app-sync-overlay.tsx").includes("router.refresh()") && read("src/components/app-sync-overlay.tsx").includes("visibilitychange"));
 
 
 // Caixa+PDV / ramo / Fase 2 (31/12/2026)
@@ -317,6 +332,34 @@ check("crediario parcelas recebiveis", cash.includes("installments") && cash.inc
 check("devolucao estorna estoque", read("src/lib/actions/fase2.ts").includes("DEVOLVIDA") && read("src/lib/actions/fase2.ts").includes("increment"));
 check("checklist e assinatura OS", read("src/components/os-checklist-signature.tsx").includes("saveOsSignature"));
 check("inventario codigo imei", read("src/components/inventory-count.tsx").includes("imei1"));
+
+// Correções do teste no PC real (01/01/2027): rolagem, ramo, atualização, logo.
+check("rolagem só no conteúdo (shell fixo + overscroll contido)",
+  read("src/components/app-shell.tsx").includes("fixed inset-0") &&
+  read("src/components/app-shell.tsx").includes("overscroll-contain") &&
+  read("src/app/globals.css").includes("html.app-locked"));
+check("ramo troca termos/status/recursos",
+  read("src/lib/branch.ts").includes("statusLabels") &&
+  read("src/lib/branch.ts").includes("devicePassword") &&
+  read("src/app/(app)/pdv/page.tsx").includes("profile.openOsLabel") &&
+  read("src/components/forms/os-wizard.tsx").includes("profile.features.devicePassword") &&
+  read("src/lib/pdf.ts").includes("branchProfile(s.branch)"));
+check("atualização sem dialog com vitrine",
+  existsSync(join(root, "desktop/update-notes.js")) &&
+  existsSync(join(root, "src/components/update-modal.tsx")) &&
+  read("desktop/main.js").includes("cleanUpdateItems"));
+check("checklist sem salto de rolagem (botão, sem checkbox sr-only)",
+  read("src/components/ui.tsx").includes("CheckRow") &&
+  read("src/components/os-checklist-signature.tsx").includes("CheckRow") &&
+  !read("src/components/os-checklist-signature.tsx").includes("sr-only"));
+check("logo transparente sem cache velho",
+  existsSync(join(root, "public/logo-transparente.png")) &&
+  read("src/components/logo.tsx").includes("logo-transparente.png") &&
+  read("public/sw.js").includes("assistec-system-v3"));
+check("login troca com o ramo + slogan novo",
+  read("src/app/login/page.tsx").includes("LOGIN_COPY") &&
+  read("src/app/login/page.tsx").includes("branchProfile(settings?.branch)") &&
+  read("src/components/logo.tsx").includes("Gestão Completa para sua Empresa"));
 
 if (failures) {
   console.error(`\n${failures} check(s) de regressão falharam.`);

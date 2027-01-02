@@ -10,9 +10,13 @@ import { markNotifiedAction } from "@/lib/actions/system";
 import { emailConfigForUi, isValidEmail } from "@/lib/email";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
 import { guardArea } from "@/lib/actions/helpers";
+import { getBranchProfile } from "@/lib/branch-server";
+import { branchStatusLabel } from "@/lib/branch";
+
 
 export default async function IndicadoresPage() {
   await guardArea("/painel");
+  const profile = await getBranchProfile();
   const now = new Date();
   const monthStart = startOfMonth(now);
   const from14 = subDays(now, 13);
@@ -121,7 +125,7 @@ export default async function IndicadoresPage() {
   }
 
   const statusData = byStatus.map((s) => ({
-    name: OS_STATUS[s.status as OsStatus]?.label || s.status,
+    name: branchStatusLabel(profile, s.status),
     qtd: s._count,
   }));
 
@@ -129,8 +133,8 @@ export default async function IndicadoresPage() {
     <div>
       <PageHeader
         kicker="Indicadores"
-        title="Oficina agora"
-        subtitle="Visão ao vivo das OS, caixa do mês, estoque crítico e fila dos técnicos."
+        title={profile.id === "ASSISTENCIA" ? "Oficina agora" : "Loja agora"}
+        subtitle={`Visão ao vivo de ${profile.osLabel.toLowerCase()}, caixa do mês, estoque crítico e fila da equipe.`}
         actions={
           <Link
             href="/"
@@ -142,13 +146,13 @@ export default async function IndicadoresPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="OS em andamento" value={String(openCount)} hint={`${readyCount} prontas para entrega`} />
+        <Stat label={`${profile.osLabel} em andamento`} value={String(openCount)} hint={`${readyCount} ${profile.readyLabel.toLowerCase()}`} />
         <Stat label="Faturamento do mês" value={money(revenue)} hint={`${deliveredMonth} entregas`} tone="brass" />
         <Stat label="Ticket médio" value={money(ticket)} hint="pagamentos no mês" />
         <Stat
           label="A receber"
           value={money((toReceive._sum.total || 0) + (openSalesReceive._sum.total || 0))}
-          hint={`OS ${money(toReceive._sum.total || 0)} · Caixa ${money(openSalesReceive._sum.total || 0)}`}
+          hint={`${profile.osSingular} ${money(toReceive._sum.total || 0)} · Caixa ${money(openSalesReceive._sum.total || 0)}`}
           tone={(toReceive._sum.total || 0) + (openSalesReceive._sum.total || 0) ? "warn" : "ok"}
         />
       </div>
@@ -157,7 +161,7 @@ export default async function IndicadoresPage() {
         <Card pad={false} className="mt-6">
           <div className="flex items-center justify-between px-5 py-4">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
-              Avisos pendentes — OS prontas
+              Avisos pendentes — {profile.readyLabel.toLowerCase()}
             </p>
             <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-xs font-bold text-warn">
               {pendingNotices.length}
@@ -170,8 +174,8 @@ export default async function IndicadoresPage() {
               const company = settings?.tradeName?.trim() || "Assistec System";
               const firstName = os.customer.name.split(" ")[0];
               const text =
-                `Olá, ${firstName}! Aqui é da ${company}. Sua OS ${os.number} ` +
-                `(${os.device.brand} ${os.device.model}) está pronta para retirada.` +
+                `Olá, ${firstName}! Aqui é da ${company}. ${profile.osSingular} ${os.number} ` +
+                `(${os.device.brand} ${os.device.model}) está pronto para retirada.` +
                 (balance > 0
                   ? ` Valor a pagar: ${money(balance)}.`
                   : " Não há saldo pendente.");
@@ -193,7 +197,7 @@ export default async function IndicadoresPage() {
                 ) : os.emailNotifyStatus === "SEM_EMAIL" || !isValidEmail(os.customer.email) ? (
                   emailEnabled ? (
                     <span className="rounded-full bg-paper-2 px-2 py-0.5 text-[11px] font-semibold text-muted">
-                      Sem email do cliente
+                      Sem email do {profile.customerSingular.toLowerCase()}
                     </span>
                   ) : null
                 ) : emailEnabled ? (
@@ -267,7 +271,7 @@ export default async function IndicadoresPage() {
         </Card>
         <Card className="xl:col-span-2">
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
-            OS por status
+            {profile.osLabel} por status
           </p>
           <div className="mt-4">
             <StatusChart data={statusData} />
@@ -279,7 +283,7 @@ export default async function IndicadoresPage() {
         <Card pad={false} className="lg:col-span-2">
           <div className="flex items-center justify-between px-5 py-4">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
-              OS recentes
+              {profile.osLabel} recentes
             </p>
             <Link href="/os" className="text-xs font-medium text-brass hover:underline">
               Ver todas
@@ -300,7 +304,7 @@ export default async function IndicadoresPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <PayBadge status={os.paymentStatus} />
-                  <StatusBadge status={os.status} />
+                  <StatusBadge status={os.status} branch={profile.id} />
                 </div>
               </Link>
             ))}
@@ -309,7 +313,7 @@ export default async function IndicadoresPage() {
 
         <div className="space-y-4">
           <Card>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Follow-up</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">{profile.followUpLabel}</p>
             <p className="display mt-2 text-3xl">{waitingQuotes}</p>
             <Link href="/follow-up" className="mt-2 inline-block text-xs font-semibold text-brass hover:underline">
               Cobrar agora
@@ -317,14 +321,14 @@ export default async function IndicadoresPage() {
           </Card>
           <Card>
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
-              Carga dos técnicos
+              Carga da equipe
             </p>
             <ul className="mt-3 space-y-2">
               {techs.map((t) => (
                 <li key={t.id} className="flex items-center justify-between text-sm">
                   <span>{t.name}</span>
                   <span className="rounded-full bg-paper-2 px-2 py-0.5 text-xs font-semibold">
-                    {t._count.workOrdersAsTech} OS
+                    {t._count.workOrdersAsTech} {profile.osSingular.toLowerCase()}
                   </span>
                 </li>
               ))}
@@ -333,7 +337,7 @@ export default async function IndicadoresPage() {
           <Card>
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Atraso / prazo</p>
             <ul className="mt-3 space-y-2 text-sm">
-              {overdue.length === 0 && <li className="text-muted">Nenhuma OS atrasada.</li>}
+              {overdue.length === 0 && <li className="text-muted">Nada atrasado.</li>}
               {overdue.map((os) => (
                 <li key={os.id}>
                   <Link href={`/os/${os.id}`} className="font-medium text-danger hover:underline">

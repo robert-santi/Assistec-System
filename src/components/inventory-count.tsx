@@ -8,8 +8,10 @@ import { applyInventoryCount } from "@/lib/actions/fase2";
 
 type Prod = { id: string; sku: string; barcode: string | null; name: string; stock: number; category?: string; imei1: string | null; imei2: string | null };
 import { productIcon } from "@/components/caixa-pos";
+import { branchProfile } from "@/lib/branch";
 
-export function InventoryCount({ products }: { products: Prod[] }) {
+export function InventoryCount({ products, branch }: { products: Prod[]; branch?: string }) {
+  const profile = branchProfile(branch);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState("");
@@ -23,7 +25,7 @@ export function InventoryCount({ products }: { products: Prod[] }) {
     if (!q) return;
     const digits = q.replace(/\D/g, "");
     const p = products.find((x) => x.barcode === q || x.sku.toLowerCase() === q.toLowerCase() || (digits.length >= 14 && (x.imei1 === digits || x.imei2 === digits)));
-    if (!p) { setMsg("Não encontrado por código/SKU/IMEI."); return; }
+    if (!p) { setMsg(profile.features.imei ? "Não encontrado por código/SKU/IMEI." : "Não encontrado por código/SKU."); return; }
     setCounts((c) => ({ ...c, [p.id]: (c[p.id] || 0) + 1 }));
     setCode("");
     setMsg(`${p.name}: contado ${(counts[p.id] || 0) + 1} de ${p.stock} no sistema.`);
@@ -44,7 +46,7 @@ export function InventoryCount({ products }: { products: Prod[] }) {
       <form className="relative" onSubmit={(e) => { e.preventDefault(); scan(code); }}>
         <span className="pointer-events-none absolute left-[18px] top-1/2 -translate-y-1/2 text-xl">🔎</span>
         <input value={code} onChange={(e) => setCode(e.target.value)} autoFocus
-          placeholder="Bipar código de barras, SKU ou IMEI e Enter"
+          placeholder={profile.features.imei ? "Bipar código de barras, SKU ou IMEI e Enter" : "Bipar código de barras ou SKU e Enter"}
           className="w-full rounded-2xl border border-line bg-black/30 py-[17px] pl-[52px] pr-4 text-[17px] outline-none transition focus:border-brass focus:ring-4 focus:ring-brass/20" />
       </form>
       <div className="grid gap-3.5 sm:grid-cols-3">
@@ -74,7 +76,7 @@ export function InventoryCount({ products }: { products: Prod[] }) {
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brass/15 text-[22px]">{productIcon(r.name, r.category)}</span>
                   <div className="min-w-0">
                     <b className="block truncate text-sm">{r.name}</b>
-                    <span className="tnum text-[11px] text-muted">{r.imei1 ? `IMEI …${r.imei1.slice(-4)}` : r.sku} · sistema {r.stock}</span>
+                    <span className="tnum text-[11px] text-muted">{profile.features.imei && r.imei1 ? `IMEI …${r.imei1.slice(-4)}` : r.sku} · sistema {r.stock}</span>
                   </div>
                   <span className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${r.diff === 0 ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>
                     {r.diff === 0 ? "Confere ✓" : `Diferença ${r.diff > 0 ? "+" : ""}${r.diff}`}

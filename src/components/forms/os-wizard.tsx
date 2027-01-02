@@ -18,6 +18,7 @@ import {
 import { createWorkOrder } from "@/lib/actions/orders";
 import { DEVICE_TYPES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { branchProfile } from "@/lib/branch";
 
 type Customer = {
   id: string;
@@ -72,7 +73,7 @@ const EMPTY: Draft = {
   printFormat: "a4",
 };
 
-const STEPS = ["Cliente", "Equipamento", "Defeito e senha", "Impressão"];
+
 const glass =
   "rounded-3xl border border-white/10 bg-[linear-gradient(150deg,color-mix(in_srgb,var(--card-1)_80%,transparent),color-mix(in_srgb,var(--card-2)_90%,transparent))] shadow-[0_18px_44px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-md";
 const inputCls =
@@ -83,11 +84,23 @@ export function OsWizard({
   customers,
   devices,
   userId,
+  branch,
 }: {
   customers: Customer[];
   devices: Device[];
   userId: string;
+  branch?: string;
 }) {
+  const profile = branchProfile(branch);
+  const pet = profile.id === "PETSHOP";
+  const STEPS = [
+    profile.customerSingular,
+    profile.deviceSingular,
+    profile.features.devicePassword ? "Defeito e senha" : profile.defectLabel,
+    "Impressão",
+  ];
+  const brandLabel = pet ? "Nome do pet" : profile.id === "SERRALHERIA" ? "Local" : profile.id === "FERRAGEM" ? "Item" : "Marca";
+  const modelLabel = pet ? "Raça / porte" : profile.id === "ASSISTENCIA" ? "Modelo" : "Medidas / detalhes";
   const draftKey = `assistec-os-simples-rascunho-${userId}`;
   const [d, setD] = useState<Draft>(EMPTY);
   const [query, setQuery] = useState("");
@@ -160,21 +173,21 @@ export function OsWizard({
   const validate = (step: number): string => {
     if (step === 0) {
       if (quick) {
-        if (!d.quickName.trim()) return "Informe o nome do cliente.";
+        if (!d.quickName.trim()) return `Informe o nome do ${profile.customerSingular.toLowerCase()}.`;
         if (d.quickPhone.replace(/\D/g, "").length < 8)
-          return "Informe o telefone/WhatsApp do cliente.";
+          return `Informe o telefone/WhatsApp do ${profile.customerSingular.toLowerCase()}.`;
         return "";
       }
-      return d.customerId ? "" : "Escolha um cliente ou cadastre rápido (nome + telefone).";
+      return d.customerId ? "" : `Escolha um ${profile.customerSingular.toLowerCase()} ou cadastre rápido (nome + telefone).`;
     }
     if (step === 1) {
       if (!newDevice) return "";
       if (!d.brand.trim() || !d.model.trim())
-        return "Informe marca e modelo do equipamento.";
+        return `Informe ${brandLabel.toLowerCase()} e ${modelLabel.toLowerCase()}.`;
       return "";
     }
     if (step === 2) {
-      return d.issue.trim() ? "" : "Descreva o defeito relatado pelo cliente.";
+      return d.issue.trim() ? "" : `Preencha: ${profile.defectLabel.toLowerCase()}.`;
     }
     return "";
   };
@@ -203,7 +216,7 @@ export function OsWizard({
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brass">
-            Nova OS · Simples
+            {profile.newOsLabel} · Simples
           </p>
           <h1 className="display mt-1 text-3xl text-ink">{STEPS[d.step]}</h1>
         </div>
@@ -216,7 +229,7 @@ export function OsWizard({
         </Link>
       </div>
 
-      <ol className="mb-5 grid grid-cols-4 gap-2" aria-label="Passos da nova OS">
+      <ol className="mb-5 grid grid-cols-4 gap-2" aria-label={`Passos: ${profile.newOsLabel}`}>
         {STEPS.map((label, i) => (
           <li key={label}>
             <button
@@ -283,7 +296,7 @@ export function OsWizard({
                 <>
                   <div>
                     <label className={labelCls} htmlFor="os-wizard-busca">
-                      Buscar cliente por nome, telefone ou CPF
+                      {`Buscar ${profile.customerSingular.toLowerCase()} por nome, telefone ou CPF`}
                     </label>
                     <div className="relative">
                       <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={18} />
@@ -300,7 +313,7 @@ export function OsWizard({
                   <div className="space-y-2">
                     {results.length === 0 && (
                       <p className="rounded-2xl bg-paper-2/70 px-4 py-3 text-sm text-muted">
-                        Nenhum cliente encontrado. Cadastre rápido abaixo — nome
+                        Nenhum {profile.customerSingular.toLowerCase()} encontrado. Cadastre rápido abaixo — nome
                         e telefone bastam.
                       </p>
                     )}
@@ -340,17 +353,17 @@ export function OsWizard({
                     }}
                     className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-brass/50 text-base font-bold text-brass transition hover:bg-brass/10"
                   >
-                    <UserPlus size={19} /> Cliente novo — cadastro rápido
+                    <UserPlus size={19} /> {profile.customerSingular} novo — cadastro rápido
                   </button>
                 </>
               ) : (
                 <>
                   <p className="text-sm text-muted">
                     Cadastro rápido: só nome e telefone. O resto completa
-                    depois, na ficha do cliente.
+                    depois, na ficha do {profile.customerSingular.toLowerCase()}.
                   </p>
                   <div>
-                    <label className={labelCls} htmlFor="os-wizard-nome">Nome do cliente</label>
+                    <label className={labelCls} htmlFor="os-wizard-nome">Nome do {profile.customerSingular.toLowerCase()}</label>
                     <input
                       id="os-wizard-nome"
                       value={d.quickName}
@@ -377,7 +390,7 @@ export function OsWizard({
                     onClick={() => setQuick(false)}
                     className="text-sm font-semibold text-brass underline"
                   >
-                    Voltar para a busca de cliente
+                    Voltar para a busca de {profile.customerSingular.toLowerCase()}
                   </button>
                 </>
               )}
@@ -388,7 +401,7 @@ export function OsWizard({
             <div className="space-y-4">
               {!quick && customerDevices.length > 0 && (
                 <div className="space-y-2">
-                  <p className={labelCls}>Equipamentos de {customer?.name}</p>
+                  <p className={labelCls}>{profile.deviceLabel} de {customer?.name}</p>
                   {customerDevices.map((x) => (
                     <button
                       key={x.id}
@@ -409,7 +422,7 @@ export function OsWizard({
                         <span className="block truncate text-sm text-muted">
                           {DEVICE_TYPES[x.type as keyof typeof DEVICE_TYPES] || x.type}
                           {x.color ? ` · ${x.color}` : ""}
-                          {x.imei ? ` · IMEI ${x.imei}` : ""}
+                          {profile.features.imei && x.imei ? ` · IMEI ${x.imei}` : ""}
                         </span>
                       </span>
                       {d.deviceId === x.id && <Check className="ml-auto text-brass" />}
@@ -425,12 +438,13 @@ export function OsWizard({
                         : "border-line text-muted hover:text-ink"
                     )}
                   >
-                    + Outro equipamento (preencher abaixo)
+                    + Outro {profile.deviceSingular.toLowerCase()} (preencher abaixo)
                   </button>
                 </div>
               )}
               {newDevice && (
                 <div className="grid gap-4 sm:grid-cols-2">
+                  {profile.features.deviceCondition && (
                   <div>
                     <label className={labelCls} htmlFor="os-wizard-tipo">Tipo</label>
                     <select
@@ -444,37 +458,40 @@ export function OsWizard({
                       ))}
                     </select>
                   </div>
+                  )}
                   <div>
-                    <label className={labelCls} htmlFor="os-wizard-cor">Cor</label>
+                    <label className={labelCls} htmlFor="os-wizard-cor">{pet ? "Cor do pelo" : "Cor"}</label>
                     <input id="os-wizard-cor" value={d.color}
                       onChange={(e) => set({ color: e.target.value })} className={inputCls} autoComplete="off" />
                   </div>
                   <div>
-                    <label className={labelCls} htmlFor="os-wizard-marca">Marca</label>
+                    <label className={labelCls} htmlFor="os-wizard-marca">{brandLabel}</label>
                     <input id="os-wizard-marca" value={d.brand}
                       onChange={(e) => set({ brand: e.target.value })}
-                      placeholder="Apple, Samsung…" className={inputCls} autoComplete="off" />
+                      placeholder={profile.id === "ASSISTENCIA" ? "Apple, Samsung…" : ""} className={inputCls} autoComplete="off" />
                   </div>
                   <div>
-                    <label className={labelCls} htmlFor="os-wizard-modelo">Modelo</label>
+                    <label className={labelCls} htmlFor="os-wizard-modelo">{modelLabel}</label>
                     <input id="os-wizard-modelo" value={d.model}
                       onChange={(e) => set({ model: e.target.value })}
-                      placeholder="iPhone 13, Galaxy S21…" className={inputCls} autoComplete="off" />
+                      placeholder={profile.id === "ASSISTENCIA" ? "iPhone 13, Galaxy S21…" : ""} className={inputCls} autoComplete="off" />
                   </div>
+                  {profile.features.imei && (
                   <div className="sm:col-span-2">
                     <label className={labelCls} htmlFor="os-wizard-imei">IMEI / nº de série (opcional)</label>
                     <input id="os-wizard-imei" value={d.imei}
                       onChange={(e) => set({ imei: e.target.value })} className={inputCls} autoComplete="off" />
                   </div>
+                  )}
                 </div>
               )}
               <div>
                 <label className={labelCls} htmlFor="os-wizard-acessorios">
-                  Acessórios que vieram junto
+                  {profile.id === "ASSISTENCIA" ? "Acessórios que vieram junto" : "Itens que vieram junto"}
                 </label>
                 <input id="os-wizard-acessorios" value={d.accessories}
                   onChange={(e) => set({ accessories: e.target.value })}
-                  placeholder="Capa, chip, carregador…" className={inputCls} autoComplete="off" />
+                  placeholder={profile.id === "ASSISTENCIA" ? "Capa, chip, carregador…" : ""} className={inputCls} autoComplete="off" />
               </div>
             </div>
           )}
@@ -483,17 +500,18 @@ export function OsWizard({
             <div className="space-y-5">
               <div>
                 <label className={labelCls} htmlFor="os-wizard-defeito">
-                  Defeito relatado pelo cliente
+                  {profile.defectLabel}
                 </label>
                 <textarea
                   id="os-wizard-defeito"
                   value={d.issue}
                   onChange={(e) => set({ issue: e.target.value })}
-                  placeholder="Não liga, tela quebrada, não carrega…"
+                  placeholder={profile.defectPlaceholder}
                   rows={4}
                   className="w-full rounded-2xl border border-line bg-paper-2/80 px-4 py-3 text-base text-ink outline-none transition placeholder:text-muted/60 focus:border-brass/60 focus:ring-4 focus:ring-brass/15"
                 />
               </div>
+              {profile.features.devicePassword && (
               <div>
                 <label className={labelCls} htmlFor="os-wizard-senha">
                   Senha do aparelho (opcional, só interna)
@@ -535,6 +553,7 @@ export function OsWizard({
                   )}
                 </p>
               </div>
+              )}
             </div>
           )}
 
@@ -542,24 +561,24 @@ export function OsWizard({
             <div className="space-y-5">
               <dl className="space-y-2 rounded-2xl bg-paper-2/70 p-4 text-base">
                 <div className="flex justify-between gap-3">
-                  <dt className="text-muted">Cliente</dt>
+                  <dt className="text-muted">{profile.customerSingular}</dt>
                   <dd className="text-right font-semibold text-ink">
                     {quick ? d.quickName : customer?.name}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-muted">Equipamento</dt>
+                  <dt className="text-muted">{profile.deviceSingular}</dt>
                   <dd className="text-right font-semibold text-ink">
                     {newDevice ? `${d.brand} ${d.model}` : `${device?.brand} ${device?.model}`}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-muted">Defeito</dt>
+                  <dt className="text-muted">{profile.defectLabel}</dt>
                   <dd className="max-w-[60%] text-right font-semibold text-ink">{d.issue}</dd>
                 </div>
               </dl>
               <div>
-                <p className={labelCls}>Imprimir a OS em</p>
+                <p className={labelCls}>Imprimir o {profile.osSingular.toLowerCase()} em</p>
                 <div className="grid grid-cols-3 gap-2" role="group" aria-label="Formato de impressão">
                   {([
                     ["a4", "A4", "Folha"],
@@ -587,7 +606,7 @@ export function OsWizard({
                   ))}
                 </div>
                 <p className="mt-2 text-sm text-muted">
-                  A última escolha fica lembrada para a próxima OS.
+                  A última escolha fica lembrada para o próximo {profile.osSingular.toLowerCase()}.
                 </p>
               </div>
             </div>

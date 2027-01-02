@@ -9,6 +9,7 @@ import { upsertProductAction } from "@/lib/actions/inventory";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { PRODUCT_CATEGORIES, DEVICE_CONDITIONS, DEVICE_ORIGINS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { branchProfile } from "@/lib/branch";
 
 export type ProductFormData = {
   id: string;
@@ -81,19 +82,22 @@ export function ProductForm({
   canFiscal = false,
   fiscalEnabled = false,
   initialTab = "dados",
+  branch,
 }: {
+  branch?: string;
   product?: ProductFormData;
   suppliers: { id: string; name: string }[];
   canFiscal?: boolean;
   fiscalEnabled?: boolean;
   initialTab?: Tab;
 }) {
+  const profile = branchProfile(branch);
   const [tab, setTab] = useState<Tab>(
     initialTab === "fiscal" && !canFiscal ? "dados" : initialTab
   );
   const [error, setError] = useState("");
   const [state, formAction] = useActionState(upsertProductAction, {});
-  const [category, setCategory] = useState(product?.category || "PECA");
+  const [category, setCategory] = useState(product?.category && (profile.features.imei || product.category !== "APARELHO") ? product.category : "PECA");
   const [ncm, setNcm] = useState(product?.ncm || "");
   const [cfop, setCfop] = useState(product?.cfop || "");
   const [csosn, setCsosn] = useState(product?.csosn || "");
@@ -171,18 +175,22 @@ export function ProductForm({
         </Field>
         <Field label="Categoria">
           <Select name="category" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {Object.entries(PRODUCT_CATEGORIES).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
-            ))}
+            {Object.entries(PRODUCT_CATEGORIES)
+              .filter(([k]) => profile.features.imei || k !== "APARELHO")
+              .map(([k, v]) => (
+                <option key={k} value={k}>
+                  {!profile.features.imei && k === "PECA" ? "Material / produto" : v}
+                </option>
+              ))}
           </Select>
         </Field>
         <Field label="Código de barras (bipa na venda)">
           <Input name="barcode" defaultValue={product?.barcode || ""} placeholder="EAN / GTIN (vazio = SEM GTIN)" />
         </Field>
         <Field label="Etiquetas / tags">
-          <Input name="tags" defaultValue={product?.tags || ""} placeholder="película, iphone, vitrine" />
+          <Input name="tags" defaultValue={product?.tags || ""} placeholder={profile.id === "ASSISTENCIA" ? "película, iphone, vitrine" : "promoção, validade, prateleira"} />
         </Field>
-        {category === "APARELHO" && (
+        {profile.features.imei && category === "APARELHO" && (
           <>
             <Field label="IMEI 1">
               <Input name="imei1" inputMode="numeric" defaultValue={product?.imei1 || ""} placeholder="15 dígitos — único no estoque" />

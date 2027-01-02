@@ -16,7 +16,7 @@ import { getSession } from "@/lib/auth";
 //
 // O dono (ou funcionário liberado) pede pelo celular; o pedido espera
 // na nuvem ("aguardando o PC da loja") e ESTE programa — a fonte da
-// verdade — puxa ao abrir e a cada 2 minutos, aplica no banco local
+// verdade — puxa ao abrir, a cada 30 segundos e ao focar a janela, aplica no banco local
 // com as mesmas regras do balcão e confirma (applied) ou recusa com
 // motivo claro (rejected). Conflito nunca sobrescreve em silêncio:
 // ex.: mudar status de OS que já mudou no PC volta recusado dizendo
@@ -33,11 +33,11 @@ import { getSession } from "@/lib/auth";
 // re-sincronizado (queueOwnerSync) para o celular ver o resultado.
 
 const API_TIMEOUT_MS = 15_000;
-const PERIODIC_MS = 2 * 60 * 1000;
+const PERIODIC_MS = 30 * 1000;
 const MAX_APPLIED_KEPT = 500;
 // POST da tela de sincronização não repete a consulta se a abertura já
 // acabou de rodar: devolve o estado da rodada (resumo na tela).
-const RECENT_RUN_MS = 30 * 1000;
+const RECENT_RUN_MS = 8 * 1000;
 
 // Nomes canônicos da página do app (aliases antigos normalizados).
 type CommandType =
@@ -70,6 +70,7 @@ export type AppSyncDetail = {
 };
 
 export type AppSyncState = {
+  runId: number;
   phase: "idle" | "checking" | "applying" | "done" | "error";
   total: number;
   applied: number;
@@ -92,6 +93,7 @@ type Store = {
 const globalStore = globalThis as unknown as { __assistecAppSync?: Store };
 const store: Store = (globalStore.__assistecAppSync ??= {
   state: {
+    runId: 0,
     phase: "idle",
     total: 0,
     applied: 0,
@@ -604,7 +606,7 @@ async function runAppSync(): Promise<AppSyncState> {
       setState({
         phase: "error",
         finishedAt: new Date().toISOString(),
-        message: "Sem conexão com a nuvem agora. A fila tenta de novo em 2 minutos.",
+        message: "Sem conexão com a nuvem agora. A fila tenta de novo em instantes.",
       });
       return getAppSyncState();
     }
@@ -654,7 +656,7 @@ async function runAppSync(): Promise<AppSyncState> {
           details.push({
             label,
             status: "pending",
-            reason: "Não deu para aplicar agora; tenta de novo em 2 minutos.",
+            reason: "Não deu para aplicar agora; tenta de novo em instantes.",
           });
         }
       }
@@ -670,6 +672,7 @@ async function runAppSync(): Promise<AppSyncState> {
         ? `${applied} ${applied === 1 ? "pedido aplicado" : "pedidos aplicados"}, ${rejected} ${rejected === 1 ? "recusado" : "recusados"} — veja o motivo abaixo.`
         : `${applied} ${applied === 1 ? "pedido do celular aplicado" : "pedidos do celular aplicados"}.`;
     setState({
+      runId: store.state.runId + 1,
       phase: "done",
       currentLabel: "",
       finishedAt: new Date().toISOString(),
@@ -683,7 +686,7 @@ async function runAppSync(): Promise<AppSyncState> {
       phase: "error",
       currentLabel: "",
       finishedAt: new Date().toISOString(),
-      message: "Não deu para sincronizar agora. A fila tenta de novo em 2 minutos.",
+      message: "Não deu para sincronizar agora. A fila tenta de novo em instantes.",
     });
     return getAppSyncState();
   } finally {

@@ -10,6 +10,7 @@ import { deleteDevice, setDeviceActive } from "@/lib/actions/devices";
 import { StatusBadge } from "@/components/status-badge";
 import { dateTime, documentBr, money, phone, waLink } from "@/lib/format";
 import { DEVICE_TYPES } from "@/lib/constants";
+import { getBranchProfile } from "@/lib/branch-server";
 
 export default async function ClientePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,12 +36,13 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
     },
   });
   if (!c) notFound();
+  const profile = await getBranchProfile();
   const wa = waLink(c.whatsapp || c.phone);
   const customers = [{ id: c.id, name: c.name }];
   return (
     <div>
       <PageHeader
-        kicker="Cliente"
+        kicker={profile.customerSingular}
         title={c.name}
         subtitle={`${c.type === "PJ" ? "PJ" : "PF"} · ${documentBr(c.document)} · ${phone(c.phone)}`}
         actions={
@@ -53,7 +55,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
                 WhatsApp
               </a>
             )}
-            <Button href={`/os/nova`}>Nova OS</Button>
+            <Button href={`/os/nova`}>{profile.newOsLabel}</Button>
           </>
         }
       />
@@ -73,7 +75,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ok/15 text-[22px]">💵</span>
           <div>
             <p className="font-bold">Crediário</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted">Limite pra vender em aberto pra este cliente. Passando do limite, a venda grava e o sistema avisa.</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted">Limite pra vender em aberto pra este {profile.customerSingular.toLowerCase()}. Passando do limite, a venda grava e o sistema avisa.</p>
           </div>
           <b className="tnum ml-auto shrink-0 text-xl">{c.creditLimit > 0 ? money(c.creditLimit) : "sem trava"}</b>
         </div>
@@ -84,7 +86,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
           <Button type="submit">Salvar limite</Button>
         </form>
       </div>
-      <CustomerForm customer={c} />
+      <CustomerForm customer={c} branch={profile.id} />
         </Card>
         <div className="space-y-4">
           <Card>
@@ -94,7 +96,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
               {[c.street, c.number, c.neighborhood, c.city, c.state].filter(Boolean).join(" · ") || "sem endereço"}
             </p>
             <p className="mt-2 text-sm">
-              {c.devices.length} equipamentos · {c.workOrders.length} OS
+              {c.devices.length} {profile.deviceLabel.toLowerCase()} · {c.workOrders.length} {profile.osLabel.toLowerCase()}
             </p>
           </Card>
           <Card>
@@ -112,7 +114,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
       </div>
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card>
-          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Equipamentos</p>
+          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{profile.deviceLabel}</p>
           <ul className="mb-4 divide-y divide-line text-sm">
             {c.devices.map((d) => (
               <li key={d.id} className="py-2">
@@ -122,7 +124,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
                       {d.brand} {d.model} {!d.active && <span className="text-xs text-muted">(inativo)</span>}
                     </p>
                     <p className="text-xs text-muted">
-                      {DEVICE_TYPES[d.type as keyof typeof DEVICE_TYPES]} · IMEI {d.imei || "—"} · S/N {d.serialNumber || "—"}
+                      {profile.features.imei ? `${DEVICE_TYPES[d.type as keyof typeof DEVICE_TYPES]} · IMEI ${d.imei || "—"} · S/N ${d.serialNumber || "—"}` : profile.deviceSingular}
                     </p>
                     <a href={`/equipamentos?edit=${d.id}`} className="text-xs text-brass hover:underline">
                       Editar
@@ -138,20 +140,20 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
               </li>
             ))}
           </ul>
-          <DeviceForm customers={customers} presetCustomerId={c.id} />
+          <DeviceForm customers={customers} presetCustomerId={c.id} branch={profile.id} />
         </Card>
         <Card>
-          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Histórico de OS</p>
+          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Histórico de {profile.osLabel.toLowerCase()}</p>
           <ul className="divide-y divide-line">
             {c.workOrders.map((os) => (
               <li key={os.id} className="flex items-center justify-between py-2 text-sm">
                 <Link href={`/os/${os.id}`} className="font-medium hover:underline">
                   {os.number}
                 </Link>
-                <StatusBadge status={os.status} />
+                <StatusBadge status={os.status} branch={profile.id} />
               </li>
             ))}
-            {c.workOrders.length === 0 && <li className="text-sm text-muted">Nenhuma OS.</li>}
+            {c.workOrders.length === 0 && <li className="text-sm text-muted">Nada por aqui.</li>}
           </ul>
         </Card>
       </div>

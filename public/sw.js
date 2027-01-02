@@ -1,7 +1,7 @@
-const CACHE = "assistec-system-v2";
+const CACHE = "assistec-system-v3";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/icon.png", "/manifest.webmanifest"])));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/logo-transparente.png", "/manifest.webmanifest"])));
   self.skipWaiting();
 });
 

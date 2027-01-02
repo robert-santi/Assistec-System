@@ -280,3 +280,14 @@ textarea {
     display: none !important;
   }
 }
+
+/* Shell do programa travado na janela (correção 01/01/2027): a rolagem
+   vive só no conteúdo principal; o documento nunca rola nem encadeia
+   overscroll — era isso que fazia a tela inteira, com a lateral, subir
+   ao rolar até o fim. Páginas fora do shell (login/setup) rolam normal. */
+html.app-locked,
+html.app-locked body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}

@@ -2,7 +2,7 @@
 // (HTML, manifesto e ícones) para o app instalado abrir rápido e
 // funcionar como PWA. Resposta da API NUNCA é cacheada: qualquer
 // requisição para fora desta origem (Supabase) passa direto para a rede.
-var CACHE = "assistec-app-v4";
+var CACHE = "assistec-app-v7";
 var SHELL = [
   "./",
   "./index.html",
@@ -10,7 +10,9 @@ var SHELL = [
   "./logo.png",
   "./icon-192.png",
   "./icon-512.png",
-  "./apple-touch-icon.png"
+  "./apple-touch-icon.png",
+  "./icon-maskable-192.png",
+  "./icon-maskable-512.png"
 ];
 
 self.addEventListener("install", function (event) {
@@ -70,7 +72,7 @@ self.addEventListener("fetch", function (event) {
 self.addEventListener("push", function (event) {
   var data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
-  var title = data.title || "App Assistec System";
+  var title = data.title || "Assistec System";
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || "Novidade na sua loja.",
     icon: "icon-192.png",

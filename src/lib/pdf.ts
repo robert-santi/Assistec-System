@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, type PDFImage, type PDFPage } from "pdf-lib";
 import { prisma } from "@/lib/prisma";
 import { money, documentBr, phone, dateTime, dateOnly } from "@/lib/format";
-import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { branchProfile, branchStatusLabel } from "@/lib/branch";
 import { barcodeModules } from "@/lib/barcode";
 
 const ink = rgb(0.05, 0.07, 0.13);
@@ -45,6 +45,7 @@ async function loadSettings() {
       pixKey: "",
       shopLogo: "",
       osTerms: "",
+      branch: "ASSISTENCIA",
     }
   );
 }
@@ -187,17 +188,18 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   });
   if (!os) throw new Error("OS não encontrada");
   const s = await loadSettings();
+  const profile = branchProfile(s.branch);
   const doc = await PDFDocument.create();
   const page = doc.addPage([595.28, 841.89]);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const { width, height } = page.getSize();
-  let y = await drawA4Header(doc, page, s, "ORDEM DE SERVICO", os.number, dateTime(os.createdAt));
+  let y = await drawA4Header(doc, page, s, profile.osLabel.toUpperCase(), os.number, dateTime(os.createdAt));
   const write = (text: string, x: number, size = 9, b = false, c = ink) => {
     page.drawText(latin1(text).slice(0, 110), { x, y, size, font: b ? bold : font, color: c });
   };
 
-  write("CLIENTE", 36, 8, true, brass);
+  write(profile.customerSingular.toUpperCase(), 36, 8, true, brass);
   y -= 14;
   write(os.customer.name, 36, 11, true);
   const custLine = [
@@ -221,28 +223,30 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   }
 
   y -= 8;
-  write("EQUIPAMENTO", 36, 8, true, brass);
+  write(profile.deviceSingular.toUpperCase(), 36, 8, true, brass);
   y -= 14;
-  write(`${os.device.brand} ${os.device.model}  ·  ${os.device.type}${os.device.color ? " · " + os.device.color : ""}`, 36, 10, true);
-  y -= 13;
-  write(
-    `IMEI ${os.device.imei || "—"}  ·  S/N ${os.device.serialNumber || "—"}  ·  ${os.device.storage || ""} ${os.device.ram || ""}`,
-    36,
-    8,
-    false,
-    muted
-  );
+  write(`${os.device.brand} ${os.device.model}${profile.features.deviceCondition ? "  ·  " + os.device.type : ""}${os.device.color ? " · " + os.device.color : ""}`, 36, 10, true);
+  if (profile.features.imei) {
+    y -= 13;
+    write(
+      `IMEI ${os.device.imei || "—"}  ·  S/N ${os.device.serialNumber || "—"}  ·  ${os.device.storage || ""} ${os.device.ram || ""}`,
+      36,
+      8,
+      false,
+      muted
+    );
+  }
   y -= 12;
-  write(`Acessorios recebidos: ${os.accessoriesIn || "nao informados"}`, 36, 8, false, muted);
+  write(`${profile.id === "ASSISTENCIA" ? "Acessorios recebidos" : "Itens recebidos"}: ${os.accessoriesIn || "nao informados"}`, 36, 8, false, muted);
 
   y -= 18;
-  write("DEFEITO RELATADO", 36, 8, true, brass);
+  write(profile.defectLabel.toUpperCase(), 36, 8, true, brass);
   y -= 14;
   wrap(os.reportedIssue, 36, 9);
 
   if (os.diagnosis) {
     y -= 8;
-    write("DIAGNOSTICO", 36, 8, true, brass);
+    write(profile.id === "ASSISTENCIA" ? "DIAGNOSTICO" : "AVALIACAO", 36, 8, true, brass);
     y -= 14;
     wrap(os.diagnosis, 36, 9);
   }
@@ -265,7 +269,7 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   y -= 28;
   // Peça interna é só baixa/custo: nunca aparece no impresso do cliente.
   for (const item of os.items.filter((i) => i.type !== "PECA_INTERNA")) {
-    page.drawText(item.type === "PECA" ? "Peca" : "Serv.", { x: 42, y, size: 8, font, color: ink });
+    page.drawText(item.type === "PECA" ? (profile.id === "ASSISTENCIA" ? "Peca" : "Item") : "Serv.", { x: 42, y, size: 8, font, color: ink });
     page.drawText(item.description.slice(0, 48), { x: 90, y, size: 8, font, color: ink });
     page.drawText(String(item.qty), { x: 360, y, size: 8, font, color: ink });
     page.drawText(money(item.unitPrice), { x: 400, y, size: 8, font, color: ink });
@@ -274,12 +278,12 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   }
 
   y -= 10;
-  const st = OS_STATUS[os.status as OsStatus]?.label || os.status;
-  write(`Status: ${st}   ·   Tecnico: ${os.technician?.name || "a definir"}   ·   Garantia: ${os.warrantyDays} dias`, 36, 8, false, muted);
+  const st = branchStatusLabel(profile, os.status);
+  write(`Status: ${st}   ·   ${profile.technicianLabel}: ${os.technician?.name || "a definir"}   ·   Garantia: ${os.warrantyDays} dias`, 36, 8, false, muted);
   y -= 22;
   page.drawText(`Servicos  ${money(os.laborTotal)}`, { x: 360, y, size: 9, font, color: ink });
   y -= 13;
-  page.drawText(`Pecas  ${money(os.partsTotal)}`, { x: 360, y, size: 9, font, color: ink });
+  page.drawText(`${profile.id === "ASSISTENCIA" ? "Pecas" : "Itens"}  ${money(os.partsTotal)}`, { x: 360, y, size: 9, font, color: ink });
   y -= 13;
   page.drawText(`Desconto  ${money(os.discount)}`, { x: 360, y, size: 9, font, color: ink });
   y -= 16;
@@ -299,12 +303,12 @@ export async function buildOsPdf(id: string, format: PrintFormat = "a4") {
   page.drawLine({ start: { x: 50, y }, end: { x: 250, y }, thickness: 0.7, color: ink });
   page.drawLine({ start: { x: 345, y }, end: { x: 545, y }, thickness: 0.7, color: ink });
   y -= 12;
-  page.drawText("Assinatura do cliente", { x: 80, y, size: 8, font, color: muted });
+  page.drawText(`Assinatura do ${profile.customerSingular.toLowerCase()}`, { x: 80, y, size: 8, font, color: muted });
   page.drawText("Assinatura da oficina", { x: 385, y, size: 8, font, color: muted });
 
   if (clean(s.pixKey)) {
     y -= 22;
-    page.drawText(`PIX: ${s.pixKey}   ·   Via da oficina / cliente`, { x: 36, y, size: 8, font, color: muted });
+    page.drawText(`PIX: ${s.pixKey}   ·   Via da loja / ${profile.customerSingular.toLowerCase()}`, { x: 36, y, size: 8, font, color: muted });
   }
 
   function wrap(text: string, x: number, size: number, c = ink, b = false) {
@@ -438,7 +442,7 @@ export async function buildQuotePdf(id: string, format: PrintFormat = "a4") {
   page.drawText(`${documentBr(q.customer.document)}  ·  ${phone(q.customer.phone)}`, { x: 36, y, size: 8, font, color: muted });
   if (q.device) {
     y -= 12;
-    page.drawText(`Equipamento: ${q.device.brand} ${q.device.model}`, { x: 36, y, size: 8, font, color: muted });
+    page.drawText(`${branchProfile(s.branch).deviceSingular}: ${q.device.brand} ${q.device.model}`, { x: 36, y, size: 8, font, color: muted });
   }
   y -= 22;
   page.drawRectangle({ x: 36, y: y - 16, width: width - 72, height: 18, color: rgb(0.05, 0.07, 0.13) });
@@ -758,15 +762,16 @@ async function buildOsReceipt(id: string, widthMm: number) {
   });
   if (!os) throw new Error("OS não encontrada");
   const s = await loadSettings();
+  const profile = branchProfile(s.branch);
   const base = widthMm >= 80 ? 9 : 8;
   const paid = os.payments.filter((p) => p.status === "PAGO").reduce((a, p) => a + p.amount, 0);
   const lines: ReceiptLine[] = [
     ...shopHeader(s, base),
-    { kind: "text", text: "ORDEM DE SERVICO", size: base + 2, bold: true, align: "center" },
+    { kind: "text", text: profile.osLabel.toUpperCase(), size: base + 2, bold: true, align: "center" },
     { kind: "text", text: os.number, size: base + 5, bold: true, align: "center" },
     { kind: "text", text: `Aberta em ${dateTime(os.createdAt)}`, size: base - 1, align: "center" },
     { kind: "sep" },
-    { kind: "pair", left: "Cliente:", right: "", bold: true },
+    { kind: "pair", left: `${profile.customerSingular}:`, right: "", bold: true },
     { kind: "text", text: os.customer.name, bold: true },
   ];
   if (os.customer.phone) lines.push({ kind: "text", text: `Tel: ${phone(os.customer.phone)}` });
@@ -774,18 +779,18 @@ async function buildOsReceipt(id: string, widthMm: number) {
     lines.push({ kind: "text", text: `Doc: ${documentBr(os.customer.document)}` });
   lines.push(
     { kind: "sep" },
-    { kind: "text", text: "EQUIPAMENTO", bold: true },
+    { kind: "text", text: profile.deviceSingular.toUpperCase(), bold: true },
     {
       kind: "text",
       text: `${os.device.brand} ${os.device.model}${os.device.color ? " " + os.device.color : ""}`,
       bold: true,
     }
   );
-  if (os.device.imei) lines.push({ kind: "text", text: `IMEI: ${os.device.imei}` });
-  if (os.device.serialNumber) lines.push({ kind: "text", text: `S/N: ${os.device.serialNumber}` });
-  if (os.accessoriesIn) lines.push({ kind: "text", text: `Acessorios: ${os.accessoriesIn}` });
-  lines.push({ kind: "sep" }, { kind: "text", text: "DEFEITO RELATADO", bold: true }, { kind: "text", text: os.reportedIssue });
-  if (os.diagnosis) lines.push({ kind: "text", text: "DIAGNOSTICO", bold: true }, { kind: "text", text: os.diagnosis });
+  if (profile.features.imei && os.device.imei) lines.push({ kind: "text", text: `IMEI: ${os.device.imei}` });
+  if (profile.features.imei && os.device.serialNumber) lines.push({ kind: "text", text: `S/N: ${os.device.serialNumber}` });
+  if (os.accessoriesIn) lines.push({ kind: "text", text: `${profile.id === "ASSISTENCIA" ? "Acessorios" : "Itens"}: ${os.accessoriesIn}` });
+  lines.push({ kind: "sep" }, { kind: "text", text: profile.defectLabel.toUpperCase(), bold: true }, { kind: "text", text: os.reportedIssue });
+  if (os.diagnosis) lines.push({ kind: "text", text: profile.id === "ASSISTENCIA" ? "DIAGNOSTICO" : "AVALIACAO", bold: true }, { kind: "text", text: os.diagnosis });
   if (os.solution) lines.push({ kind: "text", text: "SERVICO", bold: true }, { kind: "text", text: os.solution });
   const billableItems = os.items.filter((i) => i.type !== "PECA_INTERNA");
   if (billableItems.length) {
@@ -800,15 +805,14 @@ async function buildOsReceipt(id: string, widthMm: number) {
   }
   lines.push({ kind: "sep" });
   if (os.laborTotal) lines.push({ kind: "pair", left: "Servicos", right: money(os.laborTotal) });
-  if (os.partsTotal) lines.push({ kind: "pair", left: "Pecas", right: money(os.partsTotal) });
+  if (os.partsTotal) lines.push({ kind: "pair", left: profile.id === "ASSISTENCIA" ? "Pecas" : "Itens", right: money(os.partsTotal) });
   if (os.discount) lines.push({ kind: "pair", left: "Desconto", right: `- ${money(os.discount)}` });
   lines.push({ kind: "pair", left: "TOTAL", right: money(os.total), size: base + 3, bold: true });
   lines.push({ kind: "pair", left: "Pago", right: money(paid) });
   lines.push({ kind: "pair", left: "Saldo", right: money(os.total - paid), bold: true });
   lines.push({ kind: "sep" });
-  const st = OS_STATUS[os.status as OsStatus]?.label || os.status;
-  lines.push({ kind: "text", text: `Status: ${st}` });
-  if (os.technician?.name) lines.push({ kind: "text", text: `Tecnico: ${os.technician.name}` });
+  lines.push({ kind: "text", text: `Status: ${branchStatusLabel(profile, os.status)}` });
+  if (os.technician?.name) lines.push({ kind: "text", text: `${profile.technicianLabel}: ${os.technician.name}` });
   if (os.estimatedReadyAt)
     lines.push({ kind: "text", text: `Previsao: ${dateTime(os.estimatedReadyAt)}`, bold: true });
   lines.push({ kind: "text", text: `Garantia: ${os.warrantyDays} dias` });
@@ -817,7 +821,7 @@ async function buildOsReceipt(id: string, widthMm: number) {
   lines.push(
     { kind: "space", h: 26 },
     { kind: "text", text: "___________________________", align: "center" },
-    { kind: "text", text: "Assinatura do cliente", size: base - 1, align: "center" },
+    { kind: "text", text: `Assinatura do ${profile.customerSingular.toLowerCase()}`, size: base - 1, align: "center" },
     { kind: "space", h: 14 },
     { kind: "text", text: "Guarde este comprovante.", size: base - 1, align: "center" },
     ...creditLines(base)
@@ -842,7 +846,7 @@ async function buildQuoteReceipt(id: string, widthMm: number) {
     { kind: "text", text: q.customer.name, bold: true },
   ];
   if (q.customer.phone) lines.push({ kind: "text", text: `Tel: ${phone(q.customer.phone)}` });
-  if (q.device) lines.push({ kind: "text", text: `Equipamento: ${q.device.brand} ${q.device.model}` });
+  if (q.device) lines.push({ kind: "text", text: `${branchProfile(s.branch).deviceSingular}: ${q.device.brand} ${q.device.model}` });
   lines.push({ kind: "sep" }, { kind: "text", text: "ITENS", bold: true });
   for (const item of q.items) {
     lines.push({
@@ -859,7 +863,7 @@ async function buildQuoteReceipt(id: string, widthMm: number) {
   lines.push(
     { kind: "space", h: 26 },
     { kind: "text", text: "___________________________", align: "center" },
-    { kind: "text", text: "De acordo do cliente", size: base - 1, align: "center" },
+    { kind: "text", text: `De acordo do ${branchProfile(s.branch).customerSingular.toLowerCase()}`, size: base - 1, align: "center" },
     ...creditLines(base)
   );
   return renderReceipt(widthMm, lines);

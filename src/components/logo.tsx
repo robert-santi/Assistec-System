@@ -3,11 +3,11 @@ export function Logo({ compact = false }: { compact?: boolean; light?: boolean }
     <div className="flex items-center gap-3">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/icon.png"
+        src="/logo-transparente.png"
         alt="Assistec System"
         width={48}
         height={48}
-        className="h-12 w-12 shrink-0 object-contain"
+        className="h-12 w-12 shrink-0 bg-transparent object-contain"
       />
       {!compact && (
         <div className="leading-tight">
@@ -15,7 +15,7 @@ export function Logo({ compact = false }: { compact?: boolean; light?: boolean }
             ASSISTEC SYSTEM
           </p>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
-            Gestão para assistência técnica
+            Gestão Completa para sua Empresa
           </p>
         </div>
       )}

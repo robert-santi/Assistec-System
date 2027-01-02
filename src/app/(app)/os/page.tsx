@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { dateTime, money } from "@/lib/format";
 import { OS_STATUS, type OsStatus } from "@/lib/constants";
 import Link from "next/link";
+import { getBranchProfile } from "@/lib/branch-server";
+import { branchStatusLabel } from "@/lib/branch";
 
 export default async function OsPage({
   searchParams,
@@ -15,6 +17,7 @@ export default async function OsPage({
   const q = sp.q?.trim();
   const status = sp.status;
   const view = sp.view || "lista";
+  const profile = await getBranchProfile();
 
   const where = {
     AND: [
@@ -52,9 +55,9 @@ export default async function OsPage({
     <div>
       <PageHeader
         kicker="Operação"
-        title="Ordens de serviço"
-        subtitle="Da abertura no balcão à entrega com garantia. Filtros, kanban e busca por IMEI."
-        actions={<Button href="/os/nova">Abrir OS</Button>}
+        title={profile.osLabel}
+        subtitle={profile.features.imei ? "Da abertura no balcão à entrega com garantia. Filtros, kanban e busca por IMEI." : `Acompanhe cada ${profile.osSingular.toLowerCase()} do início à entrega. Filtros e kanban.`}
+        actions={<Button href="/os/nova">{profile.openOsLabel}</Button>}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -70,7 +73,7 @@ export default async function OsPage({
             href={`/os?status=${s}${view === "kanban" ? "&view=kanban" : ""}`}
             className={`rounded-full px-3 py-1 text-xs font-semibold ${status === s ? "bg-brass text-white" : "bg-paper-2 text-ink"}`}
           >
-            {OS_STATUS[s].label}
+            {branchStatusLabel(profile, s)}
           </Link>
         ))}
         <span className="ml-auto flex gap-2">
@@ -85,6 +88,7 @@ export default async function OsPage({
 
       {view === "kanban" ? (
         <OsBoard
+          branch={profile.id}
           items={orders.map((os) => ({
             id: os.id,
             number: os.number,
@@ -99,21 +103,21 @@ export default async function OsPage({
         <Card pad={false}>
           {orders.length === 0 ? (
             <Empty
-              title="Nenhuma OS encontrada"
-              text="Abra a primeira ordem de serviço ou ajuste os filtros."
-              action={<Button href="/os/nova">Abrir OS</Button>}
+              title={`Nenhum ${profile.osSingular.toLowerCase()} encontrado`}
+              text={`Abra o primeiro ${profile.osSingular.toLowerCase()} ou ajuste os filtros.`}
+              action={<Button href="/os/nova">{profile.openOsLabel}</Button>}
             />
           ) : (
             <TableWrap>
               <thead>
                 <tr>
-                  <Th>OS</Th>
-                  <Th>Cliente / equipamento</Th>
-                  <Th>Técnico</Th>
+                  <Th>{profile.osSingular}</Th>
+                  <Th>{profile.customerSingular} / {profile.deviceSingular.toLowerCase()}</Th>
+                  <Th>{profile.technicianLabel}</Th>
                   <Th>Status</Th>
                   <Th>Pagamento</Th>
                   <Th>Total</Th>
-                  <Th>Aberta</Th>
+                  <Th>Abertura</Th>
                 </tr>
               </thead>
               <tbody>
@@ -135,7 +139,7 @@ export default async function OsPage({
                     </Td>
                     <Td>{os.technician?.name || "—"}</Td>
                     <Td>
-                      <StatusBadge status={os.status} />
+                      <StatusBadge status={os.status} branch={profile.id} />
                     </Td>
                     <Td>
                       <PayBadge status={os.paymentStatus} />

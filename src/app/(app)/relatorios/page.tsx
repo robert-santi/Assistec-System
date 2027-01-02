@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { money, dateOnly, waLink } from "@/lib/format";
 import { OS_STATUS, paymentMethodLabel, type OsStatus } from "@/lib/constants";
 import { guardArea } from "@/lib/actions/helpers";
+import { getBranchProfile } from "@/lib/branch-server";
+import { branchStatusLabel } from "@/lib/branch";
+
 import { periodWithComparison, debtsData, benchData } from "@/lib/reports-data";
 
 // Relatórios-pergunta: cada seção responde uma pergunta do dono, com
@@ -51,6 +54,7 @@ export default async function RelatoriosPage({
   searchParams: Promise<{ periodo?: string }>;
 }) {
   await guardArea("/relatorios");
+  const profile = await getBranchProfile();
   const { periodo } = await searchParams;
   const periodId = PERIODS.some((p) => p.id === periodo) ? periodo! : "mes";
   const { start, end, label } = periodRange(periodId);
@@ -137,7 +141,7 @@ export default async function RelatoriosPage({
 
       {/* Quanto faturei? */}
       <section className="mb-6">
-        {question("Quanto faturei?", `Recebido em ${label}: pagamentos de OS/avulso + vendas do PDV pagas.`)}
+        {question("Quanto faturei?", `Recebido em ${label}: pagamentos de ${profile.osSingular.toLowerCase()}/avulso + vendas do PDV pagas.`)}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="Faturamento recebido" value={money(current.revenue)} hint={pctLabel(change.revenue)} tone="brass" />
           <Stat label="Período anterior" value={money(previous.revenue)} />
@@ -149,7 +153,7 @@ export default async function RelatoriosPage({
           <Stat
             label="De onde veio"
             value={money(current.salesTotal)}
-            hint={`PDV · OS/avulso ${money(current.paymentsTotal)}`}
+            hint={`PDV · ${profile.osSingular}/avulso ${money(current.paymentsTotal)}`}
             tone="ok"
           />
         </div>
@@ -220,7 +224,7 @@ export default async function RelatoriosPage({
       <section className="mb-6">
         {question(
           "Qual meu lucro?",
-          "Lucro bruto = OS concluídas/entregues + vendas pagas, menos custo de peça/produto. Resultado tira as contas pagas no período (não é DRE contábil)."
+          `Lucro bruto = ${profile.osLabel.toLowerCase()} concluídos/entregues + vendas pagas, menos custo de material/produto. Resultado tira as contas pagas no período (não é DRE contábil).`
         )}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
@@ -230,9 +234,9 @@ export default async function RelatoriosPage({
             tone={current.grossProfit >= 0 ? "ok" : "danger"}
           />
           <Stat
-            label="Lucro das OS"
+            label={`Lucro — ${profile.osLabel.toLowerCase()}`}
             value={money(current.os.profit)}
-            hint={`${current.os.count} OS concluída(s) · custo ${money(current.os.cost)}`}
+            hint={`${current.os.count} concluído(s) · custo ${money(current.os.cost)}`}
           />
           <Stat
             label="Lucro das vendas"
@@ -250,13 +254,13 @@ export default async function RelatoriosPage({
 
       {/* Quem deve? */}
       <section className="mb-6">
-        {question("Quem deve?", "Saldo de OS, venda em aberto no caixa e recebível manual — o mesmo total do Financeiro.")}
+        {question("Quem deve?", `Saldo de ${profile.osLabel.toLowerCase()}, venda em aberto no caixa e recebível manual — o mesmo total do Financeiro.`)}
         <div className="grid gap-4 sm:grid-cols-3">
           <Stat label="Total a receber" value={money(debts.total)} tone="warn" />
           <Stat
-            label="Saldo de OS"
+            label={`Saldo — ${profile.osLabel.toLowerCase()}`}
             value={money(debts.osDebts.reduce((s, x) => s + x.balance, 0))}
-            hint={`${debts.osDebts.length} OS com saldo`}
+            hint={`${debts.osDebts.length} com saldo`}
           />
           <Stat
             label="Caixa + manual"
@@ -269,13 +273,13 @@ export default async function RelatoriosPage({
         </div>
         <Card pad={false} className="mt-4">
           <div className="px-5 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-            Maiores saldos de OS
+            Maiores saldos — {profile.osLabel.toLowerCase()}
           </div>
           <TableWrap>
             <thead>
               <tr>
-                <Th>OS</Th>
-                <Th>Cliente</Th>
+                <Th>{profile.osSingular}</Th>
+                <Th>{profile.customerSingular}</Th>
                 <Th>Total</Th>
                 <Th>Pago</Th>
                 <Th>Saldo</Th>
@@ -285,7 +289,7 @@ export default async function RelatoriosPage({
             <tbody>
               {debts.osDebts.length === 0 && (
                 <tr>
-                  <Td className="text-muted">Nenhuma OS com saldo. 🎉</Td>
+                  <Td className="text-muted">Nenhum saldo. 🎉</Td>
                   <Td>—</Td>
                   <Td>—</Td>
                   <Td>—</Td>
@@ -332,14 +336,14 @@ export default async function RelatoriosPage({
       {/* Como está a bancada? */}
       <section className="mb-6">
         {question(
-          "Como está a bancada?",
-          `OS por status agora, produção por técnico em ${label} e tempo médio de reparo (início → conclusão).`
+          profile.id === "ASSISTENCIA" ? "Como está a bancada?" : `Como estão os ${profile.osLabel.toLowerCase()}?`,
+          `${profile.osLabel} por status agora, produção por ${profile.technicianLabel.toLowerCase()} em ${label} e tempo médio (início → conclusão).`
         )}
         <div className="grid gap-4 sm:grid-cols-3">
           <Stat
             label="Tempo médio de reparo"
             value={bench.avgHours === null ? "—" : `${bench.avgHours.toFixed(1)} h`}
-            hint={`${bench.finishedCount} OS concluída(s) no período`}
+            hint={`${bench.finishedCount} concluído(s) no período`}
           />
           <Stat
             label="Prontas para retirada"
@@ -354,23 +358,23 @@ export default async function RelatoriosPage({
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <Card pad={false}>
             <div className="px-5 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-              OS por técnico ({label})
+              {profile.osLabel} por {profile.technicianLabel.toLowerCase()} ({label})
             </div>
             <TableWrap>
               <thead>
                 <tr>
-                  <Th>Técnico</Th>
+                  <Th>{profile.technicianLabel}</Th>
                   <Th>Abertas</Th>
                   <Th>Concluídas</Th>
                   <Th>Tempo médio</Th>
-                  <Th>Valor das OS</Th>
+                  <Th>Valor</Th>
                   <Th>Lucro</Th>
                 </tr>
               </thead>
               <tbody>
                 {bench.byTech.length === 0 && (
                   <tr>
-                    <Td className="text-muted">Nenhum técnico com OS.</Td>
+                    <Td className="text-muted">Ninguém com {profile.osSingular.toLowerCase()}.</Td>
                     <Td>—</Td>
                     <Td>—</Td>
                     <Td>—</Td>
@@ -395,7 +399,7 @@ export default async function RelatoriosPage({
                 ))}
                 {bench.unassignedFinished > 0 && (
                   <tr>
-                    <Td className="text-muted">Sem técnico</Td>
+                    <Td className="text-muted">Sem {profile.technicianLabel.toLowerCase()}</Td>
                     <Td>—</Td>
                     <Td>{bench.unassignedFinished}</Td>
                     <Td>—</Td>
@@ -409,7 +413,7 @@ export default async function RelatoriosPage({
           <div className="space-y-4">
             <Card pad={false}>
               <div className="px-5 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                OS por status (agora)
+                {profile.osLabel} por status (agora)
               </div>
               <TableWrap>
                 <thead>
@@ -421,7 +425,7 @@ export default async function RelatoriosPage({
                 <tbody>
                   {bench.byStatus.map((s) => (
                     <tr key={s.status}>
-                      <Td>{OS_STATUS[s.status as OsStatus]?.label || s.status}</Td>
+                      <Td>{branchStatusLabel(profile, s.status)}</Td>
                       <Td>{s._count}</Td>
                     </tr>
                   ))}
@@ -466,7 +470,7 @@ export default async function RelatoriosPage({
           <Stat label="Custo em prateleira" value={money(stockCost)} tone="brass" />
           <Stat label="Potencial de venda" value={money(stockSale)} tone="ok" />
           <Stat label="Estoque baixo" value={String(lowStock)} tone={lowStock ? "danger" : "ok"} />
-          <Stat label="Aparelhos (mercadoria)" value={String(aparelhos)} hint="cadastros na categoria Aparelho" />
+          {profile.features.imei && <Stat label="Aparelhos (mercadoria)" value={String(aparelhos)} hint="cadastros na categoria Aparelho" />}
         </div>
       </section>
     </div>

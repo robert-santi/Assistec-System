@@ -17,20 +17,23 @@ import { canAccessArea } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { SimpleDashboard } from "@/components/simple-dashboard";
 import { DaySummaryCard } from "@/components/day-summary-card";
+import { getBranchProfile } from "@/lib/branch-server";
 
-const TILES = [
+function tilesFor(p: Awaited<ReturnType<typeof getBranchProfile>>) {
+  return [
   { href: "/pdv", label: "PDV", icon: ShoppingCart, color: "from-[#1f8a4d] to-[#3ddc97]", featured: true },
-  { href: "/os/nova", label: "Nova OS", icon: Wrench, color: "from-[#0d63d8] to-[#2b8fff]" },
-  { href: "/os", label: "Ordens", icon: ClipboardList, color: "from-[#5b4bdb] to-[#8b7cff]" },
-  { href: "/clientes", label: "Clientes", icon: Users, color: "from-[#b45309] to-[#f5c518]" },
+  { href: "/os/nova", label: p.newOsLabel, icon: Wrench, color: "from-[#0d63d8] to-[#2b8fff]" },
+  { href: "/os", label: p.osLabel, icon: ClipboardList, color: "from-[#5b4bdb] to-[#8b7cff]" },
+  { href: "/clientes", label: p.customerLabel, icon: Users, color: "from-[#b45309] to-[#f5c518]" },
   { href: "/estoque", label: "Produtos", icon: Package, color: "from-[#0f6e6b] to-[#2dd4bf]" },
-  { href: "/follow-up", label: "Follow-up", icon: MessageCircle, color: "from-[#9f1239] to-[#fb7185]" },
-  { href: "/orcamentos", label: "Orçamentos", icon: FileSpreadsheet, color: "from-[#1e3a8a] to-[#60a5fa]" },
-  { href: "/equipamentos", label: "Aparelhos", icon: Smartphone, color: "from-[#334155] to-[#94a3b8]" },
+  ...(p.features.followUp ? [{ href: "/follow-up", label: p.followUpLabel, icon: MessageCircle, color: "from-[#9f1239] to-[#fb7185]" }] : []),
+  { href: "/orcamentos", label: p.quoteLabel, icon: FileSpreadsheet, color: "from-[#1e3a8a] to-[#60a5fa]" },
+  { href: "/equipamentos", label: p.deviceLabel, icon: Smartphone, color: "from-[#334155] to-[#94a3b8]" },
   { href: "/financeiro", label: "Financeiro", icon: Wallet, color: "from-[#365314] to-[#a3e635]" },
   { href: "/painel", label: "Indicadores", icon: BarChart3, color: "from-[#4c1d95] to-[#c4b5fd]" },
   { href: "/configuracoes", label: "Ajustes", icon: Settings, color: "from-[#3f3f46] to-[#a1a1aa]" },
-];
+  ];
+}
 
 export default async function HomeLauncher({
   searchParams,
@@ -46,6 +49,7 @@ export default async function HomeLauncher({
       })
     : null;
   const role = me?.role || session?.role || "";
+  const profile = await getBranchProfile();
   const first = session?.name.split(" ")[0] || "aí";
   // Modo Simples: dashboard enxuta. O Geral continua igual abaixo.
   if (me?.uiMode === "SIMPLES") {
@@ -58,7 +62,7 @@ export default async function HomeLauncher({
           </p>
         )}
         <DaySummaryCard role={role} hideValues={Boolean(me?.hideValues)} />
-        <SimpleDashboard firstName={first} />
+        <SimpleDashboard firstName={first} branch={profile.id} />
       </>
     );
   }
@@ -76,7 +80,7 @@ export default async function HomeLauncher({
       )}
 
       <div className="mt-8 grid w-full max-w-3xl grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
-        {TILES.filter((t) => canAccessArea(role, t.href)).map((t) => {
+        {tilesFor(profile).filter((t) => canAccessArea(role, t.href)).map((t) => {
           const Icon = t.icon;
           return (
             <Link

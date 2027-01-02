@@ -1,6 +1,6 @@
 # Assistec System — Desktop (Windows, offline)
 
-Sistema de gestão para assistência técnica: ordens de serviço, clientes,
+Sistema de Gestão Completa para sua Empresa: ordens de serviço, clientes,
 equipamentos, estoque, caixa, financeiro, orçamentos, notas, fornecedores,
 follow-up e PDFs.
 

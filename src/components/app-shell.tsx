@@ -17,14 +17,18 @@ import { UserSwitcher } from "./user-switcher";
 import type { UserOption } from "./user-picker";
 import { InstallButton } from "./pwa";
 import { cn } from "@/lib/utils";
+import { branchProfile } from "@/lib/branch";
 import { useRouter } from "next/navigation";
 
-const TABS = [
-  { href: "/caixa", label: "Caixa", icon: ShoppingCart },
-  { href: "/os", label: "OS", icon: ClipboardList },
-  { href: "/", label: "Início", icon: LayoutDashboard },
-  { href: "/clientes", label: "Clientes", icon: Users },
-];
+function tabsFor(branch: string) {
+  const p = branchProfile(branch);
+  return [
+    { href: "/caixa", label: "Caixa", icon: ShoppingCart },
+    { href: "/os", label: p.osSingular, icon: ClipboardList },
+    { href: "/", label: "Início", icon: LayoutDashboard },
+    { href: "/clientes", label: p.customerLabel, icon: Users },
+  ];
+}
 
 export function AppShell({
   user,
@@ -76,14 +80,16 @@ export function AppShell({
   const setOpen = (v: boolean) => setOpenForPath(v ? path : null);
 
   useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [open]);
+    // Correção 01/01/2027: rolando até o fim de uma tela, o programa
+    // inteiro (com a lateral) subia até o meio. A rolagem é só do
+    // conteúdo principal: trava o documento enquanto o shell vive e
+    // contém o overscroll no <main> (sem encadear pra janela).
+    document.documentElement.classList.add("app-locked");
+    return () => document.documentElement.classList.remove("app-locked");
+  }, []);
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="fixed inset-0 flex overflow-hidden">
       {open && (
         <button
           type="button"
@@ -149,7 +155,7 @@ export function AppShell({
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="OS, cliente, IMEI…"
+              placeholder={branchProfile(branch).searchPlaceholder}
               className="h-10 w-full rounded-xl border border-line bg-card/70 pl-9 pr-3 text-sm shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)] outline-none transition placeholder:text-muted/60 hover:border-brass/35 focus:border-brass/60 focus:ring-4 focus:ring-brass/15"
             />
           </form>
@@ -166,16 +172,16 @@ export function AppShell({
 
         <main
           className={cn(
-            "min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 lg:pb-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:pb-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
             simples &&
               "bg-[radial-gradient(900px_480px_at_85%_-10%,color-mix(in_srgb,var(--brass)_16%,transparent),transparent_60%),radial-gradient(700px_420px_at_-10%_110%,color-mix(in_srgb,var(--brass-2)_12%,transparent),transparent_60%)]"
           )}
         >
-          {children}
+          <div className="mx-auto w-full max-w-[1500px]">{children}</div>
         </main>
 
         <nav className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line/80 bg-sidebar/92 px-1 pt-1 backdrop-blur-xl pb-[max(0.4rem,env(safe-area-inset-bottom))] lg:hidden">
-          {TABS.map((tab) => {
+          {tabsFor(branch).map((tab) => {
             const Icon = tab.icon;
             const active = tab.href === "/" ? path === "/" : path.startsWith(tab.href);
             return (

@@ -1,4 +1,4 @@
-import { OS_STATUS, type OsStatus } from "@/lib/constants";
+import { branchProfile, branchStatusLabel } from "@/lib/branch";
 
 // Mensagem ao cliente é DA LOJA, não do produto: quem assina é o nome
 // fantasia cadastrado. Sem nome configurado (ou com o padrão
@@ -16,9 +16,23 @@ export function customerStatusMessage(opts: {
   status: string;
   reviewUrl?: string;
   shopName?: string | null;
+  branch?: string;
 }) {
   const { firstName, number, device, status, reviewUrl } = opts;
-  const label = OS_STATUS[status as OsStatus]?.label || status;
+  const profile = branchProfile(opts.branch);
+  const label = branchStatusLabel(profile, status);
+  if (profile.id !== "ASSISTENCIA") {
+    const pronto = status === "PRONTA";
+    const entregue = status === "ENTREGUE";
+    let msg = `Olá ${firstName}, aqui é da ${lojaLabel(opts.shopName)}. ` +
+      (entregue
+        ? `${profile.osSingular} ${number} (${device}) entregue. Obrigado pela confiança!`
+        : pronto
+          ? `${profile.osSingular} ${number} (${device}) está pronto. Pode passar na loja.`
+          : `Atualização do ${profile.osSingular.toLowerCase()} ${number} (${device}): ${label.toLowerCase()}.`);
+    if (entregue && reviewUrl) msg += `\n\nSe puder, avalia a gente no Google: ${reviewUrl}`;
+    return msg;
+  }
   const body: Record<string, string> = {
     ABERTA: `Recebemos seu ${device} (${number}).`,
     TRIAGEM: `Seu ${device} entrou na triagem (${number}).`,
@@ -47,9 +61,10 @@ export function followUpMessage(opts: {
   totalLabel: string;
   days: number;
   shopName?: string | null;
+  branch?: string;
 }) {
   const dias = opts.days <= 0 ? "hoje" : opts.days === 1 ? "há 1 dia" : `há ${opts.days} dias`;
-  return `Olá ${opts.firstName}, aqui é da ${lojaLabel(opts.shopName)}. O orçamento do ${opts.device} (${opts.number}) está pronto ${dias} — ${opts.totalLabel}. Pode autorizar o reparo por aqui.`;
+  return `Olá ${opts.firstName}, aqui é da ${lojaLabel(opts.shopName)}. O orçamento do ${opts.device} (${opts.number}) está pronto ${dias} — ${opts.totalLabel}. Pode autorizar ${branchProfile(opts.branch).id === "ASSISTENCIA" ? "o reparo" : "por aqui"} por aqui.`;
 }
 
 export function reviewMessage(opts: {

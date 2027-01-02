@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
+import type { UpdateEvent } from "@/components/update-modal";
 
 declare global {
   interface Window {
@@ -11,6 +12,10 @@ declare global {
       getVersion: () => Promise<string>;
       restartForRestore?: () => Promise<unknown>;
       setTitleBarTheme?: (themeId: string) => void;
+      onUpdateEvent?: (callback: (event: UpdateEvent) => void) => () => void;
+      ackUpdateEvent?: () => void;
+      downloadUpdate?: () => Promise<unknown>;
+      installUpdate?: () => Promise<unknown>;
     };
   }
 }
@@ -43,7 +48,7 @@ export function UpdateCheck() {
       } else if (!res.ok) {
         setStatus("Não foi possível verificar agora. Tente novamente.");
       } else {
-        setStatus("Verificação feita — se houver novidade, uma janela vai aparecer.");
+        setStatus("Verificação feita — o resultado aparece aqui no programa.");
       }
     } finally {
       setBusy(false);

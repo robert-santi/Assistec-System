@@ -4,6 +4,7 @@
 // próprio (sem prompt), pagamento múltiplo com troco só no dinheiro e
 // atalhos de teclado documentados na tela:
 // F2 busca · F4 desconto · F6 pagamento · F9 finalizar.
+import { branchProfile } from "@/lib/branch";
 import { checkoutSale } from "@/lib/actions/cash";
 import { Field, Input } from "@/components/ui";
 import { money } from "@/lib/format";
@@ -71,11 +72,14 @@ export function CaixaPos({
   products,
   customers,
   pixKey,
+  branch,
 }: {
   products: Prod[];
   customers: { id: string; name: string }[];
   pixKey: string;
+  branch?: string;
 }) {
+  const profile = branchProfile(branch);
   const [cart, setCart] = useState<{ id: string; qty: number }[]>([]);
   const [code, setCode] = useState("");
   const [filter, setFilter] = useState("");
@@ -175,7 +179,7 @@ export function CaixaPos({
         (digits.length >= 14 && (x.imei1 === digits || x.imei2 === digits))
     );
     if (!p) {
-      setMsg("Produto não encontrado (nome, código, SKU ou IMEI).");
+      setMsg(profile.features.imei ? "Produto não encontrado (nome, código, SKU ou IMEI)." : "Produto não encontrado (nome, código ou SKU).");
       return;
     }
     addProduct(p);
@@ -198,7 +202,7 @@ export function CaixaPos({
 
   const confirm = useCallback(async () => {
     if (openSale && !customerId) {
-      setMsg("Selecione o cliente para deixar em aberto.");
+      setMsg(`Selecione o ${profile.customerSingular.toLowerCase()} para deixar em aberto.`);
       return;
     }
     if (!openSale && Math.abs(remaining) > 0.01) {
@@ -308,7 +312,7 @@ export function CaixaPos({
             checked={openSale}
             onChange={(e) => setOpenSale(e.target.checked)}
           />
-          Deixar em aberto / crediário (cliente paga depois)
+          Deixar em aberto / crediário ({profile.customerSingular.toLowerCase()} paga depois)
         </label>
         {openSale && (
           <Field label="Parcelas do crediário (1 = sem parcelar)">
@@ -430,7 +434,7 @@ export function CaixaPos({
           </>
         )}
 
-        <Field label="Cliente (obrigatório em aberto)">
+        <Field label={`${profile.customerSingular} (obrigatório em aberto)`}>
           <select
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
@@ -464,7 +468,7 @@ export function CaixaPos({
         <form className="relative mb-4" onSubmit={(e) => { e.preventDefault(); addCode(filter || code); setFilter(""); }}>
           <span className="pointer-events-none absolute left-[18px] top-1/2 -translate-y-1/2 text-xl">🔎</span>
           <input ref={searchRef} value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus
-            placeholder="Buscar por nome, código ou IMEI…"
+            placeholder={profile.features.imei ? "Buscar por nome, código ou IMEI…" : "Buscar por nome ou código…"}
             className="w-full rounded-2xl border border-line bg-black/30 py-[17px] pl-[52px] pr-16 text-[17px] outline-none transition focus:border-brass focus:ring-4 focus:ring-brass/20" />
           <kbd className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md border border-line border-b-2 bg-white/10 px-2 py-0.5 text-[11px] text-muted">F2</kbd>
         </form>
@@ -484,10 +488,10 @@ export function CaixaPos({
               className="rounded-[17px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-4 text-left transition duration-150 hover:-translate-y-0.5 hover:border-brass/60 active:scale-[0.98]">
               <span className="mb-3 grid h-[52px] place-items-center rounded-xl bg-brass/15 text-[26px]">{productIcon(p.name, p.category)}</span>
               <b className="block min-h-9 text-sm leading-snug">{p.name}</b>
-              <span className="tnum block truncate text-[11px] text-muted">{p.imei1 ? `IMEI …${p.imei1.slice(-4)}` : p.sku}
+              <span className="tnum block truncate text-[11px] text-muted">{profile.features.imei && p.imei1 ? `IMEI …${p.imei1.slice(-4)}` : p.sku}
                 {p.category === "APARELHO" && p.batteryHealth != null ? ` · bateria ${p.batteryHealth}%` : ""}</span>
-              <span className="mt-2 flex items-center justify-between gap-2">
-                <b className="tnum text-base text-brass">{money(p.salePrice)}</b>
+              <span className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                <b className="tnum whitespace-nowrap text-[15px] text-brass">{money(p.salePrice)}</b>
                 <span className={`tnum whitespace-nowrap text-[11px] ${p.stock <= 6 ? "font-bold text-warn" : "text-muted"}`}>{p.stock} em estoque</span>
               </span>
             </button>
@@ -499,8 +503,8 @@ export function CaixaPos({
       <aside className="rounded-[20px] border border-line bg-[linear-gradient(160deg,var(--card-1),var(--card-2))] p-5 shadow-[var(--card-shadow)] lg:sticky lg:top-0">
         <h2 className="text-lg font-bold">Venda atual</h2>
         <div className="mb-3 mt-1 flex items-center gap-1.5 text-[13px] text-muted">
-          <span>Cliente:</span>
-          <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} aria-label="Cliente da venda"
+          <span>{profile.customerSingular}:</span>
+          <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} aria-label={`${profile.customerSingular} da venda`}
             className="max-w-[220px] rounded-lg border border-transparent bg-transparent px-1 py-0.5 font-semibold text-ink outline-none transition hover:border-line focus:border-brass/60">
             <option value="">Consumidor final</option>
             {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -510,13 +514,13 @@ export function CaixaPos({
         {lines.length === 0 ? (
           <div className="py-8 text-center text-sm leading-relaxed text-muted">
             <span className="mb-2 block text-3xl">🛒</span>
-            Conta vazia.<br />Toque num produto ou bipe o código de barras / IMEI.
+            Conta vazia.<br />Toque num produto ou bipe o código de barras{profile.features.imei ? " / IMEI" : ""}.
           </div>
         ) : lines.map((l) => (
           <div key={l.id} className="flex items-center gap-2.5 border-b border-dashed border-white/10 py-3">
             <div className="min-w-0 flex-1">
               <b className="block truncate text-[13.5px] leading-snug">{l.name}</b>
-              <span className="tnum text-[11.5px] text-muted">{money(l.salePrice)} un.{l.imei1 ? ` · IMEI ${l.imei1}` : ""}</span>
+              <span className="tnum text-[11.5px] text-muted">{money(l.salePrice)} un.{profile.features.imei && l.imei1 ? ` · IMEI ${l.imei1}` : ""}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <button type="button" aria-label="Diminuir" className="h-7 w-7 rounded-lg border border-line bg-white/5 text-base transition hover:border-brass/50 active:scale-95"

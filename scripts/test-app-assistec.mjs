@@ -66,8 +66,9 @@ const STUB = `(() => {
     window.__apiCalls.push(body.action);
     let data = { ok:false, reason:"invalid_action" };
     if (body.action === "login_email" || body.action === "login")
-      data = { ok:true, session:"sessao-ficticia", expiresAt:new Date(Date.now()+4*3600e3).toISOString(), shopName:dashboard.shop.name };
-    else if (body.action === "dashboard") data = dashboard;
+      data = { ok:true, session:"sessao-ficticia", expiresAt:new Date(Date.now()+30*24*3600e3).toISOString(), shopName:dashboard.shop.name };
+    else if (body.action === "dashboard") data = { ...dashboard,
+      sessionExpiresAt:new Date(Date.now()+30*24*3600e3).toISOString() };
     else if (body.action === "logout") data = { ok:true };
     else if (body.action === "command_create") {
       window.__commands = window.__commands || [];
@@ -280,6 +281,41 @@ for (const vp of viewports) {
   console.log("checagens:", JSON.stringify(checks));
   if (!checks.salvouPelaFila || !checks.seloAguardando) totalIssues++;
 }
+// Sessão persistente: logar, "fechar" (sessionStorage morre, como ao
+// fechar o app) e reabrir já logado; Sair volta pro login e apaga o
+// token. Senha nunca pode estar no storage.
+console.log("\n=== sessão persistente (fechar e reabrir) ===");
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await send("Page.navigate", { url: FILE });
+await sleep(700);
+await evl("sessionStorage.clear(); localStorage.clear(); location.reload();");
+await sleep(900);
+await evl(`document.getElementById('login-email').value='dono@ficticia.com.br';
+           document.getElementById('login-password').value='senha-ficticia-123';`);
+await click("#btn-login-email");
+let persist = await evl(`(() => { const raw = localStorage.getItem('assistec-owner-panel-session') || '';
+  return { tela: document.querySelector('.screen.on').id, tokenSalvo: raw.includes('sessao-ficticia'),
+           senhaSalva: raw.includes('senha-ficticia') }; })()`);
+console.log("após login:", JSON.stringify(persist));
+if (persist.tela !== "inicio" || !persist.tokenSalvo || persist.senhaSalva) totalIssues++;
+await evl("sessionStorage.clear(); location.reload();"); // fechar e reabrir o app
+await sleep(1200);
+persist = await evl(`({ tela: document.querySelector('.screen.on').id,
+  tokenSalvo: (localStorage.getItem('assistec-owner-panel-session') || '').includes('sessao-ficticia') })`);
+console.log("reabriu:", JSON.stringify(persist));
+if (persist.tela === "login" || !persist.tokenSalvo) totalIssues++;
+await click("nav button[data-t='mais']");
+await click("#btn-logout");
+persist = await evl(`({ tela: document.querySelector('.screen.on').id,
+  tokenSalvo: !!localStorage.getItem('assistec-owner-panel-session') })`);
+console.log("após Sair:", JSON.stringify(persist));
+if (persist.tela !== "login" || persist.tokenSalvo) totalIssues++;
+await evl("location.reload();");
+await sleep(900);
+persist = await evl(`({ tela: document.querySelector('.screen.on').id })`);
+console.log("reabriu depois de sair:", JSON.stringify(persist));
+if (persist.tela !== "login") totalIssues++;
+
 console.log("\ntelas vistas:", [...seenScreens].sort().join(", "));
 console.log("TOTAL de quebras:", totalIssues);
 chrome.kill();
